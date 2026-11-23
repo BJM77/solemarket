@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isKnownBrand, brandDisplayName } from '@/lib/seo/brands';
 import { brandHasListings } from '@/lib/seo/brand-exists';
-import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getBrandListings } from '@/lib/seo/landing-listings.server';
 import { pageOpenGraph } from '@/lib/seo/og';
 
@@ -58,7 +58,7 @@ export default async function BrandPage({ params }: Props) {
   // standard sort control, filter panel, chips and counts on top.
   return (
     <div className="pt-4">
-      <InfiniteProductGrid
+      <BrowseProductGrid
         pageTitle={displayBrand}
         pageDescription={`${displayBrand} listings from Australian sellers on Benched.`}
         intro={`${displayBrand} listings from Australian sellers. Pay the seller directly by PayID or cash on pickup.`}

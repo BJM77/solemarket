@@ -1,6 +1,6 @@
 import { BundleShowcase } from '@/components/bundles/BundleShowcase';
 import { getBundleListings, getPublicBundles } from '@/app/actions/marketplace/bundle-actions';
-import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getProducts } from '@/services/product-service';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -159,7 +159,7 @@ export default async function MultibuyPage({
         </section>
         )}
         <BundleShowcase bundles={bundles} selected={selected?.bundle} products={selected?.products as any} />
-        <InfiniteProductGrid
+        <BrowseProductGrid
             pageTitle={tier || sellerId ? pageTitle : "Multibuy Deals"}
             pageDescription="Buy more, save more! Volume discounts apply automatically in your cart."
             initialFilterState={{

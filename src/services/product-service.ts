@@ -9,6 +9,7 @@ import { serializeFirestoreData } from "@/lib/utils/serialization";
 import { normalizeCategory, RELATED_CATEGORIES } from '@/lib/constants/marketplace';
 import { parseRange, sizeQueryVariants, sizeMatches, applyClientSort, normalizeSize } from '@/lib/filters/params';
 import { aliasesForTeamFilter } from '@/lib/filters/team-aliases';
+import { listingMatchesBrandChip, modelTextMatches, textHas, normalizeKey } from '@/lib/filters/availability';
 import { isIndexSort, isStorefrontSearchable, listingMatchesQuery, type SearchKind } from '@/lib/search/inline';
 import { facetCategory } from '@/lib/filters/params';
 import { tierGroupFor } from '@/lib/tier-bundles';
@@ -450,9 +451,8 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
 
       // 7c. League Filter (in memory)
       if (searchParams.league) {
-        const targetLeague = searchParams.league.toLowerCase();
         const fullText = `${p.title} ${p.description || ''} ${p.subCategory || ''}`.toLowerCase();
-        if (!fullText.includes(targetLeague)) return false;
+        if (!textHas(fullText, searchParams.league)) return false;
       }
 
       // 7d. Team Filter (in memory)
@@ -471,9 +471,7 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
 
       // 7f. Sneaker Model Filter (in memory)
       if (searchParams.model) {
-        const targetModel = searchParams.model.toLowerCase();
-        const fullText = `${p.model || ''} ${p.title}`.toLowerCase();
-        if (!fullText.includes(targetModel)) return false;
+        if (!modelTextMatches(p.model, p.title, searchParams.model)) return false;
       }
 
       // 7g. Sneaker Size Gender (in memory, whole-word match so "ships" or "kings" don't count as kids' sizes)
@@ -589,17 +587,16 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
       if (!(related && related.length > 1 ? related : [category]).includes(pc)) return false;
     }
     if (subCategory && brand && subCategory === brand) {
-      const kw = Array.isArray((p as any).keywords) ? (p as any).keywords : [];
-      if (!(p.subCategory === subCategory || p.brand === brand || kw.includes(subCategory.toLowerCase()))) return false;
+      if (!listingMatchesBrandChip(p as any, brand)) return false;
     } else {
       if (subCategory) {
         if (isPokemonSubCategory(subCategory) && !tcgOnly) {
           if (!POKEMON_SUBCATEGORIES.includes(String(p.subCategory || ''))) return false;
-        } else if (p.subCategory !== subCategory) return false;
+        } else if (normalizeKey(p.subCategory) !== normalizeKey(subCategory)) return false;
       }
-      if (brand && p.brand !== brand) return false;
+      if (brand && normalizeKey(p.brand) !== normalizeKey(brand)) return false;
     }
-    if (selectedConditions.length && !selectedConditions.includes(String(p.condition || ''))) return false;
+    if (selectedConditions.length && !selectedConditions.some((c) => normalizeKey(c) === normalizeKey(p.condition))) return false;
     if (selectedSizes.length && !sizeMatches(p.size, selectedSizes)) return false;
     if (selectedSellers.length && !selectedSellers.includes(String(p.sellerId || ''))) return false;
     if (selectedGrading.length && !selectedGrading.includes(String(p.gradingCompany || ''))) return false;

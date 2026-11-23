@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getProducts } from '@/services/product-service';
 import { searchProducts, configuredProvider } from '@/lib/search';
 import { unstable_cache } from 'next/cache';
@@ -121,7 +121,7 @@ export default async function BrowsePage({
           </div>
         </div>
       }>
-        <InfiniteProductGrid
+        <BrowseProductGrid
           key={targetCategory || 'all'}
           searchProvider={configuredProvider()}
           pageTitle={searchTerm ? `Results for "${searchTerm}"` : subCategoryParam ? composeCategoryTitle(subCategoryParam, targetCategory) : (targetCategory ? `All ${targetCategory}` : 'The Lineup')}

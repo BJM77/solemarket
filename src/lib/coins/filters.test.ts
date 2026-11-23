@@ -3,6 +3,7 @@ import { coinFacets, parsePurity, parseWeightOz, parseMetal, normaliseDenominati
 import {
   parseCoinFilters, coinFiltersToParams, coinsBrowseHref, matchesCoinFilters, applyCoinFilters, sortCoinListings,
   availableCoinSorts, effectiveCoinSort, coinFacetOptions, coinFilterChips, removeCoinChip, premiumOverSpot,
+  visibleCoinTypeOptions, visibleCoinSubcategories, visibleWeightOptions, visibleCoinPriceBuckets,
   pricePerFineOz, spotMapFrom, activeCoinFilterCount, coinsBrowseHeading,
 } from './filters';
 
@@ -154,5 +155,17 @@ describe('coin sorts', () => {
   it('reads spot quotes', () => {
     expect(spotMapFrom({ quotes: [{ metal: 'gold', audPerOz: 6100 }, { metal: 'silver', audPerOz: 90 }] })).toEqual({ gold: 6100, silver: 90 });
     expect(spotMapFrom(null)).toBeNull();
+  });
+});
+
+describe('hide empty coin filter options', () => {
+  it('only lists types, subcategories, weights and price buckets that have a live match', () => {
+    expect(visibleCoinTypeOptions(LIVE).map((t) => t.value)).toEqual(['coins']);
+    expect(visibleCoinTypeOptions(ALL).map((t) => t.value)).toEqual(['coins', 'bullion', 'banknotes']);
+    expect(visibleCoinTypeOptions(LIVE, 'bullion').map((t) => t.value)).toEqual(['coins', 'bullion']);
+    expect(visibleCoinSubcategories(LIVE)).toEqual(['Australian Coins']);
+    expect(visibleWeightOptions([GOLD, SILVER]).map((w) => w.value)).toEqual(['1', '10+']);
+    expect(visibleCoinPriceBuckets(LIVE).map((b) => b.id)).toEqual(['u50']);
+    expect(visibleCoinPriceBuckets([GOLD]).map((b) => b.id)).toEqual(['1000+']);
   });
 });

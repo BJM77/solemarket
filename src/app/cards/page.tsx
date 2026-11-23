@@ -1,7 +1,7 @@
 import { getPublishedSiteConfig } from '@/lib/site-config/server';
 import { Suspense } from 'react';
 import Link from 'next/link';
-import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import type { Metadata } from 'next';
 import { pageOpenGraph } from '@/lib/seo/og';
@@ -89,7 +89,7 @@ export default async function CardsBrowsePage({
           </div>
         </div>
       }>
-        <InfiniteProductGrid
+        <BrowseProductGrid
           key={categoryParam}
           pageTitle={searchTerm ? `Results for "${searchTerm}"` : subCategoryParam ? composeCategoryTitle(subCategoryParam, 'Cards') : header.title || 'All Collector Cards'}
           pageDescription="Browse basketball cards from Australian collectors."

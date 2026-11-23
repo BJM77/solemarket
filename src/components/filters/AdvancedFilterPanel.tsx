@@ -32,117 +32,22 @@ import { cn } from "@/lib/utils/ui";
 import { useToast } from '@/hooks/use-toast';
 import { facetsFor, normalizeSize } from '@/lib/filters/params';
 import { TEAM_FILTERS } from '@/lib/filters/team-aliases';
-
-// These are now defaults, but get overridden by Firestore values.
-const DEFAULT_CATEGORIES = [
-    'Sneakers',
-    'Accessories',
-    'Collector Cards',
-];
-
-const DEFAULT_SIZES = ['4', '4.5', '5', '5.5', '6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5', '10', '10.5', '11', '11.5', '12', '12.5', '13', '14', '15'];
-
-const DEFAULT_CONDITIONS = [
-    'New with Box',
-    'New without Box',
-    'New with Defects',
-    'Used with Box',
-    'Used',
-];
-
-const GRADING_COMPANIES = [
-    'PSA',
-    'BGS',
-    'CGC',
-    'SGC',
-    'Raw',
-];
-
-const CARD_MANUFACTURERS = [
-    'Panini',
-    'Topps',
-    'Upper Deck',
-    'Bowman',
-    'Fleer',
-    'Skybox',
-    'Donruss',
-    'Other',
-];
-
-const SNEAKER_BRANDS = [
-    'Jordan',
-    'Nike',
-    'Adidas',
-    'Yeezy',
-    'New Balance',
-    'Asics',
-    'Puma',
-    'Reebok',
-    'Other',
-];
-
-const POPULAR_SNEAKER_MODELS = [
-    'Air Jordan 1',
-    'Air Jordan 4',
-    'Air Jordan 11',
-    'Dunk Low',
-    'Air Force 1',
-    'Kobe 4',
-    'Kobe 6',
-    'Kobe 8',
-    'Yeezy 350',
-    'New Balance 550',
-    'New Balance 990',
-];
-
-const BASKETBALL_LEAGUES = [
-    'NBA',
-    'WNBA',
-    'NBL',
-    'NCAA',
-];
-
-
-
-const POPULAR_PLAYERS = [
-    'Michael Jordan',
-    'Kobe Bryant',
-    'LeBron James',
-    'Stephen Curry',
-    'Victor Wembanyama',
-    'Luka Doncic',
-    'Anthony Edwards',
-    'Giannis Antetokounmpo',
-];
-
-const CARD_GRADES = [
-    'PSA 10',
-    'PSA 9',
-    'BGS 9.5',
-    'BGS 9',
-    'CGC 10',
-    'CGC 9.5',
-    'Raw',
-];
-
-const CARD_SUB_CATEGORIES = [
-    'Basketball Cards',
-    'Sports Cards',
-    'Jordan',
-    'Kobe',
-    'Curry',
-    'LeBron',
-    'Rookies',
-    'Signed',
-    'Other',
-];
-
-const DEAL_TIERS = [
-    { label: 'Bronze', value: 'bronze', iconUrl: '/badges/bronze.png' }, // Or text colors if no image
-    { label: 'Silver', value: 'silver', iconUrl: '/badges/silver.png' },
-    { label: 'Gold', value: 'gold', iconUrl: '/badges/gold.png' },
-    { label: 'Platinum', value: 'platinum', iconUrl: '/badges/platinum.png' },
-];
+import type { FilterAvailability } from '@/lib/filters/availability';
+import { visibleOptions } from '@/lib/filters/availability';
+import {
+    BASKETBALL_LEAGUES,
+    CARD_GRADES,
+    CARD_MANUFACTURERS,
+    CARD_SUB_CATEGORIES,
+    DEAL_TIERS,
+    DEFAULT_SIZES,
+    DEFAULT_SNEAKER_CONDITIONS,
+    GRADING_COMPANIES,
+    POPULAR_PLAYERS,
+    POPULAR_SNEAKER_MODELS,
+    SNEAKER_BRANDS,
+    SIZE_GENDERS,
+} from '@/lib/filters/options';
 
 interface AdvancedFilterPanelProps {
     currentFilters: Partial<ProductSearchParams>;
@@ -155,6 +60,8 @@ interface AdvancedFilterPanelProps {
     countFor?: (filters: Partial<ProductSearchParams>) => Promise<number | undefined>;
     /** Count for the applied filters (fallback while the pending count loads). */
     appliedCount?: number;
+    /** Live options for this section; omit or pass null to keep the static lists. */
+    availability?: FilterAvailability | null;
 }
 
 export default function AdvancedFilterPanel({
@@ -165,6 +72,7 @@ export default function AdvancedFilterPanel({
     inline = false,
     countFor,
     appliedCount,
+    availability,
 }: AdvancedFilterPanelProps) {
     const [isOpen, setIsOpen] = useState(false);
     const { toast } = useToast();
@@ -174,9 +82,8 @@ export default function AdvancedFilterPanel({
     const optionsRef = useMemoFirebase(() => firestore ? doc(firestore, 'settings', 'marketplace_options') : null, [firestore]);
     const { data: marketplaceOptions } = useDoc<any>(optionsRef);
 
-    const displayCategories = marketplaceOptions?.categories || DEFAULT_CATEGORIES;
-    const displayConditions = marketplaceOptions?.conditions || DEFAULT_CONDITIONS;
-    const displaySizes = DEFAULT_SIZES; // SIZES are static for now
+    const displayConditions = marketplaceOptions?.conditions || DEFAULT_SNEAKER_CONDITIONS;
+    const displaySizes = DEFAULT_SIZES;
 
     // Local state for filters
     const [localFilters, setLocalFilters] = useState<Partial<ProductSearchParams>>(currentFilters);
@@ -213,25 +120,6 @@ export default function AdvancedFilterPanel({
         setLocalFilters({});
         onClearFilters();
         setIsOpen(false);
-    };
-
-    const toggleCategory = (category: string) => {
-        const currentCategories = (localFilters.categories as string[]) || [];
-        const isSelected = currentCategories.includes(category);
-
-        if (!isSelected && currentCategories.length >= 30) {
-            toast({
-                title: "Maximum Categories Reached",
-                description: "Firestore limits search to 30 categories at once.",
-                variant: "destructive"
-            });
-            return;
-        }
-
-        const newCategories = isSelected
-            ? currentCategories.filter(c => c !== category)
-            : [...currentCategories, category];
-        handleLocalChange('categories', newCategories.length > 0 ? newCategories : undefined);
     };
 
     const toggleCondition = (condition: string) => {
@@ -280,6 +168,21 @@ export default function AdvancedFilterPanel({
     const isSneakers = facets.size;
     const isCards = facets.cardSubCategory;
 
+    const selectedBrand = (localFilters.subCategory as string) || (localFilters.brand as string) || '';
+    const visibleBrands = visibleOptions(SNEAKER_BRANDS, availability?.brands, [selectedBrand].filter(Boolean));
+    const visibleModels = visibleOptions(POPULAR_SNEAKER_MODELS, availability?.models, [localFilters.model as string].filter(Boolean));
+    const visibleSizes = visibleOptions(displaySizes as unknown as string[], availability?.sizes, (localFilters.sizes as string[]) || [], normalizeSize);
+    const visibleConditions = visibleOptions(displayConditions as string[], availability?.conditions, (localFilters.conditions as string[]) || []);
+    const visibleCardSubs = visibleOptions(CARD_SUB_CATEGORIES, availability?.subCategories, [localFilters.subCategory as string].filter(Boolean));
+    const visibleGraders = visibleOptions(GRADING_COMPANIES, availability?.gradingCompanies, (localFilters.gradingCompanies as string[]) || []);
+    const visibleGrades = visibleOptions(CARD_GRADES, availability?.grades, (localFilters.grades as string[]) || []);
+    const visibleLeagues = visibleOptions(BASKETBALL_LEAGUES, availability?.leagues, [localFilters.league as string].filter(Boolean));
+    const visiblePlayers = visibleOptions(POPULAR_PLAYERS, availability?.players, [localFilters.player as string].filter(Boolean));
+    const visibleTeams = visibleOptions(TEAM_FILTERS.map((t) => t.value), availability?.teams, [localFilters.team as string].filter(Boolean));
+    const visibleManufacturers = visibleOptions(CARD_MANUFACTURERS, availability?.manufacturers, [localFilters.manufacturer as string].filter(Boolean));
+    const visibleDealTiers = visibleOptions(DEAL_TIERS.map((t) => t.value), availability?.dealTiers, (localFilters.multiCardTiers as string[]) || []);
+    const visibleSizeGenders = visibleOptions(SIZE_GENDERS.map((g) => g.value).filter((v) => v !== 'all'), availability?.sizeGenders, [localFilters.sizeGender as string].filter((v) => v && v !== 'all'));
+
     const toggleGradingCompany = (company: string) => {
         const currentCompanies = (localFilters.gradingCompanies as string[]) || [];
         const newCompanies = currentCompanies.includes(company)
@@ -300,20 +203,26 @@ export default function AdvancedFilterPanel({
                 <div className="py-8 space-y-10">
 
                     {/* Sub Category - Sneakers */}
-                    {isSneakers && (
+                    {isSneakers && visibleBrands.length > 0 && (
                         <>
                             <div className="space-y-3">
                                 <Label className="text-base font-bold">Brand</Label>
                                 <Select
-                                    value={localFilters.subCategory as string || 'all'}
-                                    onValueChange={(v) => handleLocalChange('subCategory', v === 'all' ? undefined : v)}
+                                    value={localFilters.subCategory as string || localFilters.brand as string || 'all'}
+                                    onValueChange={(v) => {
+                                        if (v === 'all') {
+                                            setLocalFilters(prev => ({ ...prev, subCategory: undefined, brand: undefined }));
+                                        } else {
+                                            setLocalFilters(prev => ({ ...prev, subCategory: v, brand: v }));
+                                        }
+                                    }}
                                 >
                                     <SelectTrigger className="h-12">
                                         <SelectValue placeholder="All Brands" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">All Brands</SelectItem>
-                                        {SNEAKER_BRANDS.map(b => (
+                                        {visibleBrands.map(b => (
                                             <SelectItem key={b} value={b}>{b}</SelectItem>
                                         ))}
                                     </SelectContent>
@@ -324,12 +233,12 @@ export default function AdvancedFilterPanel({
                     )}
 
                     {/* Sub Category - Cards */}
-                    {isCards && (
+                    {isCards && visibleCardSubs.length > 0 && (
                         <>
                             <div className="space-y-3">
                                 <Label className="text-base font-bold">Card Sub-Category</Label>
                                 <div className="flex flex-wrap gap-2">
-                                    {CARD_SUB_CATEGORIES.map(sub => {
+                                    {visibleCardSubs.map(sub => {
                                         const isSelected = localFilters.subCategory === sub;
                                         return (
                                             <Badge
@@ -355,12 +264,7 @@ export default function AdvancedFilterPanel({
                             <div className="space-y-3">
                                 <Label className="text-base font-bold">Sizing Category</Label>
                                 <div className="grid grid-cols-4 gap-2">
-                                    {[
-                                        { label: 'All', value: 'all' },
-                                        { label: "Men's", value: 'men' },
-                                        { label: "Women's", value: 'women' },
-                                        { label: "Kids'", value: 'kids' },
-                                    ].map((opt) => {
+                                    {SIZE_GENDERS.filter((opt) => opt.value === 'all' || visibleSizeGenders.includes(opt.value) || localFilters.sizeGender === opt.value).map((opt) => {
                                         const isSelected = (localFilters.sizeGender || 'all') === opt.value;
                                         return (
                                             <Button
@@ -378,7 +282,7 @@ export default function AdvancedFilterPanel({
                                 </div>
                             </div>
 
-                            {/* Sneaker Model Selector */}
+                            {visibleModels.length > 0 && (
                             <div className="space-y-3">
                                 <Label className="text-base font-bold">Model</Label>
                                 <Select
@@ -390,13 +294,15 @@ export default function AdvancedFilterPanel({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">All Models</SelectItem>
-                                        {POPULAR_SNEAKER_MODELS.map(m => (
+                                        {visibleModels.map(m => (
                                             <SelectItem key={m} value={m}>{m}</SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             </div>
+                            )}
 
+                            {visibleSizes.length > 0 && (
                             <div className="space-y-3">
                                 <div className="flex justify-between items-center">
                                     <Label className="text-base font-bold">Size (US)</Label>
@@ -405,7 +311,7 @@ export default function AdvancedFilterPanel({
                                     )}
                                 </div>
                                 <div className="grid grid-cols-4 gap-2">
-                                    {displaySizes.map(size => {
+                                    {visibleSizes.map(size => {
                                         const isSelected = (localFilters.sizes as string[] || []).map(normalizeSize).includes(size);
                                         const simpleSize = size;
                                         return (
@@ -428,17 +334,18 @@ export default function AdvancedFilterPanel({
                                     })}
                                 </div>
                             </div>
+                            )}
                             <Separator />
                         </>
                     )}
 
                     {/* Grading - Cards & Coins */}
-                    {facets.grading && (
+                    {facets.grading && visibleGraders.length > 0 && (
                         <>
                             <div className="space-y-3">
                                 <Label className="text-base font-bold">Grading Company</Label>
                                 <div className="flex flex-wrap gap-2">
-                                    {GRADING_COMPANIES.map(company => {
+                                    {visibleGraders.map(company => {
                                         const isSelected = (localFilters.gradingCompanies as string[] || []).includes(company);
                                         return (
                                             <Badge
@@ -456,12 +363,12 @@ export default function AdvancedFilterPanel({
                             <Separator />
 
                             {/* Specific Grade (e.g. PSA 10, BGS 9.5, Raw) */}
-                            {facets.grades && (
+                            {facets.grades && visibleGrades.length > 0 && (
                                 <>
                                     <div className="space-y-3">
                                         <Label className="text-base font-bold">Grade</Label>
                                         <div className="flex flex-wrap gap-2">
-                                            {CARD_GRADES.map(grade => {
+                                            {visibleGrades.map(grade => {
                                                 const isSelected = (localFilters.grades as string[] || []).includes(grade);
                                                 return (
                                                     <Badge
@@ -481,12 +388,14 @@ export default function AdvancedFilterPanel({
                             )}
 
                             {/* Basketball Card Specific Filters (League, Team, Player) */}
-                            {facets.basketballMetadata && (
+                            {facets.basketballMetadata && (visibleLeagues.length > 0 || visiblePlayers.length > 0 || visibleTeams.length > 0) && (
                                 <>
+                                    {visibleLeagues.length > 0 && (
+                                        <>
                                     <div className="space-y-3">
                                         <Label className="text-base font-bold">League</Label>
                                         <div className="flex flex-wrap gap-2">
-                                            {BASKETBALL_LEAGUES.map(league => {
+                                            {visibleLeagues.map(league => {
                                                 const isSelected = localFilters.league === league;
                                                 return (
                                                     <Badge
@@ -502,8 +411,12 @@ export default function AdvancedFilterPanel({
                                         </div>
                                     </div>
                                     <Separator />
+                                        </>
+                                    )}
 
+                                    {(visiblePlayers.length > 0 || visibleTeams.length > 0) && (
                                     <div className="grid grid-cols-2 gap-3">
+                                        {visiblePlayers.length > 0 && (
                                         <div className="space-y-2">
                                             <Label className="text-sm font-bold">Player</Label>
                                             <Select
@@ -515,13 +428,15 @@ export default function AdvancedFilterPanel({
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="all">All Players</SelectItem>
-                                                    {POPULAR_PLAYERS.map(p => (
+                                                    {visiblePlayers.map(p => (
                                                         <SelectItem key={p} value={p}>{p}</SelectItem>
                                                     ))}
                                                 </SelectContent>
                                             </Select>
                                         </div>
+                                        )}
 
+                                        {visibleTeams.length > 0 && (
                                         <div className="space-y-2">
                                             <Label className="text-sm font-bold">Team</Label>
                                             <Select
@@ -533,18 +448,20 @@ export default function AdvancedFilterPanel({
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="all">All Teams</SelectItem>
-                                                    {TEAM_FILTERS.map(t => (
-                                                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                                                    {TEAM_FILTERS.filter(tm => visibleTeams.includes(tm.value)).map(tm => (
+                                                        <SelectItem key={tm.value} value={tm.value}>{tm.label}</SelectItem>
                                                     ))}
                                                 </SelectContent>
                                             </Select>
                                         </div>
+                                        )}
                                     </div>
+                                    )}
                                     <Separator />
                                 </>
                             )}
 
-                            {facets.manufacturer && <><div className="space-y-3">
+                            {facets.manufacturer && visibleManufacturers.length > 0 && <><div className="space-y-3">
                                 <Label className="text-base font-bold">Manufacturer</Label>
                                 <Select
                                     value={localFilters.manufacturer as string || 'all'}
@@ -555,7 +472,7 @@ export default function AdvancedFilterPanel({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">All Manufacturers</SelectItem>
-                                        {CARD_MANUFACTURERS.map(m => (
+                                        {visibleManufacturers.map(m => (
                                             <SelectItem key={m} value={m}>{m}</SelectItem>
                                         ))}
                                     </SelectContent>
@@ -605,10 +522,10 @@ export default function AdvancedFilterPanel({
                     <Separator />
 
                     {/* Conditions (sneaker scale; hidden for cards/coins) */}
-                    {facets.sneakerCondition && <><div className="space-y-3">
+                    {facets.sneakerCondition && visibleConditions.length > 0 && <><div className="space-y-3">
                         <Label className="text-base font-semibold">Condition</Label>
                         <div className="grid grid-cols-2 gap-2">
-                            {displayConditions.map((condition: string) => {
+                            {visibleConditions.map((condition: string) => {
                                 const isSelected = (localFilters.conditions as string[] || []).includes(condition);
                                 return (
                                     <div key={condition} className="flex items-center space-x-2">
@@ -632,10 +549,10 @@ export default function AdvancedFilterPanel({
                     <Separator /></>}
 
                     {/* Deal Tiers */}
-                    {facets.dealTiers && <><div className="space-y-3">
+                    {facets.dealTiers && visibleDealTiers.length > 0 && <><div className="space-y-3">
                         <Label className="text-base font-semibold">Multi-Listing Deals</Label>
                         <div className="grid grid-cols-2 gap-2">
-                            {DEAL_TIERS.map((tier) => {
+                            {DEAL_TIERS.filter((tier) => visibleDealTiers.includes(tier.value)).map((tier) => {
                                 const isSelected = (localFilters.multiCardTiers as string[] || []).includes(tier.value);
                                 return (
                                     <div key={tier.value} className="flex items-center space-x-2">
