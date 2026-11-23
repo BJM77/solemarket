@@ -33,7 +33,7 @@ import { useToast } from '@/hooks/use-toast';
 import { facetsFor, normalizeSize } from '@/lib/filters/params';
 import { TEAM_FILTERS } from '@/lib/filters/team-aliases';
 import type { FilterAvailability } from '@/lib/filters/availability';
-import { visibleOptions } from '@/lib/filters/availability';
+import { visibleOptions, withExtras } from '@/lib/filters/availability';
 import {
     BASKETBALL_LEAGUES,
     CARD_GRADES,
@@ -169,17 +169,17 @@ export default function AdvancedFilterPanel({
     const isCards = facets.cardSubCategory;
 
     const selectedBrand = (localFilters.subCategory as string) || (localFilters.brand as string) || '';
-    const visibleBrands = visibleOptions(SNEAKER_BRANDS, availability?.brands, [selectedBrand].filter(Boolean));
-    const visibleModels = visibleOptions(POPULAR_SNEAKER_MODELS, availability?.models, [localFilters.model as string].filter(Boolean));
-    const visibleSizes = visibleOptions(displaySizes as unknown as string[], availability?.sizes, (localFilters.sizes as string[]) || [], normalizeSize);
+    const visibleBrands = visibleOptions(withExtras(SNEAKER_BRANDS, availability, 'brands'), availability?.brands, [selectedBrand].filter(Boolean));
+    const visibleModels = visibleOptions(withExtras(POPULAR_SNEAKER_MODELS, availability, 'models'), availability?.models, [localFilters.model as string].filter(Boolean));
+    const visibleSizes = visibleOptions(withExtras(displaySizes as unknown as string[], availability, 'sizes'), availability?.sizes, (localFilters.sizes as string[]) || [], normalizeSize);
     const visibleConditions = visibleOptions(displayConditions as string[], availability?.conditions, (localFilters.conditions as string[]) || []);
-    const visibleCardSubs = visibleOptions(CARD_SUB_CATEGORIES, availability?.subCategories, [localFilters.subCategory as string].filter(Boolean));
-    const visibleGraders = visibleOptions(GRADING_COMPANIES, availability?.gradingCompanies, (localFilters.gradingCompanies as string[]) || []);
+    const visibleCardSubs = visibleOptions(withExtras(CARD_SUB_CATEGORIES, availability, 'subCategories'), availability?.subCategories, [localFilters.subCategory as string].filter(Boolean));
+    const visibleGraders = visibleOptions(withExtras(GRADING_COMPANIES, availability, 'gradingCompanies'), availability?.gradingCompanies, (localFilters.gradingCompanies as string[]) || []);
     const visibleGrades = visibleOptions(CARD_GRADES, availability?.grades, (localFilters.grades as string[]) || []);
     const visibleLeagues = visibleOptions(BASKETBALL_LEAGUES, availability?.leagues, [localFilters.league as string].filter(Boolean));
-    const visiblePlayers = visibleOptions(POPULAR_PLAYERS, availability?.players, [localFilters.player as string].filter(Boolean));
+    const visiblePlayers = visibleOptions(withExtras(POPULAR_PLAYERS, availability, 'players'), availability?.players, [localFilters.player as string].filter(Boolean));
     const visibleTeams = visibleOptions(TEAM_FILTERS.map((t) => t.value), availability?.teams, [localFilters.team as string].filter(Boolean));
-    const visibleManufacturers = visibleOptions(CARD_MANUFACTURERS, availability?.manufacturers, [localFilters.manufacturer as string].filter(Boolean));
+    const visibleManufacturers = visibleOptions(withExtras(CARD_MANUFACTURERS, availability, 'manufacturers'), availability?.manufacturers, [localFilters.manufacturer as string].filter(Boolean));
     const visibleDealTiers = visibleOptions(DEAL_TIERS.map((t) => t.value), availability?.dealTiers, (localFilters.multiCardTiers as string[]) || []);
     const visibleSizeGenders = visibleOptions(SIZE_GENDERS.map((g) => g.value).filter((v) => v !== 'all'), availability?.sizeGenders, [localFilters.sizeGender as string].filter((v) => v && v !== 'all'));
 

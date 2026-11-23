@@ -14,6 +14,7 @@ import {
   toFilterSourceRow,
   visibleOptions,
   visiblePriceChips,
+  withExtras,
   type FilterSourceRow,
 } from './availability';
 
@@ -229,5 +230,85 @@ describe('visibleOptions fallback and selected-always-shown', () => {
     expect(visiblePriceChips(['0-200']).map((p) => p.label)).toEqual(['Under $200']);
     expect(visiblePriceChips(['0-200'], [0, 500]).map((p) => p.id)).toEqual(['0-200', '0-500']);
     expect(visiblePriceChips(undefined).map((p) => p.id)).toEqual(['0-200', '0-500']);
+  });
+});
+
+describe('options built from live listings', () => {
+  const shoe = (over: Record<string, unknown> = {}) => toFilterSourceRow({
+    title: 'Saucony Shadow 6000',
+    price: 180,
+    status: 'available',
+    category: 'Sneakers',
+    size: 'US 10',
+    ...over,
+  }, 1_700_000_000)!;
+
+  it('adds a brand nobody curated, in one tidy spelling, after the curated brands', () => {
+    const rows = [
+      shoe({ brand: 'saucony' }),
+      shoe({ brand: 'Saucony ' }),
+      shoe({ brand: 'SAUCONY' }),
+      shoe({ brand: 'Nike', title: 'Nike Dunk Low' }),
+      shoe({ brand: 'On Running', title: 'On Cloud 5' }),
+      shoe({ brand: 'Other', title: 'Mystery shoe' }),
+      shoe({ brand: 'N/A', title: 'Plain shoe' }),
+    ];
+    const a = computeAvailability(rows, { storefront: 'basketball', category: 'Sneakers' });
+    expect(a.extras?.brands).toEqual(['On Running', 'Saucony']);
+    expect(a.brands).toEqual(expect.arrayContaining(['nike', 'saucony', 'on running']));
+    expect(withExtras(['Jordan', 'Nike', 'Other'], a, 'brands')).toEqual(['Jordan', 'Nike', 'Other', 'On Running', 'Saucony']);
+    const shown = visibleOptions(withExtras(['Jordan', 'Nike', 'Other'], a, 'brands'), a.brands);
+    expect(shown).toEqual(['Nike', 'Other', 'On Running', 'Saucony']);
+    // The option filters with the same case-insensitive brand match the grid uses.
+    expect(rows.filter((r) => brandOptionMatches(r, 'Saucony'))).toHaveLength(3);
+  });
+
+  it('drops a derived option once its last live listing sells, unless it is selected', () => {
+    const live = [shoe({ brand: 'Nike', title: 'Nike Dunk Low' })];
+    const sold = toFilterSourceRow({ title: 'Saucony Jazz', brand: 'Saucony', price: 90, status: 'sold', category: 'Sneakers' }, 1_700_000_000);
+    expect(sold).toBeNull();
+    const a = computeAvailability(live, { storefront: 'basketball', category: 'Sneakers' });
+    expect(a.extras?.brands).toEqual([]);
+    const opts = withExtras(['Jordan', 'Nike'], a, 'brands');
+    expect(visibleOptions(opts, a.brands)).toEqual(['Nike']);
+    expect(visibleOptions(opts, a.brands, ['Saucony'])).toEqual(['Nike', 'Saucony']);
+  });
+
+  it('falls back to the curated lists when availability is unavailable', () => {
+    expect(withExtras(['Jordan', 'Nike'], null, 'brands')).toEqual(['Jordan', 'Nike']);
+    expect(visibleOptions(withExtras(['Jordan', 'Nike'], undefined, 'brands'), undefined)).toEqual(['Jordan', 'Nike']);
+  });
+
+  it('derives models, sizes, card fields and players from the right listings only', () => {
+    const rows = [
+      shoe({ brand: 'Asics', model: 'gel-kayano 14', title: 'Asics Gel-Kayano 14', size: '16' }),
+      shoe({ brand: 'Asics', model: 'Gel-Kayano 14', title: 'Asics Gel-Kayano 14 Cream', size: 'US 3.5' }),
+      shoe({ brand: 'Nike', model: 'Nike', title: 'Nike thing', size: 'OS' }),
+      card({ brand: 'Panini', manufacturer: 'leaf', player: 'ja morant', subCategory: 'Football Cards', gradingCompany: 'tag', title: 'Leaf Ja Morant' }),
+      card({ manufacturer: 'Leaf', player: 'Ja Morant', gradingCompany: 'TAG', title: 'Leaf Ja Morant 2' }),
+    ];
+    const a = computeAvailability(rows, { storefront: 'basketball' });
+    expect(a.extras?.models).toEqual(['Gel-Kayano 14']);
+    expect(a.extras?.sizes).toEqual(['3.5', '16']);
+    // A card's brand never becomes a sneaker brand option.
+    expect(a.extras?.brands).toEqual([]);
+    expect(a.extras?.manufacturers).toEqual(['Leaf']);
+    expect(a.extras?.players).toEqual(['Ja Morant']);
+    expect(a.extras?.subCategories).toEqual(['Football Cards']);
+    expect(a.extras?.gradingCompanies).toEqual(['TAG']);
+    expect(withExtras(['4', '10', '15'], a, 'sizes')).toEqual(['3.5', '4', '10', '15', '16']);
+    expect(rows.filter((r) => modelOptionMatches(r, 'Gel-Kayano 14'))).toHaveLength(2);
+    expect(rows.filter((r) => playerOptionMatches(r, 'Ja Morant'))).toHaveLength(2);
+  });
+
+  it('keeps coin and Pokémon values off the main site and the reverse', () => {
+    const coin = toFilterSourceRow({ title: '2023 Kangaroo 1oz silver', brand: 'Perth Mint', price: 60, status: 'available', category: 'Coins', gradingCompany: 'NGC' }, 1_700_000_000)!;
+    const main = computeAvailability([coin, shoe({ brand: 'Saucony' })], { storefront: 'basketball' });
+    expect(coin.storefront).toBe('coins');
+    expect(main.extras?.brands).toEqual(['Saucony']);
+    expect(main.extras?.gradingCompanies).toEqual([]);
+    const coins = computeAvailability([coin, shoe({ brand: 'Saucony' })], { storefront: 'coins' });
+    expect(coins.extras?.brands).toEqual([]);
+    expect(coins.extras?.gradingCompanies).toEqual(['NGC']);
   });
 });

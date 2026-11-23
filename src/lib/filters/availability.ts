@@ -28,6 +28,7 @@ import {
 import { facetCategory, normalizeSize, numericPrice } from '@/lib/filters/params';
 import { isStorefrontSearchable } from '@/lib/search/inline';
 import { normalizeCategory } from '@/lib/constants/marketplace';
+import { deriveExtraOptions, mergeOptions } from '@/lib/filters/derived-options';
 
 export type FilterStorefront = 'basketball' | 'coins' | 'pokemon';
 
@@ -72,10 +73,37 @@ export interface FilterAvailability {
   dealTiers: string[];
   priceChips: string[];
   sizeGenders: string[];
+  /**
+   * Options built from live listings that are not in the curated lists
+   * (tidy labels, A-Z). Their keys are also in the matching list above.
+   * Optional so older cached payloads still work.
+   */
+  extras?: FilterExtras;
 }
 
+export interface FilterExtras {
+  brands: string[];
+  models: string[];
+  sizes: string[];
+  subCategories: string[];
+  manufacturers: string[];
+  gradingCompanies: string[];
+  players: string[];
+}
+
+/** Most extra options added per section, so a big catalogue can't flood a dropdown. */
+export const EXTRA_OPTION_LIMITS: Record<keyof FilterExtras, number> = {
+  brands: 30,
+  models: 20,
+  sizes: 20,
+  subCategories: 15,
+  manufacturers: 20,
+  gradingCompanies: 10,
+  players: 30,
+};
+
 export function normalizeKey(value: string | number | undefined | null): string {
-  return String(value ?? '').trim().toLowerCase();
+  return String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -297,23 +325,109 @@ export function computeAvailability(rows: FilterSourceRow[], ctx: FilterContext)
     .map((g) => g.value)
     .filter((g) => g !== 'all' && scoped.some((r) => sizeGenderMatches(r, g)));
 
+  const extras = deriveExtras(scoped);
+  const keys = (list: string[]) => list.map(normalizeKey);
+
   return {
-    brands: present(scoped, SNEAKER_BRANDS, brandOptionMatches),
-    sizes: DEFAULT_SIZES.filter((s) => sizes.has(normalizeSize(s))).map((s) => normalizeSize(s)),
+    brands: [...present(scoped, SNEAKER_BRANDS, brandOptionMatches), ...keys(extras.brands)],
+    sizes: [...DEFAULT_SIZES.filter((s) => sizes.has(normalizeSize(s))).map((s) => normalizeSize(s)), ...extras.sizes],
     conditions: present(scoped, DEFAULT_SNEAKER_CONDITIONS, conditionOptionMatches),
     categories,
-    subCategories: present(scoped, CARD_SUB_CATEGORIES, subCategoryOptionMatches),
-    manufacturers: present(scoped, CARD_MANUFACTURERS, manufacturerOptionMatches),
-    models: present(scoped, POPULAR_SNEAKER_MODELS, modelOptionMatches),
-    gradingCompanies: present(scoped, GRADING_COMPANIES, gradingCompanyOptionMatches),
+    subCategories: [...present(scoped, CARD_SUB_CATEGORIES, subCategoryOptionMatches), ...keys(extras.subCategories)],
+    manufacturers: [...present(scoped, CARD_MANUFACTURERS, manufacturerOptionMatches), ...keys(extras.manufacturers)],
+    models: [...present(scoped, POPULAR_SNEAKER_MODELS, modelOptionMatches), ...keys(extras.models)],
+    gradingCompanies: [...present(scoped, GRADING_COMPANIES, gradingCompanyOptionMatches), ...keys(extras.gradingCompanies)],
     grades: present(scoped, CARD_GRADES, gradeOptionMatches),
     leagues: present(scoped, BASKETBALL_LEAGUES, leagueOptionMatches),
     teams: present(scoped, TEAM_FILTERS.map((t) => t.value), teamOptionMatches),
-    players: present(scoped, POPULAR_PLAYERS, playerOptionMatches),
+    players: [...present(scoped, POPULAR_PLAYERS, playerOptionMatches), ...keys(extras.players)],
     dealTiers: present(scoped, DEAL_TIERS.map((t) => t.value), dealTierMatches),
     priceChips,
     sizeGenders,
+    extras,
   };
+}
+
+/** Sizes worth offering as a chip: whole or half US sizes from 1 to 18. */
+function isPlainShoeSize(size: string): boolean {
+  if (!/^\d{1,2}(\.5)?$/.test(size)) return false;
+  const n = Number(size);
+  return n >= 1 && n <= 18;
+}
+
+/**
+ * New options from the section's live listings. Shoe facets (brand, model,
+ * size) only look at non-card listings and card facets only at cards, so e.g.
+ * a card's "Panini" brand never becomes a sneaker brand. Rows are already
+ * scoped to one storefront, so coin and Pokémon values never reach the main
+ * site (and the reverse).
+ */
+export function deriveExtras(scoped: FilterSourceRow[]): FilterExtras {
+  const kindOf = (r: FilterSourceRow) => facetCategory(r.category);
+  const shoeRows = scoped.filter((r) => kindOf(r) !== 'cards' && kindOf(r) !== 'coins');
+  const cardRows = scoped.filter((r) => kindOf(r) === 'cards');
+  const gradedRows = scoped.filter((r) => kindOf(r) === 'cards' || kindOf(r) === 'coins');
+  const sneakerRows = shoeRows.filter((r) => kindOf(r) === 'sneakers');
+
+  const curatedSizes = new Set(DEFAULT_SIZES.map((s) => normalizeSize(s)));
+  const sizeValues = new Set(
+    sneakerRows.map((r) => r.size).filter((s): s is string => !!s).map((s) => normalizeSize(s)),
+  );
+  const sizes = [...sizeValues]
+    .filter((s) => isPlainShoeSize(s) && !curatedSizes.has(s))
+    .sort((a, b) => Number(a) - Number(b))
+    .slice(0, EXTRA_OPTION_LIMITS.sizes);
+
+  return {
+    brands: deriveExtraOptions({
+      values: shoeRows.map((r) => r.brand),
+      curated: SNEAKER_BRANDS,
+      limit: EXTRA_OPTION_LIMITS.brands,
+    }),
+    models: deriveExtraOptions({
+      values: sneakerRows.map((r) => r.model),
+      curated: POPULAR_SNEAKER_MODELS,
+      limit: EXTRA_OPTION_LIMITS.models,
+      // A model has to read like a model ("Gel-Kayano 14"), not just a brand name.
+      accept: (v) => !SNEAKER_BRANDS.some((b) => normalizeKey(b) === normalizeKey(v)),
+    }),
+    sizes,
+    subCategories: deriveExtraOptions({
+      values: cardRows.map((r) => r.subCategory),
+      curated: CARD_SUB_CATEGORIES,
+      limit: EXTRA_OPTION_LIMITS.subCategories,
+    }),
+    manufacturers: deriveExtraOptions({
+      values: cardRows.map((r) => r.manufacturer),
+      curated: CARD_MANUFACTURERS,
+      limit: EXTRA_OPTION_LIMITS.manufacturers,
+    }),
+    gradingCompanies: deriveExtraOptions({
+      values: gradedRows.map((r) => r.gradingCompany),
+      curated: GRADING_COMPANIES,
+      limit: EXTRA_OPTION_LIMITS.gradingCompanies,
+      // Grading companies are acronyms (PSA, BGS, HGA, TAG...).
+      label: (best) => (best.length <= 5 ? best.toUpperCase() : best),
+    }),
+    players: deriveExtraOptions({
+      values: cardRows.map((r) => r.player),
+      curated: POPULAR_PLAYERS,
+      limit: EXTRA_OPTION_LIMITS.players,
+    }),
+  };
+}
+
+/** Curated list plus this section's derived extras (curated order and labels first). */
+export function withExtras(
+  curated: readonly string[],
+  availability: FilterAvailability | null | undefined,
+  key: keyof FilterExtras,
+): string[] {
+  const extras = availability?.extras?.[key];
+  if (key === 'sizes') {
+    return mergeOptions(curated, extras).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+  }
+  return mergeOptions(curated, extras);
 }
 
 

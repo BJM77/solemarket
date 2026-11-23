@@ -7,6 +7,7 @@
  * Firestore indexes are needed.
  */
 import { COIN_SUBCATEGORIES } from '@/lib/coin-listings';
+import { bestOptionLabel, cleanOptionValue } from '@/lib/filters/derived-options';
 import { coinFacets, type CoinFacets, type CoinListingLike, type CoinMetal, METAL_LABELS, PRECIOUS_METALS } from './facets';
 
 export type CoinTypeFilter = 'coins' | 'bullion' | 'banknotes';
@@ -304,15 +305,25 @@ export interface CoinFacetOptions {
   anyFineWeight: boolean;
 }
 
+/**
+ * One option per value (case- and spacing-insensitive), with a tidy label
+ * ("AUSTRALIA" and "australia" -> "Australia"); junk such as "n/a" or very
+ * long values is skipped. Most-listed first.
+ */
 function tally(values: (string | undefined)[], labelOf: (v: string) => string = (v) => v): FacetOption[] {
-  const map = new Map<string, { label: string; count: number }>();
-  for (const v of values) {
+  const map = new Map<string, { spellings: Map<string, number>; count: number }>();
+  for (const raw of values) {
+    const v = cleanOptionValue(raw);
     if (!v) continue;
-    const key = v.trim().toLowerCase();
-    const hit = map.get(key);
-    if (hit) hit.count += 1; else map.set(key, { label: labelOf(v.trim()), count: 1 });
+    const key = v.toLowerCase();
+    let hit = map.get(key);
+    if (!hit) { hit = { spellings: new Map(), count: 0 }; map.set(key, hit); }
+    hit.spellings.set(v, (hit.spellings.get(v) || 0) + 1);
+    hit.count += 1;
   }
-  return [...map.entries()].map(([, { label, count }]) => ({ value: label, label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  return [...map.values()]
+    .map(({ spellings, count }) => { const label = labelOf(bestOptionLabel(spellings)); return { value: label, label, count }; })
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
 /** Filter choices built from the listings themselves, so every option has at least one match. */
@@ -328,7 +339,7 @@ export function coinFacetOptions(items: CoinListingLike[]): CoinFacetOptions {
     mints: tally(all.map((f) => f.mint)),
     denominations: tally(all.map((f) => f.denomination)),
     conditions: tally(all.map((f) => f.condition)),
-    graders: tally(all.map((f) => f.gradingCompany)),
+    graders: tally(all.map((f) => f.gradingCompany), (v) => (v.length <= 5 ? v.toUpperCase() : v)),
     years: years.length ? { min: Math.min(...years), max: Math.max(...years) } : {},
     anyGraded: all.some((f) => f.graded),
     anyWeight: all.some((f) => f.weightOz !== undefined),

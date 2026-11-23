@@ -6,8 +6,12 @@ import { X } from 'lucide-react';
 import type { ProductSearchParams } from '@/lib/types';
 import type { FilterAvailability } from '@/lib/filters/availability';
 import { visibleOptions, visiblePriceChips } from '@/lib/filters/availability';
+import { mergeOptions } from '@/lib/filters/derived-options';
 import { QUICK_BRANDS, QUICK_SIZES, QUICK_TIERS } from '@/lib/filters/options';
 import { facetCategory, normalizeSize } from '@/lib/filters/params';
+
+/** Derived brands shown as quick chips (the full list is in the filter panel). */
+const MAX_EXTRA_QUICK_BRANDS = 4;
 
 interface QuickFilterChipsProps {
     currentFilters: Partial<ProductSearchParams>;
@@ -33,8 +37,9 @@ export function QuickFilterChips({
     const currentBrand = currentFilters.brand as string;
     const currentPriceRange = currentFilters.priceRange as [number, number];
 
+    // Quick chips: the curated brands, then up to a few brands built from live listings.
     const brands = visibleOptions(
-        QUICK_BRANDS,
+        mergeOptions(QUICK_BRANDS, availability?.extras?.brands?.slice(0, MAX_EXTRA_QUICK_BRANDS)),
         availability?.brands,
         [currentSubCategory, currentBrand].filter(Boolean) as string[],
     );
