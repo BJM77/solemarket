@@ -13,6 +13,7 @@ import { listingMatchesBrandChip, modelTextMatches, textHas, normalizeKey } from
 import { isIndexSort, isStorefrontSearchable, listingMatchesQuery, type SearchKind } from '@/lib/search/inline';
 import { facetCategory } from '@/lib/filters/params';
 import { tierGroupFor } from '@/lib/tier-bundles';
+import { CARD_MANUFACTURERS, CARD_SUB_CATEGORIES, GRADING_COMPANIES, QUICK_BRANDS, SNEAKER_BRANDS } from '@/lib/filters/options';
 
 const PAGE_SIZE = 24;
 
@@ -108,6 +109,21 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
   let filterGradingInMemory: string[] | null = null;
   let filterTiersInMemory: string[] | null = null;
 
+  // Filter options built from live listings (anything outside the curated
+  // lists, e.g. a "Saucony" brand) are matched case-insensitively in memory,
+  // exactly like filter availability, because a Firestore equality is
+  // case-sensitive ("Saucony" would miss a listing saved as "saucony").
+  const isCurated = (list: readonly string[], v: unknown) => typeof v === 'string' && list.includes(v);
+  const brandChip = Boolean(subCategory && brand && subCategory === brand);
+  const brandChipInMemory = brandChip && !isPokemonSubCategory(brand)
+    && !isCurated(SNEAKER_BRANDS, brand) && !isCurated(QUICK_BRANDS, brand);
+  const subCategoryInMemory = !brandChip && Boolean(subCategory) && !isPokemonSubCategory(subCategory)
+    && !isCurated(CARD_SUB_CATEGORIES, subCategory) && !isCurated(SNEAKER_BRANDS, subCategory);
+  const brandInMemory = !brandChip && Boolean(brand) && !isPokemonSubCategory(brand) && !isCurated(SNEAKER_BRANDS, brand);
+  const manufacturerInMemory = Boolean(manufacturer) && !isCurated(CARD_MANUFACTURERS, manufacturer);
+  const gradingInMemory = selectedGrading.some((g: string) => !isCurated(GRADING_COMPANIES, g));
+  const derivedInMemory = brandChipInMemory || subCategoryInMemory || brandInMemory || manufacturerInMemory || gradingInMemory;
+
   // Handle Multi-select Categories or Expand Single Category to Related
   if (categories && categories.length > 0) {
     if (categories.length === 1) {
@@ -139,7 +155,9 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
 
   // Removed filterBrandInMemory as it's now handled by Firestore OR
 
-  if (subCategory && brand && subCategory === brand) {
+  if (brandChipInMemory) {
+    // Derived brand option: matched in memory (brand OR sub-category OR title words).
+  } else if (subCategory && brand && subCategory === brand) {
     // If user is searching/filtering for a Top-level Brand like "Jordan", 
     // allow matching on subCategory OR brand OR Keywords (Title words) for maximum inclusivity.
     constraints.push(or(
@@ -155,11 +173,11 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
       constraints.push(where('subCategory', 'in', POKEMON_SUBCATEGORIES));
       inFilterUsed = true;
       inFilterSize = POKEMON_SUBCATEGORIES.length;
-    } else if (subCategory) {
+    } else if (subCategory && !subCategoryInMemory) {
       constraints.push(where('subCategory', '==', subCategory));
     }
 
-    if (brand) {
+    if (brand && !brandInMemory) {
       constraints.push(where('brand', '==', brand));
     }
   }
@@ -201,7 +219,9 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
 
   // Card Specific Filters
   if (selectedGrading.length > 0) {
-    if (selectedGrading.length === 1) {
+    if (gradingInMemory) {
+      filterGradingInMemory = selectedGrading;
+    } else if (selectedGrading.length === 1) {
       constraints.push(where('gradingCompany', '==', selectedGrading[0]));
     } else if (!inFilterUsed && selectedGrading.length > 1) {
       constraints.push(where('gradingCompany', 'in', selectedGrading.slice(0, 10)));
@@ -212,7 +232,7 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
     }
   }
 
-  if (manufacturer) {
+  if (manufacturer && !manufacturerInMemory) {
     constraints.push(where('manufacturer', '==', manufacturer));
   }
 
@@ -351,7 +371,7 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
   const pokemonCouldAppear = tcgOnly || (hidePokemon && !(category && /sneaker|shoe|coin/i.test(category)) && !subCategory);
   // Same for coins: without a category filter, coin listings could be in the server count.
   const coinsCouldAppear = hideCoins && !category && !(categories && categories.length > 0);
-  const countIsExact = !coinsOnly && !pokemonCouldAppear && !coinsCouldAppear && !filterTextInMemory && !sellerScopedMultibuy && !(filterConditionsInMemory || filterSizesInMemory || filterSellersInMemory || filterGradingInMemory || filterTiersInMemory || filterPriceInMemory || filterYearInMemory || searchParams.minRating || searchParams.grades || searchParams.league || searchParams.team || searchParams.player || searchParams.model || searchParams.sizeGender);
+  const countIsExact = !coinsOnly && !pokemonCouldAppear && !coinsCouldAppear && !filterTextInMemory && !sellerScopedMultibuy && !derivedInMemory && !(filterConditionsInMemory || filterSizesInMemory || filterSellersInMemory || filterGradingInMemory || filterTiersInMemory || filterPriceInMemory || filterYearInMemory || searchParams.minRating || searchParams.grades || searchParams.league || searchParams.team || searchParams.player || searchParams.model || searchParams.sizeGender);
 
   // Storefront text search (/browse?q=, /cards?q=...): use the same cached lite index as
   // the header dropdown, so both always agree, and read only the listings a page needs.
@@ -419,7 +439,11 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
         if (!p.sellerId || !filterSellersInMemory.includes(p.sellerId)) return false;
       }
 
-      // 5b. Brand Filter (handled by Firestore OR logic above)
+      // 5b. Brand Filter (handled by Firestore OR logic above, except derived options)
+      if (brandChipInMemory && brand && !listingMatchesBrandChip(p as any, brand)) return false;
+      if (subCategoryInMemory && normalizeKey(p.subCategory) !== normalizeKey(subCategory)) return false;
+      if (brandInMemory && normalizeKey(p.brand) !== normalizeKey(brand)) return false;
+      if (manufacturerInMemory && normalizeKey(p.manufacturer) !== normalizeKey(manufacturer)) return false;
 
       // 6. Minimum Rating Filter (if present)
       if (searchParams.minRating && p.sellerRating !== undefined) {
@@ -428,7 +452,8 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
 
       // 7. Grading Filter (in memory)
       if (filterGradingInMemory) {
-        if (!p.gradingCompany || !filterGradingInMemory.includes(p.gradingCompany)) return false;
+        const company = normalizeKey(p.gradingCompany);
+        if (!company || !filterGradingInMemory.some((g) => normalizeKey(g) === company)) return false;
       }
 
       // 7b. Specific Grade Filter (in memory, e.g. "PSA 10", "BGS 9.5", "Raw")
@@ -464,8 +489,8 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
 
       // 7e. Player Filter (in memory)
       if (searchParams.player) {
-        const targetPlayer = searchParams.player.toLowerCase();
-        const fullText = `${p.title} ${p.description || ''} ${p.subCategory || ''}`.toLowerCase();
+        const targetPlayer = normalizeKey(searchParams.player);
+        const fullText = `${p.title} ${p.description || ''} ${p.subCategory || ''} ${(p as any).player || ''}`.replace(/\s+/g, ' ').toLowerCase();
         if (!fullText.includes(targetPlayer)) return false;
       }
 
@@ -599,8 +624,8 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
     if (selectedConditions.length && !selectedConditions.some((c) => normalizeKey(c) === normalizeKey(p.condition))) return false;
     if (selectedSizes.length && !sizeMatches(p.size, selectedSizes)) return false;
     if (selectedSellers.length && !selectedSellers.includes(String(p.sellerId || ''))) return false;
-    if (selectedGrading.length && !selectedGrading.includes(String(p.gradingCompany || ''))) return false;
-    if (manufacturer && p.manufacturer !== manufacturer) return false;
+    if (selectedGrading.length && !selectedGrading.some((g: string) => normalizeKey(g) === normalizeKey(p.gradingCompany))) return false;
+    if (manufacturer && normalizeKey(p.manufacturer) !== normalizeKey(manufacturer)) return false;
     if (selectedTiers.length && !selectedTiers.includes(String(p.multiCardTier || ''))) return false;
     if (searchParams.verifiedOnly && (p as any).sellerVerified !== true) return false;
     if (isUntimed !== undefined && (p as any).isUntimed !== isUntimed) return false;
@@ -676,7 +701,7 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
   }
 
   // Count-only mode: used by the filter panel to show "Show N results" before applying.
-  if (searchParams.countOnly && !filterTextInMemory && !sellerScopedMultibuy) {
+  if (searchParams.countOnly && !filterTextInMemory && !sellerScopedMultibuy && !derivedInMemory) {
     if (!countIsExact) return { products: [], hasMore: false };
     try {
       const firestoreMod = await import('firebase/firestore');
@@ -691,7 +716,7 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
   // /pokemon asks for every TCG under Collector Cards and filters in memory;
   // the live catalog is small enough to load in one page.
   // The coins storefront filters coins vs bullion in memory; its catalog is small too.
-  const pageSize = tcgOnly || coinsOnly || filterTextInMemory || sellerScopedMultibuy ? 500 : PAGE_SIZE;
+  const pageSize = tcgOnly || coinsOnly || filterTextInMemory || sellerScopedMultibuy || derivedInMemory ? 500 : PAGE_SIZE;
 
   if (searchParams.lastId && !filterTextInMemory && !sellerScopedMultibuy) {
     const lastDocRef = doc(db, 'products', searchParams.lastId);
@@ -746,6 +771,13 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
       return { products: [], hasMore: false, totalCount: products.length };
     }
 
+    // Derived options are matched in memory over one large page: the count is
+    // exact only when that page held every candidate listing.
+    const loadedEverything = querySnapshot.docs.length < pageSize;
+    if (searchParams.countOnly && derivedInMemory) {
+      return { products: [], hasMore: false, totalCount: loadedEverything ? products.length : undefined };
+    }
+
     if (filterTextInMemory || sellerScopedMultibuy) {
       return pageByCursor(products);
     }
@@ -753,7 +785,7 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
     const hasMore = querySnapshot.docs.length === pageSize;
     const lastVisibleId = querySnapshot.docs.length > 0 ? querySnapshot.docs[querySnapshot.docs.length - 1].id : undefined;
 
-    let totalCount: number | undefined = undefined;
+    let totalCount: number | undefined = derivedInMemory && !searchParams.lastId && loadedEverything ? products.length : undefined;
     // Only fetch count on first page to save reads
     // OPTIMIZATION: Skip count for text searches (q) as it requires a full collection scan matches
     if (!searchParams.lastId && page === 1 && !q && countIsExact) {

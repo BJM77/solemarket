@@ -81,7 +81,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
             {o.metals.map((m) => (
               <button key={m.value} type="button" className={chip(!!draft.metals?.includes(m.value as CoinMetal))} aria-pressed={!!draft.metals?.includes(m.value as CoinMetal)}
                 onClick={() => set({ metals: toggle(draft.metals, m.value as CoinMetal) })}>
-                {m.label} <span className="opacity-60">({m.count})</span>
+                {m.label}
               </button>
             ))}
           </div>
@@ -121,19 +121,19 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
           {o.countries.length > 0 && (
             <select aria-label="Country" className={selectCls} value={draft.country || ''} onChange={(e) => set({ country: e.target.value || undefined })}>
               <option value="">Any country</option>
-              {o.countries.map((c) => <option key={c.value} value={c.value}>{c.label} ({c.count})</option>)}
+              {o.countries.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           )}
           {o.mints.length > 0 && (
             <select aria-label="Mint" className={selectCls} value={draft.mint || ''} onChange={(e) => set({ mint: e.target.value || undefined })}>
               <option value="">Any mint / refiner</option>
-              {o.mints.map((c) => <option key={c.value} value={c.value}>{c.label} ({c.count})</option>)}
+              {o.mints.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           )}
           {o.denominations.length > 0 && (
             <select aria-label="Denomination" className={selectCls} value={draft.denomination || ''} onChange={(e) => set({ denomination: e.target.value || undefined })}>
               <option value="">Any denomination</option>
-              {o.denominations.map((c) => <option key={c.value} value={c.value}>{c.label} ({c.count})</option>)}
+              {o.denominations.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           )}
         </Section>
@@ -144,7 +144,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
           <div className="flex flex-wrap gap-2">
             {o.conditions.map((c) => (
               <button key={c.value} type="button" className={chip(!!draft.conditions?.includes(c.value))} aria-pressed={!!draft.conditions?.includes(c.value)} onClick={() => set({ conditions: toggle(draft.conditions, c.value) })}>
-                {c.label} <span className="opacity-60">({c.count})</span>
+                {c.label}
               </button>
             ))}
           </div>
@@ -161,7 +161,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
           <div className="grid grid-cols-2 gap-2 pt-2">
             <select aria-label="Grading company" className={selectCls} value={draft.grader || ''} onChange={(e) => set({ grader: e.target.value || undefined })}>
               <option value="">Any grader</option>
-              {o.graders.map((g) => <option key={g.value} value={g.value}>{g.label} ({g.count})</option>)}
+              {o.graders.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
             </select>
             <select aria-label="Minimum grade" className={selectCls} value={draft.gradeMin ?? ''} onChange={(e) => set({ gradeMin: numOrUndef(e.target.value) })}>
               <option value="">Any grade</option>
