@@ -1,7 +1,7 @@
 import { getPublishedSiteConfig } from '@/lib/site-config/server';
 import { Suspense } from 'react';
 import Link from 'next/link';
-import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import type { Metadata } from 'next';
 import { pageOpenGraph } from '@/lib/seo/og';
@@ -99,7 +99,7 @@ export default async function ShoesBrowsePage({
           </div>
         </div>
       }>
-        <InfiniteProductGrid
+        <BrowseProductGrid
           key={categoryParam}
           pageTitle={searchTerm ? `Results for "${searchTerm}"` : subCategoryParam ? composeCategoryTitle(subCategoryParam, categoryParam) : header.title || 'All Sneakers'}
           pageDescription="Browse the best performance kicks from thousands of sellers."

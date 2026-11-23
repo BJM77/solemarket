@@ -2,9 +2,11 @@
 
 import React from 'react';
 import { cn } from "@/lib/utils/ui";
-import { Badge } from '@/components/ui/badge';
 import { X } from 'lucide-react';
 import type { ProductSearchParams } from '@/lib/types';
+import type { FilterAvailability } from '@/lib/filters/availability';
+import { visibleOptions, visiblePriceChips } from '@/lib/filters/availability';
+import { QUICK_BRANDS, QUICK_SIZES, QUICK_TIERS } from '@/lib/filters/options';
 import { facetCategory, normalizeSize } from '@/lib/filters/params';
 
 interface QuickFilterChipsProps {
@@ -12,32 +14,38 @@ interface QuickFilterChipsProps {
     onFilterChange: (keyOrChanges: string | Record<string, any>, value?: any) => void;
     targetCategory?: string;
     className?: string;
+    /** Live options for this section; omit or pass null to keep the static lists. */
+    availability?: FilterAvailability | null;
 }
-
-const QUICK_SIZES = ['9', '10', '10.5', '11', '12'];
-const QUICK_BRANDS = ['Jordan', 'Nike', 'Adidas', 'Yeezy'];
-const QUICK_PRICES = [
-    { label: 'Under $200', value: [0, 200] },
-    { label: 'Under $500', value: [0, 500] },
-];
-const QUICK_TIERS = [
-    { label: 'Bronze Deals', value: 'bronze' },
-    { label: 'Silver Deals', value: 'silver' },
-    { label: 'Gold Deals', value: 'gold' },
-];
 
 export function QuickFilterChips({
     currentFilters,
     onFilterChange,
     targetCategory,
-    className
+    className,
+    availability,
 }: QuickFilterChipsProps) {
     const isSneakers = facetCategory(targetCategory) === 'sneakers';
     const showTierChips = !isSneakers;
     const currentSizes = ((currentFilters.sizes as string[]) || []).map(normalizeSize);
     const currentTiers = (currentFilters.multiCardTiers as string[]) || [];
     const currentSubCategory = currentFilters.subCategory as string;
+    const currentBrand = currentFilters.brand as string;
     const currentPriceRange = currentFilters.priceRange as [number, number];
+
+    const brands = visibleOptions(
+        QUICK_BRANDS,
+        availability?.brands,
+        [currentSubCategory, currentBrand].filter(Boolean) as string[],
+    );
+    const sizes = visibleOptions(QUICK_SIZES, availability?.sizes, currentSizes, normalizeSize);
+    const prices = visiblePriceChips(availability?.priceChips, currentPriceRange);
+    const tiers = visibleOptions(
+        QUICK_TIERS.map((t) => t.value),
+        availability?.dealTiers,
+        currentTiers,
+    );
+    const visibleTiers = QUICK_TIERS.filter((t) => tiers.includes(t.value));
 
     const toggleSize = (size: string) => {
         const isSelected = currentSizes.includes(size);
@@ -69,13 +77,15 @@ export function QuickFilterChips({
         onFilterChange('priceRange', isSelected ? null : range);
     };
 
+    const hasChips = (isSneakers && (brands.length > 0 || sizes.length > 0)) || prices.length > 0 || (showTierChips && visibleTiers.length > 0);
+    if (!hasChips) return null;
+
     return (
         <div className={cn("w-full overflow-x-auto scrollbar-hide py-1", className)}>
             <div className="flex items-center gap-2 px-4 min-w-max">
                 <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mr-1">Quick Filters:</span>
 
-                {/* Brand Chips (Sneakers Only) */}
-                {isSneakers && QUICK_BRANDS.map(brand => {
+                {isSneakers && brands.map(brand => {
                     const isSelected = currentSubCategory === brand || currentFilters.brand === brand;
                     return (
                         <button
@@ -93,8 +103,7 @@ export function QuickFilterChips({
                     );
                 })}
 
-                {/* Size Chips (Sneakers Only) */}
-                {isSneakers && QUICK_SIZES.map(size => {
+                {isSneakers && sizes.map(size => {
                     const isSelected = currentSizes.includes(size);
                     return (
                         <button
@@ -112,8 +121,7 @@ export function QuickFilterChips({
                     );
                 })}
 
-                {/* Price Chips */}
-                {QUICK_PRICES.map(price => {
+                {prices.map(price => {
                     const isSelected = currentPriceRange && currentPriceRange[0] === price.value[0] && currentPriceRange[1] === price.value[1];
                     return (
                         <button
@@ -131,8 +139,7 @@ export function QuickFilterChips({
                     );
                 })}
 
-                {/* Deal Tier Chips */}
-                {showTierChips && QUICK_TIERS.map(tier => {
+                {showTierChips && visibleTiers.map(tier => {
                     const isSelected = currentTiers.includes(tier.value);
                     return (
                         <button

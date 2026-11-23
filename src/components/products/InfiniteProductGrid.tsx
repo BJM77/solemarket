@@ -48,6 +48,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CategoryPills } from './CategoryPills';
 import { CoinCategoryPills } from '@/components/coins/CoinCategoryPills';
 import { QuickFilterChips } from './QuickFilterChips';
+import type { FilterAvailability } from '@/lib/filters/availability';
+import { storefrontFromFilters } from '@/lib/filters/availability';
+import { useFilterAvailability } from '@/hooks/use-filter-availability';
 import { exportAllProductsCSV } from '@/app/actions/admin/export';
 import { Download, Search } from 'lucide-react';
 
@@ -66,6 +69,7 @@ function InfiniteProductGridInner({
   searchProvider = 'firestore',
   intro,
   storefront,
+  availability: initialAvailability,
 }: {
   pageTitle: string,
   pageDescription?: string,
@@ -80,7 +84,9 @@ function InfiniteProductGridInner({
   /** Short, crawlable category intro shown under the heading. */
   intro?: string,
   /** 'coins': coins storefront grid (coin pills, no basketball filters or ads). */
-  storefront?: 'coins'
+  storefront?: 'coins';
+  /** Live filter options for this section; fetched client-side when omitted. */
+  availability?: FilterAvailability | null;
 }) {
   const isCoinsStorefront = storefront === 'coins';
   const queryClient = useQueryClient();
@@ -116,6 +122,14 @@ function InfiniteProductGridInner({
   // Server-rendered first page only matches an unfiltered URL; filtered deep links fetch fresh.
   const canUseInitialData = useMemo(() => !!initialData && [...searchParams.keys()].every((k) => k === 'view'), [initialData, searchParams]);
   const facetCategoryName = (currentSearchParams.category || initialFilterState.category) as string | undefined;
+  const filterStorefront = storefront === 'coins'
+    ? 'coins'
+    : storefrontFromFilters({ ...initialFilterState, ...currentSearchParams, storefront });
+  const availability = useFilterAvailability({
+    storefront: filterStorefront,
+    category: facetCategoryName,
+    initial: initialAvailability,
+  });
   const sortOptions = useMemo(() => sortOptionsFor(facetCategoryName), [facetCategoryName]);
 
   const {
@@ -636,6 +650,7 @@ function InfiniteProductGridInner({
                   <AdvancedFilterPanel
                     targetCategory={currentSearchParams.category || initialFilterState.category}
                     currentFilters={currentSearchParams}
+                    availability={availability}
                     onFilterChange={(newFilters) => {
                       const newQuery = createQueryString(newFilters);
                       router.push(`${pathname}?${newQuery}`, { scroll: false });
@@ -664,6 +679,7 @@ function InfiniteProductGridInner({
                           inline
                           targetCategory={facetCategoryName}
                           currentFilters={currentSearchParams}
+                          availability={availability}
                           appliedCount={totalCount}
                           countFor={countFor}
                           onFilterChange={(newFilters) => {
@@ -687,12 +703,13 @@ function InfiniteProductGridInner({
       </header>
 
       <div className="space-y-4 mb-6">
-        {isCoinsStorefront ? <CoinCategoryPills /> : typeof CategoryPills !== 'undefined' && <CategoryPills />}
+        {isCoinsStorefront ? <CoinCategoryPills /> : typeof CategoryPills !== 'undefined' && <CategoryPills availability={availability} />}
         {isClient && !isCoinsStorefront && (
           <QuickFilterChips
             currentFilters={currentSearchParams}
             onFilterChange={handleFilterChange}
             targetCategory={currentSearchParams.category || initialFilterState.category}
+            availability={availability}
           />
         )}
       </div>

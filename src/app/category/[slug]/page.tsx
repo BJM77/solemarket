@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import InfiniteProductGridInner from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getProducts } from '@/services/product-service';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -106,7 +106,7 @@ export default async function CategorySEOPage({ params }: { params: Promise<{ sl
             </div>
 
             <div className="container mx-auto px-4 py-8">
-                <InfiniteProductGridInner
+                <BrowseProductGrid
                     pageTitle=""
                     pageDescription=""
                     initialFilterState={{

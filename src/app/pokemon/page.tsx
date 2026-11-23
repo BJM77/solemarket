@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Flame, Layers, Package, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
 import { pageOpenGraph } from '@/lib/seo/og';
-import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
+import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
@@ -113,7 +113,7 @@ export default async function PokemonPage({
       )}
 
       <Suspense fallback={<div className="container mx-auto px-4 py-8"><div className="h-96 w-full bg-muted animate-pulse rounded-3xl" /></div>}>
-        <InfiniteProductGrid
+        <BrowseProductGrid
           pageTitle={searchTerm ? `Results for "${searchTerm}"` : 'Pokémon & trading cards'}
           pageDescription="Pokémon, Yu-Gi-Oh, Magic and other TCG singles, graded slabs and sealed product from Australian collectors."
           initialFilterState={filterState}

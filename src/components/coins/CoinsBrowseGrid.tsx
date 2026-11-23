@@ -11,11 +11,11 @@ import { Badge } from '@/components/ui/badge';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils/ui';
 import type { Product } from '@/lib/types';
-import { COIN_SUBCATEGORIES } from '@/lib/coin-listings';
 import {
-  COIN_TYPE_OPTIONS, GRADE_MIN_OPTIONS, PRICE_BUCKETS, PURITY_OPTIONS, WEIGHT_OPTIONS,
   activeCoinFilterCount, applyCoinFilters, availableCoinSorts, coinFacetOptions, coinFilterChips, coinFiltersToParams,
   coinsBrowseHeading, coinsBrowseHref, effectiveCoinSort, parseCoinFilters, removeCoinChip,
+  visibleCoinPriceBuckets, visibleCoinSubcategories, visibleCoinTypeOptions, visibleGradeMinOptions,
+  visiblePurityOptions, visibleWeightOptions,
   type CoinFilters, type CoinSort, type SpotMap,
 } from '@/lib/coins/filters';
 import type { CoinMetal } from '@/lib/coins/facets';
@@ -43,6 +43,12 @@ const numOrUndef = (v: string): number | undefined => (v.trim() === '' || !Numbe
 /** Every Benched Coins filter, built from the listings themselves (so options always have matches). */
 function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; setDraft: (f: CoinFilters) => void; products: Product[] }) {
   const o = useMemo(() => coinFacetOptions(products as any[]), [products]);
+  const types = visibleCoinTypeOptions(products as any[], draft.coinType);
+  const subcategories = visibleCoinSubcategories(products as any[], draft.subCategory);
+  const weights = visibleWeightOptions(products as any[], draft.weight);
+  const purities = visiblePurityOptions(products as any[], draft.purityMin);
+  const priceBuckets = visibleCoinPriceBuckets(products as any[], { min: draft.priceMin, max: draft.priceMax });
+  const gradeMins = visibleGradeMinOptions(products as any[], draft.gradeMin);
   const set = (patch: Partial<CoinFilters>) => {
     const next: CoinFilters = { ...draft, ...patch };
     for (const k of Object.keys(next) as (keyof CoinFilters)[]) {
@@ -58,14 +64,14 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
       <Section title="Type">
         <div className="flex flex-wrap gap-2">
           <button type="button" className={chip(!draft.coinType)} aria-pressed={!draft.coinType} onClick={() => set({ coinType: undefined })}>All</button>
-          {COIN_TYPE_OPTIONS.map((t) => (
+          {types.map((t) => (
             <button key={t.value} type="button" className={chip(draft.coinType === t.value)} aria-pressed={draft.coinType === t.value} onClick={() => set({ coinType: draft.coinType === t.value ? undefined : t.value })}>{t.label}</button>
           ))}
         </div>
         <label className="mt-3 block text-xs font-semibold text-muted-foreground" htmlFor="coin-f-sub">Category</label>
         <select id="coin-f-sub" className={selectCls} value={draft.subCategory || ''} onChange={(e) => set({ subCategory: e.target.value || undefined })}>
           <option value="">Any category</option>
-          {COIN_SUBCATEGORIES.map((s) => <option key={s} value={s}>{s}</option>)}
+          {subcategories.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </Section>
 
@@ -86,7 +92,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
         <Section title="Weight & purity">
           {o.anyWeight && (
             <div className="flex flex-wrap gap-2">
-              {WEIGHT_OPTIONS.map((w) => (
+              {weights.map((w) => (
                 <button key={w.value} type="button" className={chip(draft.weight === w.value)} aria-pressed={draft.weight === w.value} onClick={() => set({ weight: draft.weight === w.value ? undefined : w.value })}>{w.label}</button>
               ))}
             </div>
@@ -96,7 +102,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
               <label className="mt-3 block text-xs font-semibold text-muted-foreground" htmlFor="coin-f-purity">Purity (fineness)</label>
               <select id="coin-f-purity" className={selectCls} value={draft.purityMin ?? ''} onChange={(e) => set({ purityMin: numOrUndef(e.target.value) })}>
                 <option value="">Any purity</option>
-                {PURITY_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                {purities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
               </select>
             </>
           )}
@@ -159,7 +165,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
             </select>
             <select aria-label="Minimum grade" className={selectCls} value={draft.gradeMin ?? ''} onChange={(e) => set({ gradeMin: numOrUndef(e.target.value) })}>
               <option value="">Any grade</option>
-              {GRADE_MIN_OPTIONS.map((g) => <option key={g} value={g}>{g}+</option>)}
+              {gradeMins.map((g) => <option key={g} value={g}>{g}+</option>)}
             </select>
           </div>
         )}
@@ -167,7 +173,7 @@ function CoinFilterPanel({ draft, setDraft, products }: { draft: CoinFilters; se
 
       <Section title="Price (AUD)">
         <div className="flex flex-wrap gap-2">
-          {PRICE_BUCKETS.map((b) => {
+          {priceBuckets.map((b) => {
             const active = draft.priceMin === b.min && draft.priceMax === b.max;
             return (
               <button key={b.id} type="button" className={chip(active)} aria-pressed={active} onClick={() => set(active ? { priceMin: undefined, priceMax: undefined } : { priceMin: b.min, priceMax: b.max })}>{b.label}</button>
@@ -309,7 +315,7 @@ export default function CoinsBrowseGrid({
         )}
       </header>
 
-      {showControls && <CoinCategoryPills className="mb-4" />}
+      {showControls && <CoinCategoryPills className="mb-4" products={products} selected={{ coinType: filters.coinType, subCategory: filters.subCategory }} />}
 
       {chips.length > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-2" data-testid="coins-active-filters">

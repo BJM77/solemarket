@@ -5,10 +5,14 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { cn } from "@/lib/utils/ui";
 import { Suspense } from 'react';
 import { Layers, LayoutGrid, Shirt, Footprints, Watch, ShoppingBag, Sparkles, Library } from 'lucide-react';
+import type { FilterAvailability } from '@/lib/filters/availability';
+import { optionIsAvailable } from '@/lib/filters/availability';
 
 interface CategoryPillsProps {
     className?: string;
+    availability?: FilterAvailability | null;
 }
+
 
 export function CategoryPills(props: CategoryPillsProps) {
     return (
@@ -18,12 +22,15 @@ export function CategoryPills(props: CategoryPillsProps) {
     );
 }
 
-function CategoryPillsInner({ className }: CategoryPillsProps) {
+type Pill = { name: string; href: string; facet?: 'brands' | 'subCategories'; value?: string };
+
+function CategoryPillsInner({ className, availability }: CategoryPillsProps) {
     const pathname = usePathname();
     const searchParams = useSearchParams();
 
     const currentCategory = searchParams.get('category');
     const currentSubCategory = searchParams.get('subCategory');
+    const currentBrand = searchParams.get('brand');
 
     // Determine the context based on paths or search params
     const isPokemonContext = pathname?.includes('/pokemon');
@@ -31,14 +38,14 @@ function CategoryPillsInner({ className }: CategoryPillsProps) {
     const isShoesContext = pathname?.includes('/shoes') || currentCategory === 'Sneakers';
 
     // 1. Global Pills (Always first)
-    const globalPills = [
+    const globalPills: Pill[] = [
         { name: 'All', href: '/browse' },
         { name: 'Shoes', href: '/shoes' },
         { name: 'Cards', href: '/cards' },
     ];
 
     // 2. Contextual Pills (Relevant to the page)
-    let contextualPills: { name: string; href: string }[] = [];
+    let contextualPills: Pill[] = [];
 
     // Base path for contextual pills to preserve current environment (admin or public)
     const isAdminPath = pathname?.includes('/admin/');
@@ -52,21 +59,27 @@ function CategoryPillsInner({ className }: CategoryPillsProps) {
         ];
     } else if (isCardsContext) {
         contextualPills = [
-            { name: 'Basketball', href: `${basePath}?category=Collector+Cards&subCategory=Basketball+Cards` },
-            { name: 'Rookies', href: `${basePath}?category=Collector+Cards&subCategory=Rookies` },
+            { name: 'Basketball', href: `${basePath}?category=Collector+Cards&subCategory=Basketball+Cards`, facet: 'subCategories', value: 'Basketball Cards' },
+            { name: 'Rookies', href: `${basePath}?category=Collector+Cards&subCategory=Rookies`, facet: 'subCategories', value: 'Rookies' },
             { name: 'New Arrivals', href: `${basePath}?category=Collector+Cards&sort=createdAt-desc` },
         ];
     } else if (isShoesContext || pathname === '/browse' || pathname === '/') {
         contextualPills = [
-            { name: 'Jordan', href: `${basePath}?category=Sneakers&subCategory=Jordan&brand=Jordan` },
-            { name: 'Nike', href: `${basePath}?category=Sneakers&subCategory=Nike&brand=Nike` },
-            { name: 'Adidas', href: `${basePath}?category=Sneakers&subCategory=Adidas&brand=Adidas` },
-            { name: 'Yeezy', href: `${basePath}?category=Sneakers&subCategory=Yeezy&brand=Yeezy` },
+            { name: 'Jordan', href: `${basePath}?category=Sneakers&subCategory=Jordan&brand=Jordan`, facet: 'brands', value: 'Jordan' },
+            { name: 'Nike', href: `${basePath}?category=Sneakers&subCategory=Nike&brand=Nike`, facet: 'brands', value: 'Nike' },
+            { name: 'Adidas', href: `${basePath}?category=Sneakers&subCategory=Adidas&brand=Adidas`, facet: 'brands', value: 'Adidas' },
+            { name: 'Yeezy', href: `${basePath}?category=Sneakers&subCategory=Yeezy&brand=Yeezy`, facet: 'brands', value: 'Yeezy' },
             { name: 'New Arrivals', href: `${basePath}?category=Sneakers&sort=createdAt-desc` },
         ];
     }
 
-    const allPills = [...globalPills, ...contextualPills];
+    const allPills = [...globalPills, ...contextualPills].filter((pill) => {
+        if (!('facet' in pill) || !pill.facet || !pill.value) return true;
+        const selected = currentSubCategory === pill.value || currentBrand === pill.value;
+        if (selected) return true;
+        const list = availability?.[pill.facet as keyof FilterAvailability];
+        return optionIsAvailable(list as string[] | null | undefined, pill.value);
+    });
 
     return (
         <div className={cn("w-full overflow-x-auto scrollbar-hide py-2", className)}>

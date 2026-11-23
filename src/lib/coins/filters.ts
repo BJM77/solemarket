@@ -337,6 +337,56 @@ export function coinFacetOptions(items: CoinListingLike[]): CoinFacetOptions {
   };
 }
 
+
+/** Hide a coin type / subcategory / bucket when no live listing would match it. Selected values stay visible. */
+export function visibleCoinTypeOptions(items: CoinListingLike[], selected?: CoinTypeFilter): typeof COIN_TYPE_OPTIONS {
+  return COIN_TYPE_OPTIONS.filter((t) => {
+    if (t.value === selected) return true;
+    return items.some((p) => {
+      const k = coinFacets(p).kind;
+      return t.value === 'bullion' ? k === 'bullion' : t.value === 'banknotes' ? k === 'banknote' : k === 'coin';
+    });
+  });
+}
+
+export function visibleCoinSubcategories(items: CoinListingLike[], selected?: string): string[] {
+  const present = new Set(items.map((p) => String(p.subCategory || '').trim().toLowerCase()).filter(Boolean));
+  const sel = (selected || '').trim().toLowerCase();
+  return (COIN_SUBCATEGORIES as readonly string[]).filter((s) => present.has(s.toLowerCase()) || s.toLowerCase() === sel);
+}
+
+export function visibleWeightOptions(items: CoinListingLike[], selected?: WeightBucket): typeof WEIGHT_OPTIONS {
+  return WEIGHT_OPTIONS.filter((w) => w.value === selected || items.some((p) => inWeightBucket(coinFacets(p).weightOz, w.value)));
+}
+
+export function visiblePurityOptions(items: CoinListingLike[], selected?: number): typeof PURITY_OPTIONS {
+  return PURITY_OPTIONS.filter((o) => o.value === selected || items.some((p) => {
+    const pur = coinFacets(p).purity;
+    return pur !== undefined && pur + 1e-9 >= o.value;
+  }));
+}
+
+export function visibleCoinPriceBuckets(
+  items: CoinListingLike[],
+  selected?: { min?: number; max?: number },
+): typeof PRICE_BUCKETS {
+  return PRICE_BUCKETS.filter((b) => {
+    if (selected && selected.min === b.min && selected.max === b.max) return true;
+    return items.some((p) => {
+      const price = coinFacets(p).price;
+      if (!(price > 0)) return false;
+      if (b.min !== undefined && price < b.min) return false;
+      if (b.max !== undefined && price > b.max) return false;
+      return true;
+    });
+  });
+}
+
+export function visibleGradeMinOptions(items: CoinListingLike[], selected?: number): number[] {
+  const grades = items.map((p) => coinFacets(p).gradeNumber).filter((n): n is number => n !== undefined);
+  return GRADE_MIN_OPTIONS.filter((g) => g === selected || grades.some((n) => n >= g)).map(Number);
+}
+
 export interface CoinFilterChip { key: keyof CoinFilters; value?: string; label: string }
 
 /** Removable "active filter" chips, in plain words. */
