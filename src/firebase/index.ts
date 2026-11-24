@@ -3,8 +3,8 @@
 // This file is the main entry point for all client-side Firebase functionality.
 // It re-exports the necessary providers, hooks, and utilities.
 
-import { useMemo, useContext, type DependencyList } from 'react';
-import { FirebaseContext } from './provider';
+import { useMemo, type DependencyList } from 'react';
+import { useFirebaseContextState } from './provider';
 import type { LoadedFirebase } from '@/lib/firebase/lazy';
 
 /**
@@ -44,7 +44,7 @@ export function useFirebaseRef<T>(
   build: (f: LoadedFirebase) => T | null | undefined,
   deps: DependencyList
 ): T | null {
-  const ctx = useContext(FirebaseContext);
+  const ctx = useFirebaseContextState();
   const services = ctx?.services ?? null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const value = useMemo(() => (services ? build(services) ?? null : null), [services, ...deps]);

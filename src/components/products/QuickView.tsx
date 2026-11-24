@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } 
 import { Button } from '@/components/ui/button';
 import { Badge } from '../ui/badge';
 import { Separator } from '../ui/separator';
-import { useCart } from '@/context/CartContext';
+import { useCartActions } from '@/context/CartContext';
 import Link from 'next/link';
 import { useViewedProducts } from '@/context/ViewedProductsContext';
 import ProductImageGallery from './ProductImageGallery';
@@ -28,7 +28,7 @@ interface QuickViewProps {
 
 export function QuickView({ product, trigger }: QuickViewProps) {
   const { user } = useUser();
-  const { addItem } = useCart();
+  const { addItem } = useCartActions();
   const { markAsViewed } = useViewedProducts();
   const { toast } = useToast();
   const router = useRouter();

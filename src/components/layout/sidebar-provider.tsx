@@ -1,7 +1,8 @@
 
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { useStoreValue, useValueStore, type ValueStore } from '@/lib/react/value-store';
 import { usePathname } from 'next/navigation';
 
 interface SidebarContextType {
@@ -13,14 +14,15 @@ interface SidebarContextType {
     setIsSellingSection: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
+// A stable store, not a changing value (see value-store.ts).
+const SidebarContext = createContext<ValueStore<SidebarContextType> | undefined>(undefined);
 
 export function useSidebar() {
-    const context = useContext(SidebarContext);
-    if (!context) {
+    const store = useContext(SidebarContext);
+    if (!store) {
         throw new Error('useSidebar must be used within a SidebarProvider');
     }
-    return context;
+    return useStoreValue(store);
 }
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
@@ -44,15 +46,18 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     }, [isSidebarOpen]);
 
     // This provider will wrap layouts that need a sidebar.
+    const value = useMemo(() => ({
+        isSidebarOpen,
+        setIsSidebarOpen,
+        isHovered,
+        setIsHovered,
+        isSellingSection,
+        setIsSellingSection,
+    }), [isSidebarOpen, isHovered, isSellingSection]);
+    const store = useValueStore<SidebarContextType>(value);
+
     return (
-        <SidebarContext.Provider value={{
-            isSidebarOpen,
-            setIsSidebarOpen,
-            isHovered,
-            setIsHovered,
-            isSellingSection,
-            setIsSellingSection
-        }}>
+        <SidebarContext.Provider value={store}>
             {children}
         </SidebarContext.Provider>
     );

@@ -17,10 +17,12 @@ test.describe('mobile listing photo gallery', () => {
     await expect(photo).toBeVisible({ timeout: 45_000 });
     await expect(page.getByText('Hold to zoom')).toHaveCount(0);
 
-    await photo.click();
-
+    // Retry the tap: a tap before the listing has hydrated is a no-op (same as buyer-blocks).
     const gallery = page.getByTestId('listing-mobile-gallery');
-    await expect(gallery).toBeVisible();
+    await expect(async () => {
+      await photo.click();
+      await expect(gallery).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(page.getByTestId('listing-mobile-gallery-counter')).toHaveText('1 / 1');
     await expect(page.getByTestId('listing-zoom-overlay')).toHaveCount(0);
 
@@ -45,8 +47,11 @@ test.describe('mobile listing photo gallery', () => {
     await page.goto('/product/e2e-live-1');
     await expect(page.getByTestId('listing-main-photo')).toBeVisible({ timeout: 45_000 });
     const listingUrl = page.url();
-    await page.getByTestId('listing-main-photo').click();
-    await expect(page.getByTestId('listing-mobile-gallery')).toBeVisible();
+    // Retry the tap: a tap before the listing has hydrated is a no-op.
+    await expect(async () => {
+      await page.getByTestId('listing-main-photo').click();
+      await expect(page.getByTestId('listing-mobile-gallery')).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
 
     await page.goBack();
 
