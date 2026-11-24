@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, startTransition } from 'react';
 
 interface MobileNavContextType {
   isPinned: boolean;
@@ -36,7 +36,7 @@ export const MobileNavProvider = ({ children }: { children: React.ReactNode }) =
     // Check local storage for user preference
     const saved = localStorage.getItem('benched_bottom_nav_pinned');
     if (saved !== null) {
-      setIsPinned(saved === 'true');
+      startTransition(() => setIsPinned(saved === 'true'));
     }
   }, []);
 

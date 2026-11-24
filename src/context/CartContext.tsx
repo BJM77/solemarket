@@ -12,7 +12,7 @@
  * TODO: Add a background sync effect when a user is authenticated to push/pull
  * cart items between localStorage and users/{uid}/profile/cart.
  */
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef, startTransition } from 'react';
 import type { Product } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { priceCart, splitProRata, type CartPricing } from '@/lib/bundles';
@@ -92,17 +92,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const savedCart = localStorage.getItem('benched-cart');
-      if (savedCart) {
-        setItems(JSON.parse(savedCart));
-      }
       const savedShipping = localStorage.getItem('benched-shipping-method');
-      if (savedShipping) {
-        setShippingMethod(savedShipping as 'pickup' | 'shipping');
-      }
       const savedAddress = localStorage.getItem('benched-shipping-address');
-      if (savedAddress) {
-        setShippingAddress(JSON.parse(savedAddress));
-      }
+      const cart = savedCart ? JSON.parse(savedCart) : null;
+      const address = savedAddress ? JSON.parse(savedAddress) : null;
+      // Transition: restoring the saved cart must not force still-hydrating
+      // listing grids back to their skeletons (see FirebaseProvider).
+      startTransition(() => {
+        if (cart) setItems(cart);
+        if (savedShipping) setShippingMethod(savedShipping as 'pickup' | 'shipping');
+        if (address) setShippingAddress(address);
+      });
     } catch (error) {
       console.error("Failed to load cart from localStorage", error);
     } finally {
@@ -231,10 +231,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const sellerKey = Array.from(new Set(items.map(i => i.sellerId).filter(Boolean))).sort().join(',');
   useEffect(() => {
     let cancelled = false;
-    if (!sellerKey) { setBundles([]); return; }
+    // Keep the same empty array (no re-render) and use a transition: a fresh [] on mount
+    // re-rendered every cart consumer while the homepage rails were still hydrating,
+    // which swapped them back to their skeletons (the load "blink").
+    if (!sellerKey) { startTransition(() => setBundles((prev) => (prev.length ? [] : prev))); return; }
     getActiveBundlesForSellers(sellerKey.split(','))
-      .then(b => { if (!cancelled) setBundles(b); })
-      .catch(() => { if (!cancelled) setBundles([]); });
+      .then(b => { if (!cancelled) startTransition(() => setBundles(b)); })
+      .catch(() => { if (!cancelled) startTransition(() => setBundles([])); });
     return () => { cancelled = true; };
   }, [sellerKey]);
 
@@ -247,7 +250,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [shipSettings, setShipSettings] = useState<ShippingSettings>(DEFAULT_SHIPPING_SETTINGS);
   useEffect(() => {
     let cancelled = false;
-    getShippingSettings().then(s => { if (!cancelled) setShipSettings(s); }).catch(() => {});
+    getShippingSettings().then(s => { if (!cancelled) startTransition(() => setShipSettings(s)); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
   const shipping = React.useMemo(() => calculateCombinedShipping(
@@ -260,31 +263,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const cartTotal = cartSubtotal + shippingCost;
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
 
+  // Memoised so unrelated provider re-renders don't re-render every cart consumer.
+  const value = React.useMemo<CartContextType>(() => ({
+    items,
+    addItem,
+    addBundle,
+    removeItem,
+    updateQuantity,
+    clearCart,
+    cartSubtotal,
+    pricing,
+    bundles,
+    cartTotal,
+    itemCount,
+    isCartOpen,
+    setIsCartOpen,
+    shippingMethod,
+    setShippingMethod,
+    shippingAddress,
+    setShippingAddress,
+    shippingCost,
+    shippingSellerCount,
+    freeShippingThreshold: shipSettings.freeShippingThreshold,
+  }), [items, addItem, addBundle, removeItem, updateQuantity, clearCart, cartSubtotal, pricing, bundles, cartTotal, itemCount, isCartOpen, setIsCartOpen, shippingMethod, setShippingMethod, shippingAddress, setShippingAddress, shippingCost, shippingSellerCount, shipSettings.freeShippingThreshold]);
+
   return (
-    <CartContext.Provider
-      value={{
-        items,
-        addItem,
-        addBundle,
-        removeItem,
-        updateQuantity,
-        clearCart,
-        cartSubtotal,
-        pricing,
-        bundles,
-        cartTotal,
-        itemCount,
-        isCartOpen,
-        setIsCartOpen,
-        shippingMethod,
-        setShippingMethod,
-        shippingAddress,
-        setShippingAddress,
-        shippingCost,
-        shippingSellerCount,
-        freeShippingThreshold: shipSettings.freeShippingThreshold,
-      }}
-    >
+    <CartContext.Provider value={value}>
       {children}
     </CartContext.Provider>
   );

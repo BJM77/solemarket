@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, startTransition } from 'react';
 import { usePathname } from 'next/navigation';
 
 interface SidebarContextType {
@@ -32,7 +32,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
         if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
             const saved = localStorage.getItem('benched-sidebar-open');
             if (saved !== null) {
-                setIsSidebarOpen(saved === 'true');
+                startTransition(() => setIsSidebarOpen(saved === 'true'));
             }
         }
     }, []);

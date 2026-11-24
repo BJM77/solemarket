@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useUser } from '@/firebase';
 import {
   TEAM_THEME_STORAGE_KEY, TEAM_THEME_VAR_KEYS, TEAM_THEME_VERSION,
@@ -62,7 +62,8 @@ export function TeamThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setLocal = useCallback((choice: string | null) => {
     teamRef.current = choice;
-    setTeamState(choice);
+    // Transition so a mount-time restore can't knock hydrating Suspense boundaries back to fallbacks.
+    startTransition(() => setTeamState(choice));
     applyTheme(choice);
   }, []);
 
@@ -73,7 +74,7 @@ export function TeamThemeProvider({ children }: { children: React.ReactNode }) {
       if (e.key === TEAM_THEME_STORAGE_KEY) {
         const next = readStored();
         teamRef.current = next;
-        setTeamState(next);
+        startTransition(() => setTeamState(next));
         applyTheme(next);
       }
     };

@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
+import React, { createContext, useContext, ReactNode, useMemo, useState, useEffect, useCallback, startTransition } from 'react';
 import type { FirebaseApp } from 'firebase/app';
 import type { Firestore } from 'firebase/firestore';
 import type { Auth, User } from 'firebase/auth';
@@ -79,12 +79,20 @@ export const FirebaseProvider: React.FC<{
 }> = ({
   children,
 }) => {
-    const [userAuthState, setUserAuthState] = useState<UserAuthState>({
+    const [userAuthState, setUserAuthStateNow] = useState<UserAuthState>({
       user: null,
       isUserLoading: true,
       userError: null,
       role: undefined
     });
+    // These updates land while streamed Suspense boundaries (homepage rails, results
+    // grids) may still be hydrating. A normal-priority context update makes React
+    // throw away their server HTML and show the skeleton fallback until it can
+    // client-render them: the "page blinks blank then reloads" bug. As transitions,
+    // React hydrates those boundaries first and applies the update afterwards.
+    const setUserAuthState = useCallback((next: UserAuthState) => {
+      startTransition(() => setUserAuthStateNow(next));
+    }, []);
 
     // The Firebase SDK is loaded lazily (after first paint / when idle) so public
     // pages don't ship Firestore + Auth in their initial JavaScript. Until it's
@@ -92,7 +100,7 @@ export const FirebaseProvider: React.FC<{
     const [services, setServices] = useState<LoadedFirebase | null>(null);
     useEffect(() => {
       let cancelled = false;
-      const start = () => { loadFirebase().then((s) => { if (!cancelled) setServices(s); }).catch((e) => {
+      const start = () => { loadFirebase().then((s) => { if (!cancelled) startTransition(() => setServices(s)); }).catch((e) => {
         console.error('FirebaseProvider: failed to load Firebase SDK', e);
         if (!cancelled) setUserAuthState({ user: null, isUserLoading: false, userError: e as Error });
       }); };
@@ -100,7 +108,7 @@ export const FirebaseProvider: React.FC<{
       if (w.requestIdleCallback) w.requestIdleCallback(start, { timeout: 1500 });
       else setTimeout(start, 200);
       return () => { cancelled = true; };
-    }, []);
+    }, [setUserAuthState]);
     const authService = services?.auth ?? null;
 
     // Effect to subscribe to Firebase auth state changes
@@ -167,7 +175,7 @@ export const FirebaseProvider: React.FC<{
       );
 
       return () => unsubscribe(); // Cleanup
-    }, [services, authService]);
+    }, [services, authService, setUserAuthState]);
 
     // Memoize the context value
     const contextValue = useMemo((): FirebaseContextState => {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, startTransition } from "react";
 
 type ViewedProductsContextType = {
     viewedProductIds: string[];
@@ -22,9 +22,9 @@ export function ViewedProductsProvider({
         const stored = localStorage.getItem("viewedProductIds");
         if (stored) {
             try {
-                setTimeout(() => {
-                    setViewedProductIds(JSON.parse(stored));
-                }, 0);
+                const ids = JSON.parse(stored);
+                // Transition: don't force still-hydrating listing grids to re-render from scratch.
+                startTransition(() => setViewedProductIds(ids));
             } catch (e) {
                 console.error("Failed to parse viewedProductIds from localStorage", e);
             }

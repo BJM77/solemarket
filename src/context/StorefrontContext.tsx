@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, startTransition, useContext, useEffect, useState } from 'react';
 import {
   DEFAULT_STOREFRONT_ID,
   getStorefrontConfig,
@@ -18,7 +18,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   const [storefront, setStorefront] = useState<StorefrontConfig>(() => getStorefrontConfig(DEFAULT_STOREFRONT_ID));
   useEffect(() => {
     const id = resolveStorefrontId(window.location.hostname);
-    if (id !== DEFAULT_STOREFRONT_ID) setStorefront(getStorefrontConfig(id));
+    if (id !== DEFAULT_STOREFRONT_ID) startTransition(() => setStorefront(getStorefrontConfig(id)));
   }, []);
   return <StorefrontContext.Provider value={storefront}>{children}</StorefrontContext.Provider>;
 }
