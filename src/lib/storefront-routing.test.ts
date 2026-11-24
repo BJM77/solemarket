@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeCoinsHost, routeMainHost, coinsPublicUrl, mainOriginFor, stripCoinsBase, withCoinsBase, isCoinsHost } from './storefront-routing';
+import { routeCoinsHost, routeMainHost, routePokemonHost, coinsPublicUrl, pokemonPublicUrl, mainOriginFor, stripCoinsBase, withCoinsBase, isCoinsHost, isPokemonHost, POKEMON_SELL_PATH } from './storefront-routing';
 
 const coinsUrl = (p: string) => new URL(`https://coins.benched.au${p}`);
 const route = (p: string, search = '') => routeCoinsHost(p, search, coinsUrl(p + search), 'coins.benched.au');
@@ -98,5 +98,60 @@ describe('TCG filters on the basketball site redirect to /pokemon', () => {
     expect(routeMainHost('/cards', searchParamsOf('subCategory=Rookies'), false)).toEqual({ type: 'next' });
     expect(routeMainHost('/pokemon', searchParamsOf('subCategory=Pokemon'), false)).toEqual({ type: 'next' });
     expect(routeMainHost('/browse', searchParamsOf('q=Jordan'), false)).toEqual({ type: 'next' });
+  });
+});
+
+describe('Pokémon host routing (pokemon.benched.au)', () => {
+  const pUrl = (p: string) => new URL(`https://pokemon.benched.au${p}`);
+  const proute = (p: string, search = '') => routePokemonHost(p, search, pUrl(p + search), 'pokemon.benched.au');
+
+  it('serves the Pokémon listings grid for the homepage, browse and search', () => {
+    expect(proute('/')).toEqual({ type: 'rewrite', pathname: '/pokemon' });
+    expect(proute('/browse', '?q=charizard')).toEqual({ type: 'rewrite', pathname: '/pokemon' });
+    expect(proute('/search', '?q=pikachu')).toEqual({ type: 'rewrite', pathname: '/pokemon' });
+    expect(proute('/page/2')).toEqual({ type: 'rewrite', pathname: '/pokemon/page/2' });
+    expect(proute('/sitemap.xml')).toEqual({ type: 'rewrite', pathname: '/pokemon/sitemap.xml' });
+    expect(proute('/robots.txt')).toEqual({ type: 'rewrite', pathname: '/pokemon/robots.txt' });
+  });
+  it('serves card listings from the Pokémon listing page (which only shows TCG listings)', () => {
+    expect(proute('/cards/charizard-base-set/abc123')).toEqual({ type: 'rewrite', pathname: '/pokemon/charizard-base-set/abc123' });
+  });
+  it('keeps /pokemon/... links working as-is', () => {
+    expect(proute('/pokemon')).toEqual({ type: 'next' });
+    expect(proute('/pokemon/page/3')).toEqual({ type: 'next' });
+  });
+  it('leaves shared app pages alone', () => {
+    for (const p of ['/sign-in', '/checkout', '/cart', '/messages', '/profile/settings', '/api/search/lite', '/_next/static/x.js', '/product/abc', '/terms', '/favicon.svg']) {
+      expect(proute(p)).toEqual({ type: 'next' });
+    }
+  });
+  it('sends basketball, sneaker and coin pages back to their own sites', () => {
+    expect(proute('/shoes', '?size=10')).toEqual({ type: 'redirect', url: 'https://benched.au/shoes?size=10' });
+    expect(proute('/cards')).toEqual({ type: 'redirect', url: 'https://benched.au/cards' });
+    expect(proute('/cards/lebron-rookies')).toEqual({ type: 'redirect', url: 'https://benched.au/cards/lebron-rookies' });
+    expect(proute('/cards/page/2')).toEqual({ type: 'redirect', url: 'https://benched.au/cards/page/2' });
+    expect(proute('/multibuy', '?tier=gold')).toEqual({ type: 'redirect', url: 'https://benched.au/multibuy?tier=gold' });
+    expect(proute('/air-jordan-1/xyz')).toEqual({ type: 'redirect', url: 'https://benched.au/air-jordan-1/xyz' });
+    expect(proute('/coins/browse', '?q=penny')).toEqual({ type: 'redirect', url: 'https://benched.au/coins/browse?q=penny' });
+  });
+  it('sends sellers to the main sell form with Pokémon preselected', () => {
+    expect(proute('/sell')).toEqual({ type: 'redirect', url: `https://benched.au${POKEMON_SELL_PATH}`, temporary: true });
+    expect(proute('/sell/create', '?storefront=pokemon')).toEqual({ type: 'redirect', url: 'https://benched.au/sell/create?storefront=pokemon' });
+  });
+  it('works on pokemon.localhost for local testing', () => {
+    const u = new URL('http://pokemon.localhost:9017/shoes');
+    expect(routePokemonHost('/shoes', '', u, 'pokemon.localhost:9017')).toEqual({ type: 'redirect', url: 'http://localhost:9017/shoes' });
+    expect(isPokemonHost('pokemon.localhost:9017')).toBe(true);
+    expect(isPokemonHost('benched.au')).toBe(false);
+    expect(mainOriginFor(new URL('https://pokemon.benched.au/'), 'pokemon.benched.au')).toBe('https://benched.au');
+  });
+  it('keeps public Pokémon URLs on benched.au/pokemon until launch', () => {
+    expect(pokemonPublicUrl('/')).toBe('https://benched.au/pokemon');
+    expect(pokemonPublicUrl('/pokemon/page/2')).toBe('https://benched.au/pokemon/page/2');
+    expect(pokemonPublicUrl('/', true)).toBe('https://pokemon.benched.au');
+    expect(pokemonPublicUrl('/pokemon/page/2', true)).toBe('https://pokemon.benched.au/page/2');
+  });
+  it('does not redirect benched.au/pokemon anywhere yet', () => {
+    expect(routeMainHost('/pokemon', new URLSearchParams(), false)).toEqual({ type: 'next' });
   });
 });

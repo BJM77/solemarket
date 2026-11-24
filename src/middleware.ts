@@ -5,7 +5,7 @@ import { jwtVerify, decodeProtectedHeader, importX509, decodeJwt } from 'jose';
 import { SUPER_ADMIN_UIDS, SUPER_ADMIN_EMAILS } from '@/lib/constants';
 import { STOREFRONT_HEADER, resolveStorefrontId } from '@/config/storefronts';
 import { isCoinsPath } from '@/lib/coin-listings';
-import { routeCoinsHost, routeMainHost } from '@/lib/storefront-routing';
+import { routeCoinsHost, routeMainHost, routePokemonHost } from '@/lib/storefront-routing';
 import { isSellerAreaProtected } from '@/lib/auth/protected-routes';
 
 // Cache keys in memory during Edge function execution
@@ -66,9 +66,12 @@ export async function middleware(request: NextRequest) {
   // coins.benched.au, "/browse" is served from /coins/browse (and /coins/... links
   // work as-is); on benched.au it's reached at /coins. See lib/storefront-routing.ts.
   const pathname = request.nextUrl.pathname;
+  // pokemon.benched.au works the same way with src/app/pokemon (Pokémon and other TCG listings only).
   const route = hostStorefront === 'coins'
     ? routeCoinsHost(pathname, request.nextUrl.search, request.nextUrl, host)
-    : routeMainHost(pathname, request.nextUrl.searchParams);
+    : hostStorefront === 'pokemon'
+      ? routePokemonHost(pathname, request.nextUrl.search, request.nextUrl, host)
+      : routeMainHost(pathname, request.nextUrl.searchParams);
   if (route.type === 'redirect') {
     return NextResponse.redirect(new URL(route.url, request.url), route.temporary ? 307 : 308);
   }

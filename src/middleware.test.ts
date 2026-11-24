@@ -48,4 +48,37 @@ describe('middleware storefront routing', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('x-middleware-rewrite')).toBeNull();
   });
+
+  it('rewrites the pokemon.benched.au homepage and browse to the Pokémon storefront', async () => {
+    const home = await middleware(req('https://pokemon.benched.au/', 'pokemon.benched.au'));
+    expect(home.headers.get('x-middleware-rewrite')).toBe('https://pokemon.benched.au/pokemon');
+    const browse = await middleware(req('https://pokemon.benched.au/browse?q=charizard', 'pokemon.benched.au'));
+    expect(browse.headers.get('x-middleware-rewrite')).toBe('https://pokemon.benched.au/pokemon?q=charizard');
+  });
+  it('serves card listings on the Pokémon host from the Pokémon listing page', async () => {
+    const res = await middleware(req('https://pokemon.benched.au/cards/charizard/abc123', 'pokemon.benched.au'));
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://pokemon.benched.au/pokemon/charizard/abc123');
+  });
+  it('serves the Pokémon sitemap and robots on the Pokémon host', async () => {
+    const res = await middleware(req('https://pokemon.benched.au/sitemap.xml', 'pokemon.benched.au'));
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://pokemon.benched.au/pokemon/sitemap.xml');
+    const robots = await middleware(req('https://pokemon.benched.au/robots.txt', 'pokemon.benched.au'));
+    expect(robots.headers.get('x-middleware-rewrite')).toBe('https://pokemon.benched.au/pokemon/robots.txt');
+  });
+  it('sends basketball pages on the Pokémon host back to benched.au', async () => {
+    const res = await middleware(req('https://pokemon.benched.au/shoes?size=10', 'pokemon.benched.au'));
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('https://benched.au/shoes?size=10');
+  });
+  it('uses x-forwarded-host to detect the Pokémon host (App Hosting)', async () => {
+    const r = new NextRequest('https://backend.example.run.app/', { headers: { host: 'backend.example.run.app', 'x-forwarded-host': 'pokemon.benched.au' } });
+    const res = await middleware(r);
+    expect(res.headers.get('x-middleware-rewrite')).toBe('https://backend.example.run.app/pokemon');
+  });
+  it('leaves benched.au/pokemon on benched.au (no redirect before launch)', async () => {
+    const res = await middleware(req('https://benched.au/pokemon', 'benched.au'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+  });
 });
