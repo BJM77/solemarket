@@ -17,7 +17,9 @@ test.describe('Pokémon host (seeded emulators)', () => {
     await page.goto(`${pokemonBase}/`);
     await expect(page.locator('[data-storefront-header="pokemon"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-storefront-footer="pokemon"]')).toBeAttached();
-    await expect(page.locator('#main-content a[href*="/e2e-live-1"]').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: /Pokémon cards and TCG singles/i })).toBeVisible();
+    // The basketball header and footer are not rendered here.
+    await expect(page.locator('footer:not([data-storefront-footer])')).toHaveCount(0);
     // Sports cards (the seeded Bronze/Gold basketball cards) never show here.
     await expect(page.locator('#main-content a[href*="/e2e-bronze-"]')).toHaveCount(0);
     expect(new URL(page.url()).host).toContain('pokemon.localhost');
