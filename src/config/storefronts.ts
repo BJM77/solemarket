@@ -78,7 +78,8 @@ export const STOREFRONTS: Record<StorefrontId, StorefrontConfig> = {
     id: 'pokemon',
     basePath: '/pokemon',
     name: 'Benched Pokémon',
-    hosts: ['pokemon.benched.au'],
+    // pokemon.localhost is for local testing only.
+    hosts: ['pokemon.benched.au', 'pokemon.localhost'],
     origin: 'https://pokemon.benched.au',
     tagline: 'Pokémon and trading cards from Australian collectors',
     seo: {
@@ -87,6 +88,11 @@ export const STOREFRONTS: Record<StorefrontId, StorefrontConfig> = {
     },
     colors: { primary: '#DC2626', secondary: '#1E3A8A' },
     categories: ['Collector Cards'],
+    /**
+     * false: canonicals and the Pokémon sitemap stay on benched.au/pokemon. pokemon.benched.au
+     * already serves the Pokémon storefront (middleware); flip to true once Firebase App Hosting
+     * shows the domain as Connected.
+     */
     launched: false,
   },
   seller: {

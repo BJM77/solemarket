@@ -49,8 +49,8 @@ export function isCoinsHost(host: string | null | undefined): boolean {
  */
 export function mainOriginFor(requestUrl: URL, host: string): string {
   const h = (host || requestUrl.host).trim().toLowerCase();
-  if (/^coins\.benched\.au(:\d+)?\.?$/.test(h)) return STOREFRONTS.basketball.origin;
-  const stripped = h.replace(/^coins\./, '');
+  if (/^(coins|pokemon)\.benched\.au(:\d+)?\.?$/.test(h)) return STOREFRONTS.basketball.origin;
+  const stripped = h.replace(/^(coins|pokemon)\./, '');
   return `${requestUrl.protocol}//${stripped}`;
 }
 
@@ -94,6 +94,71 @@ export function routeCoinsHost(pathname: string, search: string, requestUrl: URL
   return { type: 'rewrite', pathname: withCoinsBase(pathname) };
 }
 
+// ---------------------------------------------------------------------------
+// Pokémon storefront host (pokemon.benched.au)
+// ---------------------------------------------------------------------------
+
+export const POKEMON_BASE_PATH = STOREFRONTS.pokemon.basePath; // '/pokemon'
+
+/** Basketball, sneaker and coin sections: on the Pokémon host they send the visitor back to benched.au. */
+const POKEMON_HOST_MAIN_SEGMENTS = new Set([...MAIN_SITE_SEGMENTS, 'shoes', 'brand', 'sell', 'tools', 'verify'].filter((s) => s !== 'pokemon'));
+
+export function isPokemonHost(host: string | null | undefined): boolean {
+  return resolveStorefrontId(host) === 'pokemon';
+}
+
+export function isPokemonPath(pathname: string): boolean {
+  return pathname === POKEMON_BASE_PATH || pathname.startsWith(`${POKEMON_BASE_PATH}/`);
+}
+
+/**
+ * Public URL of a Pokémon storefront page. Until pokemon.benched.au is live
+ * (`launched: false`) that's benched.au/pokemon/...; afterwards pokemon.benched.au/...
+ * `path` may be given with or without the /pokemon prefix.
+ */
+export function pokemonPublicUrl(path: string = '/', launched: boolean = STOREFRONTS.pokemon.launched): string {
+  const p = path.startsWith('/') ? path : `/${path}`;
+  const inner = isPokemonPath(p) ? p.slice(POKEMON_BASE_PATH.length) || '/' : p;
+  if (launched) return `${STOREFRONTS.pokemon.origin}${inner === '/' ? '' : inner}`;
+  return `${STOREFRONTS.basketball.origin}${inner === '/' ? POKEMON_BASE_PATH : `${POKEMON_BASE_PATH}${inner}`}`;
+}
+
+/** Where a seller on the Pokémon host goes to list a card (the main site's sell form, Pokémon preselected). */
+export const POKEMON_SELL_PATH = '/sell/create?category=Collector+Cards&subCategory=Pok%C3%A9mon&storefront=pokemon';
+
+/**
+ * Routing decision for a request on the Pokémon host. Pokémon pages live under
+ * src/app/pokemon: "/" and the browse/search pages are the /pokemon listings grid,
+ * a card listing (/cards/{slug}/{id}) is served by /pokemon/{slug}/{id}, which
+ * only shows trading card game listings, and /pokemon/... links work as-is.
+ * Basketball, sneaker and coin sections go back to benched.au.
+ */
+export function routePokemonHost(pathname: string, search: string, requestUrl: URL, host: string): StorefrontRoute {
+  const segments = pathname.split('/');
+  const first = (segments[1] || '').toLowerCase();
+  if (pathname === '/sitemap.xml' || pathname === '/robots.txt') return { type: 'rewrite', pathname: `${POKEMON_BASE_PATH}${pathname}` };
+  if (isPokemonPath(pathname)) return { type: 'next' };
+  if (pathname === '/' || pathname === '/browse' || pathname === '/search' || pathname === '/browse/' || pathname === '/search/') {
+    return { type: 'rewrite', pathname: POKEMON_BASE_PATH };
+  }
+  // Paginated archive: /page/2 -> /pokemon/page/2.
+  if (first === 'page' && segments.length === 3 && /^\d+$/.test(segments[2])) {
+    return { type: 'rewrite', pathname: `${POKEMON_BASE_PATH}${pathname}` };
+  }
+  // A card listing: /cards/{slug}/{id}. The Pokémon listing page sends non-TCG listings to benched.au.
+  if (first === 'cards' && segments.length === 4 && segments[2] && segments[3] && segments[2] !== 'page') {
+    return { type: 'rewrite', pathname: `${POKEMON_BASE_PATH}/${segments[2]}/${segments[3]}` };
+  }
+  const main = mainOriginFor(requestUrl, host);
+  // Selling happens on the main site's form, with Pokémon preselected.
+  if (pathname === '/sell' || pathname === '/sell/') return { type: 'redirect', url: `${main}${POKEMON_SELL_PATH}`, temporary: true };
+  // Coins live on the coins storefront.
+  if (isCoinsPath(pathname)) return { type: 'redirect', url: `${coinsPublicUrl(pathname)}${search}` };
+  if (POKEMON_HOST_MAIN_SEGMENTS.has(first)) return { type: 'redirect', url: `${main}${pathname}${search}` };
+  if (SHARED_SEGMENTS.has(first) || pathname.includes('.')) return { type: 'next' };
+  // Anything else isn't a Pokémon page: back to benched.au.
+  return { type: 'redirect', url: `${main}${pathname}${search}` };
+}
 
 const TCG_REDIRECT_PATHS = new Set(['/browse', '/search', '/cards']);
 
