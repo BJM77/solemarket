@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, startTransition } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { createValueStore, useStoreValue, useValueStore, type ValueStore } from '@/lib/react/value-store';
 
 interface MobileNavContextType {
   isPinned: boolean;
@@ -18,13 +19,15 @@ export interface BuyAction {
   editHref?: string;
 }
 
-const MobileNavContext = createContext<MobileNavContextType>({
+// A stable store, not a changing value: this updates on scroll, and a context change
+// re-renders un-hydrated Suspense boundaries from scratch (see value-store.ts).
+const MobileNavContext = createContext<ValueStore<MobileNavContextType>>(createValueStore<MobileNavContextType>({
   isPinned: false,
   setIsPinned: () => {},
   isVisible: true,
   buyAction: null,
   setBuyAction: () => {},
-});
+}));
 
 export const MobileNavProvider = ({ children }: { children: React.ReactNode }) => {
   const [isPinned, setIsPinned] = useState(false);
@@ -36,7 +39,7 @@ export const MobileNavProvider = ({ children }: { children: React.ReactNode }) =
     // Check local storage for user preference
     const saved = localStorage.getItem('benched_bottom_nav_pinned');
     if (saved !== null) {
-      startTransition(() => setIsPinned(saved === 'true'));
+      setIsPinned(saved === 'true');
     }
   }, []);
 
@@ -64,11 +67,14 @@ export const MobileNavProvider = ({ children }: { children: React.ReactNode }) =
     return () => window.removeEventListener('scroll', handleScroll);
   }, [isPinned, lastScrollY]);
 
+  const value = useMemo(() => ({ isPinned, setIsPinned, isVisible, buyAction, setBuyAction }), [isPinned, isVisible, buyAction]);
+  const store = useValueStore<MobileNavContextType>(value);
+
   return (
-    <MobileNavContext.Provider value={{ isPinned, setIsPinned, isVisible, buyAction, setBuyAction }}>
+    <MobileNavContext.Provider value={store}>
       {children}
     </MobileNavContext.Provider>
   );
 };
 
-export const useMobileNav = () => useContext(MobileNavContext);
+export const useMobileNav = () => useStoreValue(useContext(MobileNavContext));

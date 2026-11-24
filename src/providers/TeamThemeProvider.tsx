@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, startTransition, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createValueStore, useStoreValue, useValueStore, type ValueStore } from '@/lib/react/value-store';
 import { useUser } from '@/firebase';
 import {
   TEAM_THEME_STORAGE_KEY, TEAM_THEME_VAR_KEYS, TEAM_THEME_VERSION,
@@ -13,9 +14,11 @@ interface TeamThemeContextValue {
   setTeam: (choice: string | null) => void;
 }
 
-const TeamThemeContext = createContext<TeamThemeContextValue>({ team: null, setTeam: () => {} });
+// A stable store, not a changing value (see value-store.ts): restoring the saved team on
+// load must not re-render un-hydrated Suspense boundaries.
+const TeamThemeContext = createContext<ValueStore<TeamThemeContextValue>>(createValueStore<TeamThemeContextValue>({ team: null, setTeam: () => {} }));
 
-export const useTeamTheme = () => useContext(TeamThemeContext);
+export const useTeamTheme = () => useStoreValue(useContext(TeamThemeContext));
 
 function readStored(): string | null {
   try {
@@ -62,8 +65,7 @@ export function TeamThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setLocal = useCallback((choice: string | null) => {
     teamRef.current = choice;
-    // Transition so a mount-time restore can't knock hydrating Suspense boundaries back to fallbacks.
-    startTransition(() => setTeamState(choice));
+    setTeamState(choice);
     applyTheme(choice);
   }, []);
 
@@ -74,7 +76,7 @@ export function TeamThemeProvider({ children }: { children: React.ReactNode }) {
       if (e.key === TEAM_THEME_STORAGE_KEY) {
         const next = readStored();
         teamRef.current = next;
-        startTransition(() => setTeamState(next));
+        setTeamState(next);
         applyTheme(next);
       }
     };
@@ -126,5 +128,7 @@ export function TeamThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [uid, setLocal]);
 
-  return <TeamThemeContext.Provider value={{ team, setTeam }}>{children}</TeamThemeContext.Provider>;
+  const value = useMemo(() => ({ team, setTeam }), [team, setTeam]);
+  const store = useValueStore<TeamThemeContextValue>(value);
+  return <TeamThemeContext.Provider value={store}>{children}</TeamThemeContext.Provider>;
 }

@@ -20,7 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useCart } from '@/context/CartContext';
+import { useCartActions } from '@/context/CartContext';
 import { useToast } from '@/hooks/use-toast';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { formatDistanceToNow } from 'date-fns';
@@ -93,7 +93,8 @@ export default function ProductCard({
   priority = false
 }: ProductCardProps) {
   const router = useRouter();
-  const { addItem } = useCart();
+  // Actions only: cart contents changing (e.g. restored on load) must not re-render every card.
+  const { addItem } = useCartActions();
   const { toast } = useToast();
   const { user } = useUser();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -101,6 +102,10 @@ export default function ProductCard({
   const [isRenewing, setIsRenewing] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isMultiDealModalOpen, setIsMultiDealModalOpen] = useState(false);
+  const [multiDealModalMounted, setMultiDealModalMounted] = useState(false);
+  React.useEffect(() => {
+    if (isMultiDealModalOpen) setMultiDealModalMounted(true);
+  }, [isMultiDealModalOpen]);
   const [multiDealCandidates, setMultiDealCandidates] = useState<Product[]>([]);
   const [loadingMultiDealCandidates, setLoadingMultiDealCandidates] = useState(false);
   const { viewedProductIds } = useViewedProducts();
@@ -1221,13 +1226,17 @@ export default function ProductCard({
         onOpenChange={setIsLightboxOpen}
         title={product.title}
       />
-      <MultiDealSelectionModal
-        open={isMultiDealModalOpen}
-        onOpenChange={setIsMultiDealModalOpen}
-        product={product}
-        eligibleProducts={multiDealCandidates}
-        loading={loadingMultiDealCandidates}
-      />
+      {/* Mounted on first open only: the modal reads the cart, and every card subscribing to
+          the cart re-rendered the homepage rails mid-hydration when a saved cart was restored. */}
+      {(isMultiDealModalOpen || multiDealModalMounted) && (
+        <MultiDealSelectionModal
+          open={isMultiDealModalOpen}
+          onOpenChange={setIsMultiDealModalOpen}
+          product={product}
+          eligibleProducts={multiDealCandidates}
+          loading={loadingMultiDealCandidates}
+        />
+      )}
     </div>
     </>
   );

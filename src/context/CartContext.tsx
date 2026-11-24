@@ -12,7 +12,8 @@
  * TODO: Add a background sync effect when a user is authenticated to push/pull
  * cart items between localStorage and users/{uid}/profile/cart.
  */
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef, startTransition } from 'react';
+import { useStoreValue, useValueStore, type ValueStore } from '@/lib/react/value-store';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from 'react';
 import type { Product } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { priceCart, splitProRata, type CartPricing } from '@/lib/bundles';
@@ -66,7 +67,16 @@ export interface ShippingAddress {
   phone?: string;
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
+// Holds a stable store (see value-store.ts): cart changes on page load must not
+// re-render un-hydrated Suspense boundaries such as the homepage listing rails.
+const CartContext = createContext<ValueStore<CartContextType> | undefined>(undefined);
+
+/** The cart's actions only. Stable for the page's life, so listing cards that just
+ * need "Add to cart" never re-render when the cart's contents, pricing or shipping
+ * settings change (see useCartActions). */
+export type CartActions = Pick<CartContextType,
+  'addItem' | 'addBundle' | 'removeItem' | 'updateQuantity' | 'clearCart' | 'setIsCartOpen' | 'setShippingMethod' | 'setShippingAddress'>;
+const CartActionsContext = createContext<CartActions | undefined>(undefined);
 
 const getInitialCart = (): CartItem[] => {
   if (typeof window === 'undefined') {
@@ -92,17 +102,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const savedCart = localStorage.getItem('benched-cart');
+      if (savedCart) {
+        setItems(JSON.parse(savedCart));
+      }
       const savedShipping = localStorage.getItem('benched-shipping-method');
+      if (savedShipping) {
+        setShippingMethod(savedShipping as 'pickup' | 'shipping');
+      }
       const savedAddress = localStorage.getItem('benched-shipping-address');
-      const cart = savedCart ? JSON.parse(savedCart) : null;
-      const address = savedAddress ? JSON.parse(savedAddress) : null;
-      // Transition: restoring the saved cart must not force still-hydrating
-      // listing grids back to their skeletons (see FirebaseProvider).
-      startTransition(() => {
-        if (cart) setItems(cart);
-        if (savedShipping) setShippingMethod(savedShipping as 'pickup' | 'shipping');
-        if (address) setShippingAddress(address);
-      });
+      if (savedAddress) {
+        setShippingAddress(JSON.parse(savedAddress));
+      }
     } catch (error) {
       console.error("Failed to load cart from localStorage", error);
     } finally {
@@ -231,13 +241,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const sellerKey = Array.from(new Set(items.map(i => i.sellerId).filter(Boolean))).sort().join(',');
   useEffect(() => {
     let cancelled = false;
-    // Keep the same empty array (no re-render) and use a transition: a fresh [] on mount
-    // re-rendered every cart consumer while the homepage rails were still hydrating,
-    // which swapped them back to their skeletons (the load "blink").
-    if (!sellerKey) { startTransition(() => setBundles((prev) => (prev.length ? [] : prev))); return; }
+    // Keep the same empty array: a fresh [] here re-rendered every cart consumer on
+    // page load, while the homepage listing rails were still hydrating, and React
+    // swapped them back to their skeletons (the "page blinks and reloads" bug).
+    if (!sellerKey) { setBundles((prev) => (prev.length ? [] : prev)); return; }
     getActiveBundlesForSellers(sellerKey.split(','))
-      .then(b => { if (!cancelled) startTransition(() => setBundles(b)); })
-      .catch(() => { if (!cancelled) startTransition(() => setBundles([])); });
+      .then(b => { if (!cancelled) setBundles(b); })
+      .catch(() => { if (!cancelled) setBundles([]); });
     return () => { cancelled = true; };
   }, [sellerKey]);
 
@@ -250,7 +260,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [shipSettings, setShipSettings] = useState<ShippingSettings>(DEFAULT_SHIPPING_SETTINGS);
   useEffect(() => {
     let cancelled = false;
-    getShippingSettings().then(s => { if (!cancelled) startTransition(() => setShipSettings(s)); }).catch(() => {});
+    getShippingSettings().then(s => { if (!cancelled) setShipSettings(s); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
   const shipping = React.useMemo(() => calculateCombinedShipping(
@@ -263,7 +273,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const cartTotal = cartSubtotal + shippingCost;
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
 
-  // Memoised so unrelated provider re-renders don't re-render every cart consumer.
+  const actions = React.useMemo<CartActions>(() => ({
+    addItem,
+    addBundle,
+    removeItem,
+    updateQuantity,
+    clearCart,
+    setIsCartOpen,
+    setShippingMethod,
+    setShippingAddress,
+  }), [addItem, addBundle, removeItem, updateQuantity, clearCart]);
+
+  // Memoised so provider re-renders that change nothing don't re-render every consumer.
   const value = React.useMemo<CartContextType>(() => ({
     items,
     addItem,
@@ -287,17 +308,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
     freeShippingThreshold: shipSettings.freeShippingThreshold,
   }), [items, addItem, addBundle, removeItem, updateQuantity, clearCart, cartSubtotal, pricing, bundles, cartTotal, itemCount, isCartOpen, setIsCartOpen, shippingMethod, setShippingMethod, shippingAddress, setShippingAddress, shippingCost, shippingSellerCount, shipSettings.freeShippingThreshold]);
 
+  const store = useValueStore(value);
+
   return (
-    <CartContext.Provider value={value}>
-      {children}
-    </CartContext.Provider>
+    <CartActionsContext.Provider value={actions}>
+      <CartContext.Provider value={store}>
+        {children}
+      </CartContext.Provider>
+    </CartActionsContext.Provider>
   );
 }
 
-export function useCart() {
-  const context = useContext(CartContext);
+/** Cart actions without subscribing to cart contents (no re-render when the cart changes). */
+export function useCartActions(): CartActions {
+  const context = useContext(CartActionsContext);
   if (context === undefined) {
-    throw new Error('useCart must be used within a CartProvider');
+    throw new Error('useCartActions must be used within a CartProvider');
   }
   return context;
+}
+
+export function useCart(): CartContextType {
+  const store = useContext(CartContext);
+  if (store === undefined) {
+    throw new Error('useCart must be used within a CartProvider');
+  }
+  return useStoreValue(store);
 }

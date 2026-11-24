@@ -40,8 +40,13 @@ test.describe('browse → checkout (PayID / cash)', () => {
     await page.goto('/product/e2e-live-1');
     await expect(page.getByRole('heading', { name: /E2E Charizard Test Card/i }).first()).toBeVisible({ timeout: 30_000 });
 
-    await page.getByRole('button', { name: /buy now/i }).first().click();
-    await expect(page).toHaveURL(/\/checkout/, { timeout: 30_000 });
+    // Retry the click: a click before the listing has hydrated is a no-op (same as buyer-blocks).
+    await expect(async () => {
+      if (!/\/checkout/.test(new URL(page.url()).pathname)) {
+        await page.getByRole('button', { name: /buy now/i }).first().click({ timeout: 5_000 });
+      }
+      await expect(page).toHaveURL(/\/checkout/, { timeout: 5_000 });
+    }).toPass({ timeout: 45_000 });
 
     const mobile = page.getByTestId('buyer-mobile-field');
     await expect(mobile).toBeVisible({ timeout: 30_000 });

@@ -1,5 +1,5 @@
 'use client';
-import { startTransition, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getTierSettings } from '@/app/actions/marketplace/tier-actions';
 import { DEFAULT_TIER_SETTINGS, type TierSettings } from '@/lib/tier-bundles';
 
@@ -10,10 +10,10 @@ let inflight: Promise<TierSettings> | null = null;
 export function useTierSettings(): TierSettings {
     const [s, setS] = useState<TierSettings>(cache ?? DEFAULT_TIER_SETTINGS);
     useEffect(() => {
-        if (cache) { const c = cache; startTransition(() => setS(c)); return; }
+        if (cache) { setS(cache); return; }
         let alive = true;
         inflight = inflight ?? getTierSettings().then(r => (cache = r)).catch(() => DEFAULT_TIER_SETTINGS);
-        inflight.then(r => { if (alive) startTransition(() => setS(r)); });
+        inflight.then(r => { if (alive) setS(r); });
         return () => { alive = false; };
     }, []);
     return s;

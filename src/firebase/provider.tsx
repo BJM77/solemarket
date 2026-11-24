@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { createContext, useContext, ReactNode, useMemo, useState, useEffect, useCallback, startTransition } from 'react';
+import React, { createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
 import type { FirebaseApp } from 'firebase/app';
 import type { Firestore } from 'firebase/firestore';
 import type { Auth, User } from 'firebase/auth';
@@ -10,6 +10,7 @@ import type { SafeUser } from './auth/use-user';
 import { loadFirebase, type LoadedFirebase } from '@/lib/firebase/lazy';
 import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { syncUserOnLogin } from '@/app/actions/auth/auth';
+import { useStoreValue, useValueStore, type ValueStore } from '@/lib/react/value-store';
 
 /**
  * Creates a plain, serializable object from a Firebase User object.
@@ -69,7 +70,21 @@ export interface FirebaseServicesAndUser {
 }
 
 // React Context
-export const FirebaseContext = createContext<FirebaseContextState | undefined>(undefined);
+// Holds a stable store (see value-store.ts): the SDK loading and auth resolving after
+// first paint must not re-render un-hydrated Suspense boundaries (the homepage "blink").
+export const FirebaseContext = createContext<ValueStore<FirebaseContextState> | undefined>(undefined);
+
+/** The latest Firebase context state, or undefined outside the provider. */
+export function useFirebaseContextState(): FirebaseContextState | undefined {
+  const store = useContext(FirebaseContext);
+  return useStoreValue<FirebaseContextState | undefined>((store as ValueStore<FirebaseContextState | undefined> | undefined) ?? MISSING_FIREBASE_STORE);
+}
+const MISSING_FIREBASE_STORE: ValueStore<FirebaseContextState | undefined> = {
+  get: () => undefined,
+  getInitial: () => undefined,
+  subscribe: () => () => {},
+  set: () => {},
+};
 
 /**
  * FirebaseProvider manages and provides Firebase services and user authentication state.
@@ -79,20 +94,12 @@ export const FirebaseProvider: React.FC<{
 }> = ({
   children,
 }) => {
-    const [userAuthState, setUserAuthStateNow] = useState<UserAuthState>({
+    const [userAuthState, setUserAuthState] = useState<UserAuthState>({
       user: null,
       isUserLoading: true,
       userError: null,
       role: undefined
     });
-    // These updates land while streamed Suspense boundaries (homepage rails, results
-    // grids) may still be hydrating. A normal-priority context update makes React
-    // throw away their server HTML and show the skeleton fallback until it can
-    // client-render them: the "page blinks blank then reloads" bug. As transitions,
-    // React hydrates those boundaries first and applies the update afterwards.
-    const setUserAuthState = useCallback((next: UserAuthState) => {
-      startTransition(() => setUserAuthStateNow(next));
-    }, []);
 
     // The Firebase SDK is loaded lazily (after first paint / when idle) so public
     // pages don't ship Firestore + Auth in their initial JavaScript. Until it's
@@ -100,7 +107,7 @@ export const FirebaseProvider: React.FC<{
     const [services, setServices] = useState<LoadedFirebase | null>(null);
     useEffect(() => {
       let cancelled = false;
-      const start = () => { loadFirebase().then((s) => { if (!cancelled) startTransition(() => setServices(s)); }).catch((e) => {
+      const start = () => { loadFirebase().then((s) => { if (!cancelled) setServices(s); }).catch((e) => {
         console.error('FirebaseProvider: failed to load Firebase SDK', e);
         if (!cancelled) setUserAuthState({ user: null, isUserLoading: false, userError: e as Error });
       }); };
@@ -108,7 +115,7 @@ export const FirebaseProvider: React.FC<{
       if (w.requestIdleCallback) w.requestIdleCallback(start, { timeout: 1500 });
       else setTimeout(start, 200);
       return () => { cancelled = true; };
-    }, [setUserAuthState]);
+    }, []);
     const authService = services?.auth ?? null;
 
     // Effect to subscribe to Firebase auth state changes
@@ -175,7 +182,7 @@ export const FirebaseProvider: React.FC<{
       );
 
       return () => unsubscribe(); // Cleanup
-    }, [services, authService, setUserAuthState]);
+    }, [services, authService]);
 
     // Memoize the context value
     const contextValue = useMemo((): FirebaseContextState => {
@@ -192,9 +199,10 @@ export const FirebaseProvider: React.FC<{
         role: userAuthState.role,
       };
     }, [userAuthState, services]);
+    const firebaseStore = useValueStore(contextValue);
 
     return (
-      <FirebaseContext.Provider value={contextValue}>
+      <FirebaseContext.Provider value={firebaseStore}>
         <FirebaseErrorListener />
         {children}
       </FirebaseContext.Provider>
@@ -207,7 +215,7 @@ export const FirebaseProvider: React.FC<{
  * Throws error if core services are not available or used outside provider.
  */
 export const useFirebase = (): FirebaseServicesAndUser => {
-  const context = useContext(FirebaseContext);
+  const context = useFirebaseContextState();
 
   if (context === undefined) {
     throw new Error('useFirebase must be used within a FirebaseProvider.');

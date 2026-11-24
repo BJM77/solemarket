@@ -1,11 +1,11 @@
 import { test, expect, devices } from '@playwright/test';
 import { flowsEnabled } from './helpers';
 
-// Guards the "site opens, goes blank, then reloads" blink. Mount-time context updates
-// (Firebase SDK load, auth state, saved cart, viewed items, tier/shipping settings) used to
-// land while the streamed homepage rails were still hydrating, so React threw their server
-// HTML away and showed the skeletons again until it re-rendered them. Those updates are
-// transitions now. This also catches a real full-page reload after the first load.
+// Guards the "site opens, goes blank, then reloads" blink. On page load the cart
+// provider replaced its empty bundles list (and restored saved cart / viewed items),
+// which re-rendered every listing card while the homepage rails were still hydrating.
+// React then threw the rails' server HTML away and showed their skeletons until it
+// could render them again. Also checks the page is never reloaded.
 const { defaultBrowserType: _browser, ...iPhone } = devices['iPhone 13'];
 test.use(iPhone);
 
@@ -18,7 +18,11 @@ test.describe('homepage first load (seeded emulators)', () => {
     // A returning visitor: saved cart and viewed items are restored from localStorage on mount.
     await page.addInitScript(() => {
       try {
-        if (!localStorage.getItem('benched-cart')) localStorage.setItem('benched-cart', '[]');
+        if (!localStorage.getItem('benched-cart')) {
+          localStorage.setItem('benched-cart', JSON.stringify([
+            { id: 'e2e-saved-cart-item', title: 'Saved cart item', price: 10, quantity: 1, sellerId: 'e2e-saved-seller', imageUrls: [] },
+          ]));
+        }
         if (!localStorage.getItem('viewedProductIds')) localStorage.setItem('viewedProductIds', JSON.stringify(['seen-1', 'seen-2']));
       } catch { /* storage blocked */ }
 
