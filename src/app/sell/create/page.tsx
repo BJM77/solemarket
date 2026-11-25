@@ -27,6 +27,9 @@ import { ChevronLeft, ChevronRight, Eye, Loader2, Sparkles, CheckCircle2, Send, 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { ListingTypeStep } from '@/components/sell/wizard/ListingTypeStep';
 import { isCoinListing } from '@/lib/coin-listings';
+import { isTcgListing } from '@/lib/tcg-listings';
+import { isTcgRedirectValue } from '@/lib/storefront-routing';
+import { isTcgSellRequest } from '@/lib/pokemon/listing-form';
 import { ImageUploadStep } from '@/components/sell/wizard/ImageUploadStep';
 import { focalCssPosition, normalizeFocalPoint, type ImageFocalPoint } from '@/lib/images/focal-point';
 import {
@@ -257,8 +260,16 @@ function CreateListingForm() {
     return () => clearTimeout(autosaveTimer);
   }, [formValues, user, currentStep, photos, editId, isSubmitting, form, router]);
 
+  // Pokémon and other TCG cards are listed in the Benched Pokémon form (/pokemon/sell),
+  // e.g. old links like /sell/create?subCategory=Pokémon&storefront=pokemon.
+  const sendToPokemonForm = !editId && isTcgSellRequest(searchParams);
+  useEffect(() => {
+    if (sendToPokemonForm) router.replace('/pokemon/sell');
+  }, [sendToPokemonForm, router]);
+
   // Initialize from persistence/URL
   useEffect(() => {
+    if (sendToPokemonForm) return;
     // 1. Check URL for pre-fill data (from Scanner)
     const title = searchParams.get('title');
     if (title && !editId) {
@@ -326,6 +337,11 @@ function CreateListingForm() {
 
           // Infer type
           if (data.category === 'Sneakers') setSelectedType('sneakers');
+          else if (isTcgListing(data)) {
+            // Pokémon and other TCG listings are edited in the Benched Pokémon sell form.
+            router.replace(`/pokemon/sell?edit=${encodeURIComponent(editId)}`);
+            return;
+          }
           else if (isCoinListing(data)) {
             // Coin and bullion listings are edited in the Benched Coins sell form.
             router.replace(`/coins/sell?edit=${encodeURIComponent(editId)}`);
@@ -343,7 +359,7 @@ function CreateListingForm() {
       }
     };
     loadDraft();
-  }, [editId, user, form, toast, searchParams, router, updatePhotos]);
+  }, [editId, user, form, toast, searchParams, router, updatePhotos, sendToPokemonForm]);
 
   // Restores the snapshot of form values prior to the last AI overwrite
   const undoLastAIAction = useCallback(() => {
@@ -567,7 +583,11 @@ function CreateListingForm() {
         const detectedCategory = suggestions.category || form.getValues('category') || 'Sneakers';
         const norm = detectedCategory.toLowerCase();
         let finalType: 'sneakers' | 'collector-cards' | 'coins' | null = null;
-        if (norm.includes('card')) {
+        if (isTcgRedirectValue(suggestions.subCategory) || isTcgRedirectValue(suggestions.category)) {
+          // Benched is for basketball cards and sneakers; TCG cards go to Benched Pokémon.
+          notifyTcgElsewhere();
+          return;
+        } else if (norm.includes('card')) {
           finalType = 'collector-cards';
         } else if (norm.includes('coin')) {
           // Benched is for basketball cards and sneakers; coins aren't accepted.
@@ -615,6 +635,16 @@ function CreateListingForm() {
       description: "Benched is for basketball cards and sneakers. Coins and bullion are listed on Benched Coins: taking you there now.",
     });
     router.push('/coins/sell');
+  };
+
+  const notifyTcgElsewhere = () => {
+    setSelectedType(null);
+    setCurrentStep(0);
+    toast({
+      title: "List Pokémon cards on Benched Pokémon",
+      description: "Pokémon and other trading card game cards are listed on Benched Pokémon: taking you there now.",
+    });
+    router.push('/pokemon/sell');
   };
 
   const applyAiDataToForm = (suggestions: any, fieldMap: Record<string, boolean>, detectedCategory: string, isCard: boolean) => {
@@ -768,7 +798,11 @@ function CreateListingForm() {
         const detectedCategory = suggestions.category || 'Sneakers';
         const norm = detectedCategory.toLowerCase();
         let finalType: 'sneakers' | 'collector-cards' | 'coins' | null = null;
-        if (norm.includes('card')) {
+        if (isTcgRedirectValue(suggestions.subCategory) || isTcgRedirectValue(suggestions.category)) {
+          // Benched is for basketball cards and sneakers; TCG cards go to Benched Pokémon.
+          notifyTcgElsewhere();
+          return;
+        } else if (norm.includes('card')) {
           finalType = 'collector-cards';
         } else if (norm.includes('coin')) {
           // Benched is for basketball cards and sneakers; coins aren't accepted.

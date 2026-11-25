@@ -134,8 +134,12 @@ describe('Pokémon host routing (pokemon.benched.au)', () => {
     expect(proute('/air-jordan-1/xyz')).toEqual({ type: 'redirect', url: 'https://benched.au/air-jordan-1/xyz' });
     expect(proute('/coins/browse', '?q=penny')).toEqual({ type: 'redirect', url: 'https://benched.au/coins/browse?q=penny' });
   });
-  it('sends sellers to the main sell form with Pokémon preselected', () => {
-    expect(proute('/sell')).toEqual({ type: 'redirect', url: `https://benched.au${POKEMON_SELL_PATH}`, temporary: true });
+  it('serves the Pokémon sell form at /sell; other seller tools stay on the main site', () => {
+    expect(POKEMON_SELL_PATH).toBe('/pokemon/sell');
+    expect(proute('/sell')).toEqual({ type: 'rewrite', pathname: '/pokemon/sell' });
+    expect(proute('/sell/')).toEqual({ type: 'rewrite', pathname: '/pokemon/sell' });
+    expect(proute('/pokemon/sell')).toEqual({ type: 'next' });
+    expect(proute('/sell/listings')).toEqual({ type: 'redirect', url: 'https://benched.au/sell/listings' });
     expect(proute('/sell/create', '?storefront=pokemon')).toEqual({ type: 'redirect', url: 'https://benched.au/sell/create?storefront=pokemon' });
   });
   it('works on pokemon.localhost for local testing', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, DragEvent, ChangeEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { Sparkles, Upload, Loader2, Camera, Layers, ChevronRight, Footprints, RectangleVertical } from 'lucide-react';
@@ -202,6 +203,15 @@ export function ListingTypeStep({
                     );
                 })}
             </div>
+
+            <Link
+                href="/pokemon/sell"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/60 px-4 py-3 text-sm font-semibold text-red-800 hover:bg-red-50 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300"
+                data-testid="sell-pokemon-link"
+            >
+                <span>Selling Pokémon or other trading card game cards? List them on Benched Pokémon.</span>
+                <ChevronRight className="h-4 w-4 shrink-0" />
+            </Link>
         </div>
     );
 }

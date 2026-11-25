@@ -3,7 +3,7 @@ import { isSellerAreaProtected } from './protected-routes';
 
 describe('isSellerAreaProtected', () => {
     it('keeps seller tools behind sign-in', () => {
-        for (const p of ['/sell/create', '/sell/payouts', '/seller/dashboard', '/seller/dashboard/', '/seller/agreement', '/seller/bundles', '/seller/onboarding', '/seller/analytics', '/seller/price-check', '/seller']) {
+        for (const p of ['/sell/create', '/pokemon/sell', '/pokemon/sell/', '/coins/sell', '/sell/payouts', '/seller/dashboard', '/seller/dashboard/', '/seller/agreement', '/seller/bundles', '/seller/onboarding', '/seller/analytics', '/seller/price-check', '/seller']) {
             expect(isSellerAreaProtected(p)).toBe(true);
         }
     });

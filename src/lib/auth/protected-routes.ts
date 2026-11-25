@@ -10,6 +10,8 @@ export function isSellerAreaProtected(pathname: string): boolean {
     if (p === '/sell') return false;
     // Coins storefront sell form (benched.au/coins/sell, coins.benched.au/sell).
     if (p === '/coins/sell' || p.startsWith('/coins/sell/')) return true;
+    // Pokémon storefront sell form (benched.au/pokemon/sell, pokemon.benched.au/sell).
+    if (p === '/pokemon/sell' || p.startsWith('/pokemon/sell/')) return true;
     if (p.startsWith('/sell/')) return true;
     if (p === '/seller') return true;
     if (p.startsWith('/seller/')) {

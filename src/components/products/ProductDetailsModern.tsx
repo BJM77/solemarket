@@ -4,6 +4,7 @@ import { usePublicSeller } from '@/hooks/use-public-seller';
 import { isPokemonListing } from '@/lib/pokemon-listings';
 import { isCoinListing } from '@/lib/coin-listings';
 import { coinSpecRows } from '@/lib/coins/display';
+import { tcgSpecRows } from '@/lib/pokemon/display';
 
 import { getProductUrl } from '@/lib/utils/url';
 import { facetCategory } from '@/lib/filters/params';
@@ -1252,6 +1253,12 @@ export default function ProductDetailsModern({
                                                                         <span className="font-bold">{product.cardNumber}</span>
                                                                     </div>
                                                                 )}
+                                                                {tcgSpecRows(product as any).map((row) => (
+                                                                    <div key={row.label} className="bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl" data-testid="tcg-spec">
+                                                                        <span className="text-gray-500 block text-[10px] mb-0.5">{row.label}</span>
+                                                                        <span className="font-bold block truncate" title={row.value}>{row.value}</span>
+                                                                    </div>
+                                                                ))}
                                                             </div>
                                                         </div>
                                                     );
