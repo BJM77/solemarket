@@ -7,6 +7,7 @@ import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
+import { POKEMON_SELL_PATH } from '@/lib/storefront-routing';
 
 // Pokémon & trading cards storefront (served at benched.au/pokemon now; pokemon.benched.au later).
 const CATEGORY = 'Collector Cards';
@@ -83,7 +84,7 @@ export default async function PokemonPage({
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
-                href="/sell/create?category=Collector+Cards&subCategory=Pok%C3%A9mon&storefront=pokemon"
+                href={POKEMON_SELL_PATH}
                 className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-red-700"
               >
                 Sell a Pokémon Card <ArrowRight className="h-4 w-4" />

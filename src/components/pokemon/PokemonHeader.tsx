@@ -12,7 +12,7 @@ import { POKEMON_SELL_PATH } from '@/lib/storefront-routing';
 /**
  * Links inside the Pokémon storefront use /pokemon/...: they work on benched.au/pokemon
  * and on pokemon.benched.au (where middleware serves /pokemon/... as-is). The sell link
- * is the main site's form with Pokémon preselected.
+ * is the Pokémon sell form (/pokemon/sell).
  */
 export const POKEMON_NAV = [
   { label: 'Shop all', href: '/pokemon' },

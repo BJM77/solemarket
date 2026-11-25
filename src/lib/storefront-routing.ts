@@ -123,8 +123,11 @@ export function pokemonPublicUrl(path: string = '/', launched: boolean = STOREFR
   return `${STOREFRONTS.basketball.origin}${inner === '/' ? POKEMON_BASE_PATH : `${POKEMON_BASE_PATH}${inner}`}`;
 }
 
-/** Where a seller on the Pokémon host goes to list a card (the main site's sell form, Pokémon preselected). */
-export const POKEMON_SELL_PATH = '/sell/create?category=Collector+Cards&subCategory=Pok%C3%A9mon&storefront=pokemon';
+/**
+ * The Pokémon & TCG sell form (src/app/pokemon/sell). Works on benched.au/pokemon/sell and on
+ * pokemon.benched.au, where /pokemon/... is served as-is and /sell is rewritten to it.
+ */
+export const POKEMON_SELL_PATH = '/pokemon/sell';
 
 /**
  * Routing decision for a request on the Pokémon host. Pokémon pages live under
@@ -149,9 +152,9 @@ export function routePokemonHost(pathname: string, search: string, requestUrl: U
   if (first === 'cards' && segments.length === 4 && segments[2] && segments[3] && segments[2] !== 'page') {
     return { type: 'rewrite', pathname: `${POKEMON_BASE_PATH}/${segments[2]}/${segments[3]}` };
   }
+  // The Pokémon sell form; other seller tools under /sell/... live on the main site.
+  if (pathname === '/sell' || pathname === '/sell/') return { type: 'rewrite', pathname: POKEMON_SELL_PATH };
   const main = mainOriginFor(requestUrl, host);
-  // Selling happens on the main site's form, with Pokémon preselected.
-  if (pathname === '/sell' || pathname === '/sell/') return { type: 'redirect', url: `${main}${POKEMON_SELL_PATH}`, temporary: true };
   // Coins live on the coins storefront.
   if (isCoinsPath(pathname)) return { type: 'redirect', url: `${coinsPublicUrl(pathname)}${search}` };
   if (POKEMON_HOST_MAIN_SEGMENTS.has(first)) return { type: 'redirect', url: `${main}${pathname}${search}` };

@@ -43,6 +43,15 @@ describe('middleware storefront routing', () => {
     expect(b.status).toBe(307);
     expect(b.headers.get('location')).toContain('/sign-in?redirect=%2Fsell');
   });
+  it('requires sign-in for the Pokémon sell form on either host', async () => {
+    const a = await middleware(req('https://benched.au/pokemon/sell', 'benched.au'));
+    expect(a.status).toBe(307);
+    expect(a.headers.get('location')).toContain('/sign-in?redirect=%2Fpokemon%2Fsell');
+    const b = await middleware(req('https://pokemon.benched.au/sell', 'pokemon.benched.au'));
+    expect(b.status).toBe(307);
+    expect(b.headers.get('location')).toContain('/sign-in?redirect=%2Fsell');
+    expect(b.headers.get('location')).toContain('pokemon.benched.au');
+  });
   it('leaves basketball pages alone', async () => {
     const res = await middleware(req('https://benched.au/cards', 'benched.au'));
     expect(res.status).toBe(200);
