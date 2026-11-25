@@ -9,8 +9,9 @@ import { useToast } from '@/hooks/use-toast';
 import { detectCardRgba, laplacianVariance, toGray, type Background } from '@/lib/autocard/detect';
 import { CaptureGate, gateConfigFor, type GateState } from '@/lib/autocard/gate';
 import { CARD_ASPECT, type Quad } from '@/lib/autocard/geometry';
-import { OUTPUT_H, OUTPUT_W, scaleQuad, warpQuad } from '@/lib/autocard/warp';
-import { GlareHint, normaliseColour } from '@/lib/autocard/lighting';
+import { scaleQuad, warpQuad } from '@/lib/autocard/warp';
+import { GlareHint } from '@/lib/autocard/lighting';
+import { blobToAiDataUri, encodeJpeg, encodeRaw, grabStill, isLowRes, matReferencedColour, measureFrame, nativeOutputSize, openHiResCamera, pickBest, releaseCanvas, sampleMat, type FrameMetrics } from '@/lib/autocard/hires-capture';
 import { locateCard } from '@/lib/autocard/pipeline';
 import { borderBandOk, cardSignature, DEFAULT_SHAPE, isClipped, shapeCheck, signatureDistance, SAME_FACE_DISTANCE, type CardSignature } from '@/lib/autocard/validate';
 import { uploadImages } from '@/lib/firebase/storage';
@@ -36,12 +37,14 @@ type Side = 'front' | 'back';
 const ANALYSIS_W = 320;
 const FRAME_INTERVAL_MS = 100; // ~10 fps detection
 const SHARPNESS_W = 640;        // common scale for comparing burst frames
-const MAX_FULL_SIDE = 3200;     // cap full-res processing on huge photos
+const MAX_FULL_SIDE = 4096;     // cap full-res processing on huge photos (keeps 4K video frames native)
 const BURST_FRAMES = 3;
 const NO_CARD_HINT_MS = 6000;   // show the "can't see the card" tip after this long
 export const NO_CARD_HINT = "Can't find a card. Use a plain surface that contrasts with the card's border, or tap Take photo.";
 
 type Frame = { canvas: HTMLCanvasElement; w: number; h: number; isPhoto: boolean };
+type Picked = { f: Frame; sharp: number; quad: Quad | null; sw: number; sh: number; g: Uint8Array; metrics: FrameMetrics };
+type Shot = { blob: Blob; url: string; raw?: Blob };
 
 function drawToCanvas(src: CanvasImageSource, sw: number, sh: number, maxSide = MAX_FULL_SIDE): Frame {
   const k = Math.min(1, maxSide / Math.max(sw, sh));
@@ -64,17 +67,6 @@ function frameSharpness(f: Frame, bg: Background, sleeve: Sleeve): { sharp: numb
   const q = d.quad;
   const rect = q ? { x0: Math.min(...q.map((p) => p.x)) | 0, y0: Math.min(...q.map((p) => p.y)) | 0, x1: Math.max(...q.map((p) => p.x)) | 0, y1: Math.max(...q.map((p) => p.y)) | 0 } : undefined;
   return { sharp: laplacianVariance(g, sw, sh, rect), quad: q, sw, sh, g };
-}
-
-/** Downscaled JPEG data URI for AI identification (keeps the upload small). */
-async function blobToSmallDataUri(blob: Blob, maxW = 800): Promise<string> {
-  const bmp = await createImageBitmap(blob);
-  const k = Math.min(1, maxW / bmp.width);
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close?.();
-  return c.toDataURL('image/jpeg', 0.85);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -184,7 +176,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const identityRef = useRef<{ key: string; res: Promise<IdentifyCardResult> } | null>(null);
   const [ebay, setEbay] = useState<{ open: boolean; busy: boolean; query: string; error?: string; identified?: string }>({ open: false, busy: false, query: '' });
   const [side, setSide] = useState<Side>('front');
-  const [shots, setShots] = useState<Partial<Record<Side, { blob: Blob; url: string }>>>({});
+  const [shots, setShots] = useState<Partial<Record<Side, Shot>>>({});
   const [quad, setQuad] = useState<Quad | null>(null);
   const [dims, setDims] = useState({ w: ANALYSIS_W, h: 427 });
   const [gate, setGate] = useState<GateState | null>(null);
@@ -223,10 +215,8 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera not supported in this browser');
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false,
-        });
+        // Highest resolution the phone allows (4K, 1440p, 1080p, then plain constraints).
+        const stream = await openHiResCamera();
         if (cancelled) return stream.getTracks().forEach((t) => t.stop());
         streamRef.current = stream;
         setCameraError(null);
@@ -341,7 +331,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       if (!pending || cancelled) return;
       await clearAutocardCaptures();
       if (cancelled) return;
-      const next: Partial<Record<Side, { blob: Blob; url: string }>> = {};
+      const next: Partial<Record<Side, Shot>> = {};
       if (pending.front) next.front = { blob: pending.front, url: URL.createObjectURL(pending.front) };
       if (pending.back) next.back = { blob: pending.back, url: URL.createObjectURL(pending.back) };
       if (!next.front && !next.back) return;
@@ -365,30 +355,30 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     }
   }, [torchOn]);
 
-  /** Burst of video frames (+ a full-res still when ImageCapture is available). */
-  const grabFrames = useCallback(async (): Promise<Frame[]> => {
+  /**
+   * Burst of video frames plus a full-res still (ImageCapture on Android, capped at 1.5s, else a
+   * full-res video frame). Each frame is scored on a 640px copy (sharpness discounted by glare,
+   * so glare thresholds match the live preview) as it arrives, and only the best full-res canvas
+   * is kept: losers are released straight away to keep memory low on phones.
+   */
+  const grabBestFrame = useCallback(async (): Promise<Picked> => {
     const v = videoRef.current!;
-    const frames: Frame[] = [];
-    const IC = (globalThis as any).ImageCapture;
-    const photoP: Promise<Frame | null> = (async () => {
-      const t = trackRef.current;
-      if (!IC || !t || torchOn) return null; // takePhoto can kill the torch on some Android phones
-      try {
-        const blob: Blob = await Promise.race([new IC(t).takePhoto(), sleep(2500).then(() => { throw new Error('timeout'); })]);
-        const bmp = await createImageBitmap(blob);
-        const f = drawToCanvas(bmp, bmp.width, bmp.height);
-        bmp.close?.();
-        return { ...f, isPhoto: true };
-      } catch { return null; }
-    })();
+    let best: Picked | null = null;
+    const consider = (f: Frame) => {
+      const m = frameSharpness(f, bg, sleeve);
+      const metrics = measureFrame(m.g, m.sw, m.sh, m.quad);
+      const cand: Picked = { f, ...m, metrics };
+      if (!best || pickBest([best.metrics, metrics]) === 1) { if (best) releaseCanvas(best.f.canvas); best = cand; }
+      else releaseCanvas(f.canvas);
+    };
+    const stillP = grabStill(v, trackRef.current, torchOn).then((st) => consider(st), () => {});
     for (let i = 0; i < BURST_FRAMES; i++) {
-      frames.push(drawToCanvas(v, v.videoWidth, v.videoHeight));
+      consider(drawToCanvas(v, v.videoWidth, v.videoHeight));
       if (i < BURST_FRAMES - 1) await sleep(70);
     }
-    const photo = await photoP;
-    if (photo) frames.push(photo);
-    return frames;
-  }, [torchOn]);
+    await stillP;
+    return best!;
+  }, [torchOn, bg, sleeve]);
 
   const capture = useCallback(async (q: Quad | null, aw: number, ah: number, manual = false) => {
     const v = videoRef.current;
@@ -401,20 +391,16 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     const assistedShot = !manual && gateRef.current.isAssisted;
     setProcessing(true);
     fireFeedback();
+    let fullCanvas: HTMLCanvasElement | null = null;
     try {
-      const frames = await grabFrames();
+      // Sharpest, least glary frame that still shows the card.
+      const best: Picked = await grabBestFrame();
+      fullCanvas = best.f.canvas;
       setFrozen(null);
-      // Keep the sharpest frame that still shows the card.
-      let best: { f: Frame; sharp: number; quad: Quad | null; sw: number; sh: number; g: Uint8Array } | null = null;
-      for (const f of frames) {
-        const m = frameSharpness(f, bg, sleeve);
-        const score = m.quad ? m.sharp : m.sharp * 0.01;
-        if (!best || score > (best.quad ? best.sharp : best.sharp * 0.01)) best = { f, ...m };
-      }
-      const f = best!.f;
+      const f = best.f;
       const src = f.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, f.w, f.h);
       const gray = toGray(src.data, f.w, f.h);
-      const hint = best!.quad ? scaleQuad(best!.quad, f.w / best!.sw, f.h / best!.sh) : !f.isPhoto && q ? scaleQuad(q, f.w / aw, f.h / ah) : null;
+      const hint = best.quad ? scaleQuad(best.quad, f.w / best.sw, f.h / best.sh) : !f.isPhoto && q ? scaleQuad(q, f.w / aw, f.h / ah) : null;
       // Re-detect + fit edge lines at full resolution, then verify the rectified card.
       const loc = hint || q ? locateCard(gray, f.w, f.h, bg, hint, ANALYSIS_W, sleeve) : null;
       // Auto capture never falls back to a blind centre crop (that produced zoomed, cut-off
@@ -439,7 +425,11 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       else if (manual) fq = hint ?? centreQuad(f.w, f.h);
       else if (gateQuad && !isClipped(gateQuad, f.w, f.h)) fq = gateQuad;
       else { reject('Move back so the whole card is visible'); return; }
-      const out = warpQuad(src.data, f.w, f.h, fq, OUTPUT_W, OUTPUT_H);
+      // White balance reference: the mat around the card, sampled on the full-res frame.
+      const mat = sampleMat(src.data, f.w, f.h, fq);
+      // Warp at the card's real pixel size (exactly 63:88, never upscaled).
+      const { ow, oh } = nativeOutputSize(fq);
+      const out = warpQuad(src.data, f.w, f.h, fq, ow, oh);
       // Post-warp sanity at low res: uniform border on all sides, and the back must differ from the front.
       const SW = 252, SH = 352;
       const small = toGray(warpQuad(src.data, f.w, f.h, fq, SW, SH), SW, SH);
@@ -449,21 +439,27 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         reject('Flip the card over', false); toast({ title: 'Flip the card over', description: 'That looks like the front again. Turn the card over to scan the back.' }); return;
       }
       if (side === 'front') frontSigRef.current = sig;
-      normaliseColour(out);
-      const oc = document.createElement('canvas');
-      oc.width = OUTPUT_W; oc.height = OUTPUT_H;
-      oc.getContext('2d')!.putImageData(new ImageData(out as any, OUTPUT_W, OUTPUT_H), 0, 0);
-      const blob: Blob = await new Promise((res, rej) => oc.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), 'image/jpeg', 0.92));
+      // Colour from a white/grey mat only; on a black or coloured surface the card is left as shot.
+      matReferencedColour(out, mat);
+      const blob: Blob = await encodeJpeg(out, ow, oh);
       setShots((s) => {
         if (s[side]) URL.revokeObjectURL(s[side]!.url);
         return { ...s, [side]: { blob, url: URL.createObjectURL(blob) } };
       });
+      // Untouched full-res still, kept in memory with the shot (not uploaded) so it can be
+      // re-cropped later. Encoded in the background so the next shot is not delayed.
+      const rawCanvas = fullCanvas; fullCanvas = null;
+      void encodeRaw(rawCanvas).then(
+        (raw) => setShots((s) => (s[side]?.blob === blob ? { ...s, [side]: { ...s[side]!, raw } } : s)),
+        () => {},
+      ).finally(() => releaseCanvas(rawCanvas));
       // Corner micro-blur check on the chosen frame (auto captures only).
-      const cs = !manual && best!.quad ? cornerSharpness(best!.g, best!.sw, best!.sh, best!.quad) : null;
+      const lowResTip = isLowRes(oh) ? ' Tip: move the phone closer for a sharper photo.' : '';
+      const cs = !manual && best.quad ? cornerSharpness(best.g, best.sw, best.sh, best.quad) : null;
       setCornerWarn(cs?.blurry ? side : null);
       toast(side === 'front'
-        ? { title: 'Front saved ✓', description: 'Now flip the card over to capture the back.' }
-        : { title: 'Back saved ✓', description: 'Both sides captured.' });
+        ? { title: 'Front saved ✓', description: 'Now flip the card over to capture the back.' + lowResTip }
+        : { title: 'Back saved ✓', description: 'Both sides captured.' + lowResTip });
       setSide((cur) => (cur === 'front' ? 'back' : cur));
       gateRef.current.resetAll();
       guideRef.current.reset();
@@ -471,13 +467,14 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     } catch (e: any) {
       toast({ title: 'Capture failed', description: e?.message || 'Try again', variant: 'destructive' });
     } finally {
+      releaseCanvas(fullCanvas); // early exits (rejects, errors) free the full-res frame here
       setFrozen(null);
       setProcessing(false);
       // short cool-down so flipping the card doesn't trigger an instant second shot
       setTimeout(() => { busyRef.current = false; }, 900);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fireFeedback reads refs + muted only
-  }, [side, bg, sleeve, grabFrames, toast, muted]);
+  }, [side, bg, sleeve, grabBestFrame, toast, muted]);
 
   // Analysis loop
   const noCardSinceRef = useRef<number | null>(null);
@@ -574,7 +571,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     const key = `${shots.front?.url}|${shots.back?.url}`;
     if (identityRef.current?.key === key) return identityRef.current.res;
     const res = (async (): Promise<IdentifyCardResult> => {
-      const [front, back] = await Promise.all([blobToSmallDataUri(shots.front!.blob), blobToSmallDataUri(shots.back!.blob)]);
+      const [front, back] = await Promise.all([blobToAiDataUri(shots.front!.blob), blobToAiDataUri(shots.back!.blob)]);
       return identifyCardForEbay((await getCurrentUserIdToken()) ?? '', front, back);
     })().catch((e: any): IdentifyCardResult => ({ ok: false, error: e?.message || 'Identification failed' }));
     identityRef.current = { key, res };
