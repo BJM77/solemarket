@@ -1,4 +1,4 @@
-import { detectCard, laplacianVariance, toGray, type Background, type Detection } from './detect';
+import { detectCardRgba, laplacianVariance, toGray, type Background, type Detection } from './detect';
 import { polygonArea } from './geometry';
 import { refineCorners } from './refine';
 import { analyseLighting, type Lighting } from './lighting';
@@ -12,7 +12,7 @@ export interface FrameAnalysis { d: Detection; light?: Lighting; sharp: number }
  */
 export function analyseFrame(rgba: Uint8ClampedArray, w: number, h: number, bg: Background, sleeve: Sleeve): FrameAnalysis {
   const g = toGray(rgba, w, h);
-  const d = detectCard(g, w, h, bg, 40, { sleeve });
+  const d = detectCardRgba(rgba, g, w, h, bg, 40, { sleeve });
   if (d.quad) {
     // Line-fit corners even at preview scale so the tilt gate and outline are accurate.
     const r = refineCorners(g, w, h, d.quad, { samples: 24, radiusFrac: REFINE_RADIUS_FRAC[sleeve] });

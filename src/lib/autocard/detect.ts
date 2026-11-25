@@ -231,3 +231,36 @@ export function laplacianVariance(g: Uint8Array, w: number, h: number, rect?: { 
   const m = sum / n;
   return sum2 / n - m * m;
 }
+
+/**
+ * Per-pixel colour distance from the background colour (median of the frame border), as a
+ * 0-255 map where the background is near 0. Luma-only detection cannot separate a cream or
+ * yellow card border from a pale bench top (similar brightness), but their colours differ.
+ */
+export function colourDistanceMap(rgba: Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const rs: number[] = [], gs: number[] = [], bs: number[] = [];
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 80));
+  const push = (i: number) => { rs.push(rgba[i * 4]); gs.push(rgba[i * 4 + 1]); bs.push(rgba[i * 4 + 2]); };
+  for (let x = 0; x < w; x += step) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y += step) { push(y * w); push(y * w + w - 1); }
+  const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  const R = med(rs), G = med(gs), B = med(bs);
+  const out = new Uint8Array(w * h);
+  for (let i = 0, j = 0; i < out.length; i++, j += 4) {
+    const dr = rgba[j] - R, dg = rgba[j + 1] - G, db = rgba[j + 2] - B;
+    out[i] = Math.min(255, Math.round(Math.sqrt(dr * dr + dg * dg + db * db) * 0.75));
+  }
+  return out;
+}
+
+/**
+ * detectCard on the gray image, falling back to the colour-distance map when brightness
+ * alone finds no card (light card on a light, possibly speckled surface). Hard-sleeve mode
+ * stays luma-only: its nested plastic/card logic is calibrated on brightness.
+ */
+export function detectCardRgba(rgba: Uint8ClampedArray, g: Uint8Array, w: number, h: number, bg: Background = 'auto', threshold = 40, opts: DetectOptions = {}): Detection & { colour?: boolean } {
+  const d = detectCard(g, w, h, bg, threshold, opts);
+  if (d.quad || opts.sleeve === 'hard') return d;
+  const c = detectCard(colourDistanceMap(rgba, w, h), w, h, 'black', threshold, opts);
+  return c.quad ? { ...c, colour: true } : d;
+}

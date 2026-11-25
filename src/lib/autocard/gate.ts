@@ -27,6 +27,43 @@ export const LOCK = {
   maxStepMs: 250,
 } as const;
 
+/**
+ * Assist mode. Real phones often never meet every strict gate at once (speckled bench tops
+ * fail the plain-surround check, shiny chrome cards fail glare, a hand-held phone wobbles
+ * a few degrees). Once a whole, unclipped card has been in view for `afterMs`, the soft
+ * checks relax so auto capture still fires instead of forcing the manual button. The hard
+ * checks (a card is found, nothing cut off, sensible size) never relax.
+ */
+export const ASSIST = {
+  /** Card continuously in view this long before the soft checks relax. */
+  afterMs: 2500,
+  /** Short dropouts of the card (missed detection) tolerated without restarting the clock. */
+  dropMs: 600,
+  /** Hold time once assisted (the burst still picks the sharpest frame). */
+  stableMs: 800,
+} as const;
+
+/** Relaxed copy of a gate config for assist mode. */
+export function assistConfig(cfg: GateConfig): GateConfig {
+  return {
+    ...cfg,
+    aspectTolerance: Math.max(cfg.aspectTolerance, 0.06),
+    minFill: Math.min(cfg.minFill, 0.15),
+    maxFill: Math.max(cfg.maxFill, 0.92),
+    minBackground: Math.min(cfg.minBackground, 0.04),
+    maxBackground: Math.max(cfg.maxBackground, 0.88),
+    stableMs: Math.min(cfg.stableMs, ASSIST.stableMs),
+    maxJitterFrac: Math.max(cfg.maxJitterFrac, 0.02),
+    minSharpness: Math.min(cfg.minSharpness, 25),
+    maxPerspectiveDeg: Math.max(cfg.maxPerspectiveDeg, 8),
+    maxGlare: Math.max(cfg.maxGlare, 0.04),
+    maxEdgeGlare: Math.max(cfg.maxEdgeGlare, 0.05),
+    minLuma: Math.min(cfg.minLuma, 30),
+    minSurround: Math.min(cfg.minSurround, 0.25),
+    maxCentreOffset: cfg.maxCentreOffset + 0.1,
+  };
+}
+
 export interface GateConfig {
   aspectTolerance: number;   // |aspect - 0.716| allowed
   minFill: number;           // quad area / frame area
@@ -72,8 +109,8 @@ export function gateConfigFor(sleeve: Sleeve): GateConfig {
 export const GLARE_MESSAGE = 'Tilt away from the light';
 
 export type GateState =
-  | { ok: false; reason: 'no_card' | 'not_portrait' | 'aspect' | 'too_small' | 'too_close' | 'background' | 'unstable' | 'blurry' | 'tilted' | 'glare' | 'low_light' | 'clipped' | 'shape' | 'surround' | 'off_centre' | 'sleeve'; message: string; progress: number }
-  | { ok: true; message: string; progress: 1 };
+  | { ok: false; reason: 'no_card' | 'not_portrait' | 'aspect' | 'too_small' | 'too_close' | 'background' | 'unstable' | 'blurry' | 'tilted' | 'glare' | 'low_light' | 'clipped' | 'shape' | 'surround' | 'off_centre' | 'sleeve'; message: string; progress: number; assisted?: boolean }
+  | { ok: true; message: string; progress: 1; assisted?: boolean };
 
 /**
  * Stateful gate: feed one detection per analysed frame; returns guidance and whether
@@ -87,27 +124,58 @@ export class CaptureGate {
   private tracking = false;
   /** Last good quad while tracking (lets the UI keep the frame up through a missed detection). */
   heldQuad: Quad | null = null;
-  constructor(private cfg: GateConfig = DEFAULT_GATE, private lock: typeof LOCK = LOCK) {}
+  private seenSince: number | null = null; // whole card continuously in view since
+  private lostAt: number | null = null;
+  private assistForced = false;
+  constructor(private cfg: GateConfig = DEFAULT_GATE, private lock: typeof LOCK = LOCK, private assist: typeof ASSIST = ASSIST) {}
 
+  /** Restart the hold countdown (keeps the assist clock: same card still in view). */
   reset() { this.held = 0; this.lastT = null; this.last = null; this.badSince = null; this.tracking = false; this.heldQuad = null; }
 
+  /** Full reset for a new side / new card: also restarts the assist clock. */
+  resetAll() { this.reset(); this.seenSince = null; this.lostAt = null; this.assistForced = false; }
+
   /** Switch sleeve settings without losing the instance (resets the hold timer). */
-  setConfig(cfg: GateConfig) { this.cfg = cfg; this.reset(); }
+  setConfig(cfg: GateConfig) { this.cfg = cfg; this.resetAll(); }
+
+  /** Go straight to assist mode (e.g. after a strict full-resolution re-check rejected a shot). */
+  forceAssist() { this.assistForced = true; this.reset(); }
 
   get isTracking() { return this.tracking; }
 
+  /** True once the soft checks have relaxed for this card. */
+  get isAssisted() { return this.assistForced || (this.seenSince !== null && this.lastT !== null && this.lastT - this.seenSince >= this.assist.afterMs); }
+
+  private trackPresence(d: Detection, now: number) {
+    if (d.quad && !d.clipped) {
+      this.seenSince ??= now;
+      this.lostAt = null;
+    } else if (this.seenSince !== null) {
+      this.lostAt ??= now;
+      if (now - this.lostAt > this.assist.dropMs) { this.seenSince = null; this.lostAt = null; this.assistForced = false; }
+    }
+  }
+
   update(d: Detection, sharpness: number, now: number, light?: Lighting): GateState {
-    const verdict = this.check(d, sharpness, light);
+    this.trackPresence(d, now);
+    const r = this.step(d, sharpness, now, light);
+    return this.isAssisted ? { ...r, assisted: true } : r;
+  }
+
+  private step(d: Detection, sharpness: number, now: number, light?: Lighting): GateState {
+    const assisted = this.isAssistedAt(now);
+    const cfg = assisted ? assistConfig(this.cfg) : this.cfg;
+    const verdict = this.check(d, sharpness, light, cfg, assisted);
     const dt = this.lastT === null ? 0 : Math.max(0, Math.min(this.lock.maxStepMs, now - this.lastT));
     this.lastT = now;
-    const progress = () => Math.min(1, this.held / this.cfg.stableMs);
+    const progress = () => Math.min(1, this.held / cfg.stableMs);
     if (verdict) {
       // Grace: while tracking, a brief failure pauses the countdown instead of resetting it.
       if (this.tracking) {
         this.badSince ??= now;
         if (now - this.badSince < this.lock.graceMs) {
           if (d.quad && verdict.reason !== 'unstable') this.last = d.quad;
-          return { ok: false, reason: 'unstable', message: 'Hold still…', progress: progress() };
+          return { ok: false, reason: 'unstable', message: 'Hold steady…', progress: progress() };
         }
       }
       const keepLast = d.quad;
@@ -120,38 +188,40 @@ export class CaptureGate {
     this.heldQuad = d.quad;
     if (!this.tracking) { this.tracking = true; this.held = 0; }
     else this.held += dt;
-    if (this.held >= this.cfg.stableMs) return { ok: true, message: 'Captured', progress: 1 };
-    return { ok: false, reason: 'unstable', message: 'Hold still…', progress: progress() };
+    if (this.held >= cfg.stableMs) return { ok: true, message: 'Captured', progress: 1 };
+    return { ok: false, reason: 'unstable', message: 'Hold steady…', progress: progress() };
   }
 
+  private isAssistedAt(now: number) { return this.assistForced || (this.seenSince !== null && now - this.seenSince >= this.assist.afterMs); }
+
   /** Per-frame checks; enter thresholds before tracking, looser stay thresholds after. Null = pass. */
-  private check(d: Detection, sharpness: number, light?: Lighting): { reason: string; message: string } | null {
+  private check(d: Detection, sharpness: number, light: Lighting | undefined, cfg: GateConfig, assisted: boolean): { reason: string; message: string } | null {
     const fail = (reason: string, message: string) => ({ reason, message });
     const t = this.tracking;
-    const maxTilt = t ? Math.max(this.cfg.maxPerspectiveDeg, this.lock.tiltStay) : this.cfg.maxPerspectiveDeg;
-    const maxJitter = t ? Math.max(this.cfg.maxJitterFrac, this.lock.jitterStay) : this.cfg.maxJitterFrac;
-    const maxOff = this.cfg.maxCentreOffset + (t ? this.lock.centreStayExtra : 0);
-    if (d.backgroundCoverage < this.cfg.minBackground) return fail('background', 'Use a plain white or black background');
+    const maxTilt = t ? Math.max(cfg.maxPerspectiveDeg, this.lock.tiltStay) : cfg.maxPerspectiveDeg;
+    const maxJitter = t ? Math.max(cfg.maxJitterFrac, this.lock.jitterStay) : cfg.maxJitterFrac;
+    const maxOff = cfg.maxCentreOffset + (t ? this.lock.centreStayExtra : 0);
+    if (d.backgroundCoverage < cfg.minBackground) return fail('background', 'Use a plain white or black background');
     if (!d.quad && d.nested === 'inconsistent') return fail('sleeve', "Can't see the card's edge inside the holder. Centre the card in the sleeve and use a dark background");
     if (!d.quad) return fail(d.fill === 0 && d.backgroundCoverage > 0.9 ? 'no_card' : 'not_portrait', d.backgroundCoverage > 0.9 ? 'Place a card in the frame' : 'Hold the card upright (portrait)');
     if (d.clipped) return fail('clipped', 'Move back so the whole card is visible');
     if (perspectiveDeg(d.quad) > maxTilt) return fail('tilted', 'Level your phone over the card');
     const aspect = quadAspect(d.quad);
-    if (Math.abs(aspect - CARD_ASPECT) > this.cfg.aspectTolerance) return fail('aspect', 'Hold the phone flat above the card');
-    const shape = shapeCheck(d.quad, { maxAngleDev: 8, maxOppositeRatio: 0.06, aspectTol: this.cfg.aspectTolerance });
+    if (Math.abs(aspect - CARD_ASPECT) > cfg.aspectTolerance) return fail('aspect', 'Hold the phone flat above the card');
+    const shape = shapeCheck(d.quad, assisted ? { maxAngleDev: 12, maxOppositeRatio: 0.12, aspectTol: cfg.aspectTolerance } : { maxAngleDev: 8, maxOppositeRatio: 0.06, aspectTol: cfg.aspectTolerance });
     if (shape) return fail('shape', 'Hold the phone flat and square above the card');
-    if (d.surround !== undefined && d.surround < this.cfg.minSurround) return fail('surround', 'Move back so the whole card is visible on the background');
-    if (d.fill < this.cfg.minFill) return fail('too_small', 'Move closer');
-    if (d.fill > this.cfg.maxFill) return fail('too_close', 'Move back a little');
-    if (d.backgroundCoverage > this.cfg.maxBackground) return fail('background', 'Move closer');
+    if (d.surround !== undefined && d.surround < cfg.minSurround) return fail('surround', 'Move back so the whole card is visible on the background');
+    if (d.fill < cfg.minFill) return fail('too_small', 'Move closer');
+    if (d.fill > cfg.maxFill) return fail('too_close', 'Move back a little');
+    if (d.backgroundCoverage > cfg.maxBackground) return fail('background', 'Move closer');
     const gm = guidanceMetrics(d.quad, d.width, d.height);
     if (Math.max(Math.abs(gm.dx), Math.abs(gm.dy)) > maxOff) return fail('off_centre', 'Centre the card in the frame');
-    if (light && light.meanLuma < this.cfg.minLuma) return fail('low_light', 'Need more light');
-    if (light && light.glare > this.cfg.maxGlare) return fail('glare', GLARE_MESSAGE);
-    if (light && (light.edgeGlare ?? 0) > this.cfg.maxEdgeGlare) return fail('glare', 'Glare on the sleeve edge. ' + GLARE_MESSAGE);
+    if (light && light.meanLuma < cfg.minLuma) return fail('low_light', 'Need more light');
+    if (light && light.glare > cfg.maxGlare) return fail('glare', GLARE_MESSAGE);
+    if (light && (light.edgeGlare ?? 0) > cfg.maxEdgeGlare) return fail('glare', 'Glare on the sleeve edge. ' + GLARE_MESSAGE);
     const diag = Math.hypot(d.width, d.height);
-    if (this.last && quadDelta(this.last, d.quad) > maxJitter * diag) { this.last = d.quad; return fail('unstable', 'Hold still…'); }
-    if (sharpness < this.cfg.minSharpness) return fail('blurry', 'Focusing… hold still');
+    if (this.last && quadDelta(this.last, d.quad) > maxJitter * diag) { this.last = d.quad; return fail('unstable', 'Hold steady…'); }
+    if (sharpness < cfg.minSharpness) return fail('blurry', 'Focusing… hold still');
     return null;
   }
 }
