@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/firebase';
 import AutoCardCapture from '@/components/autocard/AutoCardCapture';
+import ScannerErrorBoundary from '@/components/autocard/ScannerErrorBoundary';
 import { TaskQueue, type TaskState } from '@/lib/bulk/queue';
 import { createCardDraft } from '@/lib/bulk/process-card';
 import DraftReviewGrid from './DraftReviewGrid';
@@ -45,18 +46,22 @@ export default function AutofastClient() {
   if (reviewing) return (
     <div className="space-y-3">
       <Button variant="outline" onClick={() => setReviewing(false)}>← Back to scanning</Button>
-      <DraftReviewGrid ids={draftIds} />
+      <ScannerErrorBoundary label="review" note="Your drafts are saved. Go back to scanning, or restart the review.">
+        <DraftReviewGrid ids={draftIds} />
+      </ScannerErrorBoundary>
     </div>
   );
 
   return (
     <div className="space-y-3">
-      <div className="sticky top-0 z-10 rounded-xl border border-border bg-white p-3 flex flex-wrap items-center gap-2" data-testid="autofast-status">
+      <div className="sticky top-0 z-10 rounded-xl border border-border bg-white p-3 flex flex-wrap items-center gap-2" data-testid="autofast-status" data-cards={list.length}>
         <span className="text-sm font-semibold mr-auto">{c.done} saved{c.busy ? ` · ${c.busy} processing` : ''}{c.error ? ` · ${c.error} failed` : ''}</span>
         {c.error > 0 && <Button variant="outline" size="sm" onClick={() => list.filter((s) => s.status === 'error').forEach((s) => run(s.id))}>Retry failed</Button>}
         <Button size="sm" className="text-slate-900 font-semibold" onClick={() => setReviewing(true)}>Review drafts</Button>
       </div>
-      <AutoCardCapture rapid onPair={onPair} />
+      <ScannerErrorBoundary label="scanner" note={c.done || c.busy ? 'Cards you already scanned are still saving in the background.' : undefined}>
+        <AutoCardCapture rapid onPair={onPair} />
+      </ScannerErrorBoundary>
     </div>
   );
 }

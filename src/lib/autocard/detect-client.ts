@@ -15,12 +15,16 @@ export class DetectClient {
   private seq = 0;
   private pending = new Map<number, (r: FrameAnalysis | null) => void>();
   private useBitmap = false;
-  constructor(factory?: () => Worker) {
+  /** Set when the worker failed and analysis moved to the main thread. */
+  workerFailed = false;
+  private answered = false; // first reply received (the first one waits longer: the worker script may still be loading)
+  constructor(factory?: () => Worker, private timeoutMs = 2000) {
     try {
       if (typeof Worker !== 'undefined' && factory) {
         this.worker = factory();
         this.useBitmap = typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function';
         this.worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
+          this.answered = true;
           const cb = this.pending.get(ev.data.id); this.pending.delete(ev.data.id);
           cb?.(ev.data.ok ? ev.data.result : null);
         };
@@ -32,6 +36,7 @@ export class DetectClient {
   get usingWorker() { return !!this.worker; }
 
   private fallback() {
+    if (this.worker) this.workerFailed = true;
     this.worker?.terminate(); this.worker = null;
     this.pending.forEach((cb) => cb(null)); this.pending.clear();
   }
@@ -50,7 +55,13 @@ export class DetectClient {
           const buffer = ctx.getImageData(0, 0, w, h).data.buffer as ArrayBuffer;
           msg = { id, w, h, bg, sleeve, buffer }; transfer = [buffer];
         }
-        const res = await new Promise<FrameAnalysis | null>((resolve) => { this.pending.set(id, resolve); this.worker!.postMessage(msg, transfer); });
+        // A worker that never answers (failed to load, crashed silently) would freeze auto
+        // capture for good, so give up on it after a timeout and analyse on the main thread.
+        const res = await new Promise<FrameAnalysis | null>((resolve) => {
+          const timer = setTimeout(() => { if (this.pending.delete(id)) { resolve(null); this.fallback(); } }, this.answered ? this.timeoutMs : this.timeoutMs * 3);
+          this.pending.set(id, (r) => { clearTimeout(timer); resolve(r); });
+          this.worker!.postMessage(msg, transfer);
+        });
         if (res) return res;
         if (this.useBitmap) { this.useBitmap = false; } // e.g. OffscreenCanvas 2D missing: retry with buffers next frame
       } catch { this.useBitmap = false; }
@@ -59,5 +70,5 @@ export class DetectClient {
     return analyseFrame(ctx.getImageData(0, 0, w, h).data, w, h, bg, sleeve);
   }
 
-  dispose() { this.fallback(); }
+  dispose() { this.worker?.terminate(); this.worker = null; this.pending.forEach((cb) => cb(null)); this.pending.clear(); }
 }

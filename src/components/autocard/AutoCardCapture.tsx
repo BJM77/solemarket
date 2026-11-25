@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
-import { detectCard, laplacianVariance, toGray, type Background } from '@/lib/autocard/detect';
+import { detectCardRgba, laplacianVariance, toGray, type Background } from '@/lib/autocard/detect';
 import { CaptureGate, gateConfigFor, type GateState } from '@/lib/autocard/gate';
 import { CARD_ASPECT, type Quad } from '@/lib/autocard/geometry';
 import { OUTPUT_H, OUTPUT_W, scaleQuad, warpQuad } from '@/lib/autocard/warp';
@@ -38,6 +38,8 @@ const FRAME_INTERVAL_MS = 100; // ~10 fps detection
 const SHARPNESS_W = 640;        // common scale for comparing burst frames
 const MAX_FULL_SIDE = 3200;     // cap full-res processing on huge photos
 const BURST_FRAMES = 3;
+const NO_CARD_HINT_MS = 6000;   // show the "can't see the card" tip after this long
+export const NO_CARD_HINT = "Can't find a card. Use a plain surface that contrasts with the card's border, or tap Take photo.";
 
 type Frame = { canvas: HTMLCanvasElement; w: number; h: number; isPhoto: boolean };
 
@@ -56,8 +58,9 @@ function frameSharpness(f: Frame, bg: Background, sleeve: Sleeve): { sharp: numb
   const c = document.createElement('canvas'); c.width = sw; c.height = sh;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(f.canvas, 0, 0, sw, sh);
-  const g = toGray(ctx.getImageData(0, 0, sw, sh).data, sw, sh);
-  const d = detectCard(g, sw, sh, bg, 40, { sleeve });
+  const rgba = ctx.getImageData(0, 0, sw, sh).data;
+  const g = toGray(rgba, sw, sh);
+  const d = detectCardRgba(rgba, g, sw, sh, bg, 40, { sleeve });
   const q = d.quad;
   const rect = q ? { x0: Math.min(...q.map((p) => p.x)) | 0, y0: Math.min(...q.map((p) => p.y)) | 0, x1: Math.max(...q.map((p) => p.x)) | 0, y1: Math.max(...q.map((p) => p.y)) | 0 } : undefined;
   return { sharp: laplacianVariance(g, sw, sh, rect), quad: q, sw, sh, g };
@@ -199,24 +202,41 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const { toast } = useToast();
   const done = !!shots.front && !!shots.back;
 
-  // Camera lifecycle
+  // Camera lifecycle. The stream lives in a ref, separate from the <video> element, so it
+  // can be re-attached whenever React gives us a new element, and restarted if the browser
+  // ends it (iOS stops the camera when the app is backgrounded or the screen locks).
+  const streamRef = useRef<MediaStream | null>(null);
+  const [cameraEpoch, setCameraEpoch] = useState(0);
+  /** Put the live stream on the current <video> element (no-op when it is already there). */
+  const attachStream = useCallback(() => {
+    const v = videoRef.current, s = streamRef.current;
+    if (!v || !s) return;
+    if (v.srcObject !== s) v.srcObject = s;
+    if (v.paused) void v.play().catch(() => {});
+  }, []);
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    streamRef.current = null; trackRef.current = null;
+  }, []);
   useEffect(() => {
-    let stream: MediaStream | null = null;
     let cancelled = false;
     (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera not supported in this browser');
-        stream = await navigator.mediaDevices.getUserMedia({
+        const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
         });
         if (cancelled) return stream.getTracks().forEach((t) => t.stop());
-        const v = videoRef.current!;
-        v.srcObject = stream;
+        streamRef.current = stream;
+        setCameraError(null);
         const track = stream.getVideoTracks()[0] ?? null;
         trackRef.current = track;
+        // The OS or browser can end the camera (another app took it, screen locked): restart it.
+        if (track) track.onended = () => { if (!cancelled) setCameraEpoch((n) => n + 1); };
         const caps: any = track?.getCapabilities?.() ?? {};
         setTorchSupported(!!caps.torch);
+        setTorchOn(false);
         // Zoom chip only where the browser exposes real zoom (hidden on most iPhones).
         const zr = zoomSupport(caps);
         setZoomRange(zr);
@@ -224,13 +244,44 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
           const saved = loadZoom(window.localStorage);
           if (saved === 2) setZoomLevel((await applyZoom(track, 2, zr)) ? 2 : 1);
         }
-        await v.play().catch(() => {});
+        attachStream();
       } catch (e: any) {
-        setCameraError(e?.message || 'Could not open the camera');
+        if (!cancelled) setCameraError(e?.message || 'Could not open the camera');
       }
     })();
-    return () => { cancelled = true; trackRef.current = null; stream?.getTracks().forEach((t) => t.stop()); };
-  }, []);
+    return () => { cancelled = true; stopCamera(); };
+  }, [cameraEpoch, attachStream, stopCamera]);
+
+  // Coming back to the tab: restart a camera the browser ended, or resume a paused preview.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const t = trackRef.current;
+      if (!streamRef.current || !t || t.readyState === 'ended') setCameraEpoch((n) => n + 1);
+      else attachStream();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [attachStream]);
+  const [cameraStalled, setCameraStalled] = useState(false);
+  const restartCamera = () => { stopCamera(); setCameraError(null); setCameraStalled(false); setCameraEpoch((n) => n + 1); };
+
+  // Watchdog: while scanning, keep the stream on the <video> (self-heals a re-mounted or
+  // paused element) and offer "Restart camera" if no frames arrive for a few seconds.
+  useEffect(() => {
+    if (done || cameraError) { setCameraStalled(false); return; }
+    attachStream(); // straight away when a new card starts, not on the first tick
+    let badSince: number | null = null;
+    const id = window.setInterval(() => {
+      attachStream();
+      const v = videoRef.current;
+      const live = !!v && !!v.srcObject && v.videoWidth > 0 && v.readyState >= 2;
+      if (live) { badSince = null; setCameraStalled(false); return; }
+      badSince ??= Date.now();
+      if (Date.now() - badSince > 4000) setCameraStalled(true);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [done, cameraError, attachStream]);
 
   // Sleeve setting: restore the last choice, and keep the gate in step with it.
   useEffect(() => { setSleeveState(loadSleeve(window.localStorage)); }, []);
@@ -341,8 +392,13 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
 
   const capture = useCallback(async (q: Quad | null, aw: number, ah: number, manual = false) => {
     const v = videoRef.current;
-    if (!v || !v.videoWidth || busyRef.current) return;
+    if (busyRef.current) return;
+    if (!v || !v.videoWidth) {
+      if (manual) toast({ title: 'Camera not ready', description: 'Give it a second, or tap Restart camera.' });
+      return;
+    }
     busyRef.current = true;
+    const assistedShot = !manual && gateRef.current.isAssisted;
     setProcessing(true);
     fireFeedback();
     try {
@@ -363,7 +419,12 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       const loc = hint || q ? locateCard(gray, f.w, f.h, bg, hint, ANALYSIS_W, sleeve) : null;
       // Auto capture never falls back to a blind centre crop (that produced zoomed, cut-off
       // shots). If the full-res card fails the shape/context checks, keep searching.
-      const reject = (msg: string) => { gateRef.current.reset(); setGate({ ok: false, reason: 'shape', message: msg, progress: 0 }); };
+      // A shot fired in assist mode skips the strict full-res border checks (they are what
+      // kept rejecting real-world shots); the flip check still applies.
+      const lenient = manual || assistedShot;
+      // A strict re-check rejecting a live-validated card goes straight to assist mode, so the
+      // next lock is lenient instead of looping green tick, flash, nothing saved.
+      const reject = (msg: string, assist = true) => { if (assist) gateRef.current.forceAssist(); else gateRef.current.reset(); setGate({ ok: false, reason: 'shape', message: msg, progress: 0 }); };
       // The live gate already validated the analysis-res quad, so if the stricter full-res
       // re-check fails we fall back to that validated quad instead of silently dropping the
       // shot (previously: green tick, then nothing saved and no advance to the back).
@@ -374,7 +435,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         strictOk = !isClipped(loc.quad, f.w, f.h)
           && !shapeCheck(loc.quad, sleeve === 'soft' ? { ...DEFAULT_SHAPE, aspectTol: 0.04 } : DEFAULT_SHAPE);
       }
-      if (loc && (strictOk || manual)) fq = loc.quad;
+      if (loc && (strictOk || manual || (assistedShot && !isClipped(loc.quad, f.w, f.h)))) fq = loc.quad;
       else if (manual) fq = hint ?? centreQuad(f.w, f.h);
       else if (gateQuad && !isClipped(gateQuad, f.w, f.h)) fq = gateQuad;
       else { reject('Move back so the whole card is visible'); return; }
@@ -382,10 +443,10 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       // Post-warp sanity at low res: uniform border on all sides, and the back must differ from the front.
       const SW = 252, SH = 352;
       const small = toGray(warpQuad(src.data, f.w, f.h, fq, SW, SH), SW, SH);
-      if (!manual && strictOk && !borderBandOk(small, SW, SH)) { reject('Move back so the whole card border is visible'); return; }
+      if (!lenient && strictOk && !borderBandOk(small, SW, SH)) { reject('Move back so the whole card border is visible'); return; }
       const sig = cardSignature(small, SW, SH);
       if (side === 'back' && frontSigRef.current && signatureDistance(sig, frontSigRef.current) < SAME_FACE_DISTANCE) {
-        reject('Flip the card over'); toast({ title: 'Flip the card over', description: 'That looks like the front again. Turn the card over to scan the back.' }); return;
+        reject('Flip the card over', false); toast({ title: 'Flip the card over', description: 'That looks like the front again. Turn the card over to scan the back.' }); return;
       }
       if (side === 'front') frontSigRef.current = sig;
       normaliseColour(out);
@@ -404,7 +465,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         ? { title: 'Front saved ✓', description: 'Now flip the card over to capture the back.' }
         : { title: 'Back saved ✓', description: 'Both sides captured.' });
       setSide((cur) => (cur === 'front' ? 'back' : cur));
-      gateRef.current.reset();
+      gateRef.current.resetAll();
       guideRef.current.reset();
       smoothRef.current.reset();
     } catch (e: any) {
@@ -419,6 +480,9 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   }, [side, bg, sleeve, grabFrames, toast, muted]);
 
   // Analysis loop
+  const noCardSinceRef = useRef<number | null>(null);
+  const [noCardLong, setNoCardLong] = useState(false);
+  const [compatMode, setCompatMode] = useState(false);
   useEffect(() => {
     if (done) return;
     let raf = 0, last = 0, inFlight = false, alive = true;
@@ -436,6 +500,10 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       void client.analyse(v, ctx, aw, ah, bg, sleeve).then(({ d, light, sharp }) => {
         inFlight = false;
         if (!alive || busyRef.current) return;
+        if (client.workerFailed) setCompatMode(true);
+        // No card edges found for a while: say why and point at the fixes / manual button.
+        if (d.quad) noCardSinceRef.current = null; else noCardSinceRef.current ??= t;
+        setNoCardLong(noCardSinceRef.current !== null && t - noCardSinceRef.current > NO_CARD_HINT_MS);
         // Smoothed corners drive the outline, the arrows and the gate's stability checks;
         // the capture itself re-detects fresh full-resolution corners.
         const sq = smoothRef.current.update(d.quad, aw, ah);
@@ -459,7 +527,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     setCornerWarn(null);
     setShots((cur) => { if (cur[s]) URL.revokeObjectURL(cur[s]!.url); const n = { ...cur }; delete n[s]; return n; });
     setSide(s);
-    gateRef.current.reset();
+    gateRef.current.resetAll();
     guideRef.current.reset();
     smoothRef.current.reset();
   };
@@ -540,7 +608,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     }
   };
 
-  const nextProduct = () => { setCornerWarn(null); (['front', 'back'] as Side[]).forEach((s) => shots[s] && URL.revokeObjectURL(shots[s]!.url)); setShots({}); setSide('front'); frontSigRef.current = null; gateRef.current.reset(); guideRef.current.reset(); smoothRef.current.reset(); };
+  const nextProduct = () => { setCornerWarn(null); setGate(null); setQuad(null); setGuidance(null); lastQuadRef.current = null; (['front', 'back'] as Side[]).forEach((s) => shots[s] && URL.revokeObjectURL(shots[s]!.url)); setShots({}); setSide('front'); frontSigRef.current = null; gateRef.current.resetAll(); guideRef.current.reset(); smoothRef.current.reset(); };
 
   // Autofast: hand the pair off to the background queue and reset for the next card.
   const handedRef = useRef<string | null>(null);
@@ -567,7 +635,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const guide = guideQuads(dims.w, dims.h, sleeve);
   const gState = guideState(quad, dims.w, dims.h, sleeve);
   const showGuide = !cameraError && !processing && (gState === 'idle' || (gState === 'matched' && !holding));
-  const caption = cameraError ? `Camera unavailable: ${cameraError}` : tiltText ?? (gState === 'idle' && gate && !gate.ok && (gate.reason === 'no_card' || gate.reason === 'not_portrait') ? GUIDE_PROMPT : gate?.message) ?? 'Starting camera…';
+  const caption = cameraError ? `Camera unavailable: ${cameraError}` : cameraStalled ? 'Camera paused. Tap Restart camera.' : noCardLong && !quad ? NO_CARD_HINT : tiltText ?? (gState === 'idle' && gate && !gate.ok && (gate.reason === 'no_card' || gate.reason === 'not_portrait') ? GUIDE_PROMPT : gate?.message) ?? 'Starting camera…';
 
   return (
     <div className="space-y-4" onPointerDownCapture={unlockAudio}>
@@ -599,8 +667,9 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         </div>
       )}
 
-      {!done && (
-        <div className="relative mx-auto w-[70%] overflow-hidden rounded-xl bg-background" style={{ aspectRatio: `${dims.w} / ${dims.h}` }} onPointerDown={onViewfinderTap}>
+      {/* Always mounted (only hidden between cards) so the <video> keeps its camera stream.
+          Unmounting it here used to leave a blank white box after each card in Autofast. */}
+        <div className={`relative mx-auto w-[70%] overflow-hidden rounded-xl bg-slate-900 ${done ? 'hidden' : ''}`} style={{ aspectRatio: `${dims.w} / ${dims.h}` }} onPointerDown={onViewfinderTap} data-testid="autocard-viewfinder">
           <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-cover" data-testid="autocard-video" />
           {frozen && <img src={frozen} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" data-testid="autocard-frozen" />}
           {showGuide && (
@@ -621,6 +690,9 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
           <div className="absolute top-2 left-2 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">
             {side === 'front' ? '1 / 2 Front' : '2 / 2 Back'}
           </div>
+          {gate?.assisted && !cameraError && (
+            <div className="absolute top-2 right-2 rounded-full bg-green-600/90 px-3 py-1 text-xs font-bold text-white" data-testid="autocard-assist">Easy capture on</div>
+          )}
           <div className="absolute bottom-2 inset-x-6 rounded-md bg-black/60 px-2 py-1 text-center text-xs text-white sm:text-sm" role="status" aria-live="polite" aria-atomic="true" data-testid="autocard-guidance">
             {caption}
             {gate && !gate.ok && gate.progress > 0 && (
@@ -628,19 +700,25 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
             )}
           </div>
         </div>
-      )}
 
       {!done && (
         <div className="flex gap-2">
           <Button onClick={manualShutter} variant="secondary" className="flex-1 h-12" disabled={!!cameraError || processing}>
             {processing ? 'Processing…' : `Take photo manually (${side})`}
           </Button>
+          {(cameraError || cameraStalled) && (
+            <Button onClick={restartCamera} variant="outline" className="h-12" data-testid="autocard-restart-camera">Restart camera</Button>
+          )}
           {torchSupported && (
             <Button onClick={toggleTorch} variant={torchOn ? 'default' : gate?.ok === false && gate.reason === 'low_light' ? 'default' : 'outline'} className="h-12" aria-pressed={torchOn} data-testid="autocard-torch">
               {torchOn ? 'Torch off' : 'Torch on'}
             </Button>
           )}
         </div>
+      )}
+
+      {compatMode && !done && (
+        <p className="text-xs text-muted-foreground" data-testid="autocard-compat">Card detection is running in compatibility mode on this browser, so auto capture may be a little slower. Take photo always works.</p>
       )}
 
       {cornerWarn && shots[cornerWarn] && (
