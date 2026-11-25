@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 // Removed Plus_Jakarta_Sans import to avoid runtime undefined error
-import { Outfit, Inter, Space_Grotesk, Montserrat } from 'next/font/google';
+import localFont from 'next/font/local';
 import { getPublishedSiteConfig } from '@/lib/site-config/server';
 import { siteConfigCss } from '@/lib/types/site-config';
 import { TEAM_THEME_BOOT_SCRIPT } from '@/lib/team-themes/theme';
@@ -19,16 +19,19 @@ import { MainSiteOnly } from '@/components/layout/MainSiteOnly';
 
 
 
-const outfit = Outfit({
-  subsets: ['latin'],
+// Self-hosted (src/app/fonts: Google Fonts latin variable files, SIL OFL) so the build never
+// fetches fonts.googleapis.com. That fetch flaked and failed App Hosting builds.
+const outfit = localFont({
+  src: './fonts/Outfit-Variable-latin.woff2',
+  weight: '100 900',
+  style: 'normal',
   display: 'swap',
   variable: '--font-outfit',
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
 });
 // Alternate fonts selectable in Brand Refresh. Not preloaded: only downloaded if a page uses them.
-const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter', preload: false });
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], display: 'swap', variable: '--font-space-grotesk', preload: false });
-const montserrat = Montserrat({ subsets: ['latin'], display: 'swap', variable: '--font-montserrat', preload: false });
+const inter = localFont({ src: './fonts/Inter-Variable-latin.woff2', weight: '100 900', style: 'normal', display: 'swap', variable: '--font-inter', preload: false });
+const spaceGrotesk = localFont({ src: './fonts/SpaceGrotesk-Variable-latin.woff2', weight: '300 700', style: 'normal', display: 'swap', variable: '--font-space-grotesk', preload: false });
+const montserrat = localFont({ src: './fonts/Montserrat-Variable-latin.woff2', weight: '100 900', style: 'normal', display: 'swap', variable: '--font-montserrat', preload: false });
 
 // SITE_URL loaded from brand configuration
 const siteUrl = SITE_URL || 'https://benched.au';
