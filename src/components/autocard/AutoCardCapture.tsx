@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
-import { detectCardRgba, laplacianVariance, toGray, type Background } from '@/lib/autocard/detect';
+import { laplacianVariance, toGray, type Background } from '@/lib/autocard/detect';
 import { CaptureGate, gateConfigFor, type GateState } from '@/lib/autocard/gate';
 import { CARD_ASPECT, type Quad } from '@/lib/autocard/geometry';
 import { scaleQuad, warpQuad } from '@/lib/autocard/warp';
@@ -28,7 +28,8 @@ import { GuidanceSmoother, tiltCaption, type Dir, type Guidance, type Zoom } fro
 import { loadSleeve, saveSleeve, SLEEVES, type Sleeve } from '@/lib/autocard/sleeve';
 import { QuadSmoother } from '@/lib/autocard/smooth';
 import { DetectClient } from '@/lib/autocard/detect-client';
-import { GUIDE_PROMPT, guideQuads, guideState } from '@/lib/autocard/ghost-guide';
+import { GUIDE_PROMPT, guideQuads, guideRoi, guideState } from '@/lib/autocard/ghost-guide';
+import { detectCardInRoi } from '@/lib/autocard/frame-analysis';
 import { CORNER_BLUR_MESSAGE, cornerSharpness } from '@/lib/autocard/corner-sharpness';
 import { FLASH_MS, loadMuted, saveMuted, ShutterSound, tapToFocus, vibrate } from '@/lib/autocard/capture-feedback';
 import { applyZoom, loadZoom, saveZoom, ZOOM_HINT, zoomSupport, type ZoomLevel, type ZoomRange } from '@/lib/autocard/camera-zoom';
@@ -63,7 +64,8 @@ function frameSharpness(f: Frame, bg: Background, sleeve: Sleeve): { sharp: numb
   ctx.drawImage(f.canvas, 0, 0, sw, sh);
   const rgba = ctx.getImageData(0, 0, sw, sh).data;
   const g = toGray(rgba, sw, sh);
-  const d = detectCardRgba(rgba, g, sw, sh, bg, 40, { sleeve });
+  // Only look inside the on-screen guide (same relative position in every frame).
+  const d = detectCardInRoi(rgba, sw, sh, bg, sleeve, guideRoi(sw, sh, sleeve), g);
   const q = d.quad;
   const rect = q ? { x0: Math.min(...q.map((p) => p.x)) | 0, y0: Math.min(...q.map((p) => p.y)) | 0, x1: Math.max(...q.map((p) => p.x)) | 0, y1: Math.max(...q.map((p) => p.y)) | 0 } : undefined;
   return { sharp: laplacianVariance(g, sw, sh, rect), quad: q, sw, sh, g };
@@ -402,7 +404,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       const gray = toGray(src.data, f.w, f.h);
       const hint = best.quad ? scaleQuad(best.quad, f.w / best.sw, f.h / best.sh) : !f.isPhoto && q ? scaleQuad(q, f.w / aw, f.h / ah) : null;
       // Re-detect + fit edge lines at full resolution, then verify the rectified card.
-      const loc = hint || q ? locateCard(gray, f.w, f.h, bg, hint, ANALYSIS_W, sleeve) : null;
+      const loc = hint || q ? locateCard(gray, f.w, f.h, bg, hint, ANALYSIS_W, sleeve, (w, h) => guideRoi(w, h, sleeve)) : null;
       // Auto capture never falls back to a blind centre crop (that produced zoomed, cut-off
       // shots). If the full-res card fails the shape/context checks, keep searching.
       // A shot fired in assist mode skips the strict full-res border checks (they are what
@@ -494,7 +496,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       const client = (detectRef.current ??= new DetectClient());
       inFlight = true;
-      void client.analyse(v, ctx, aw, ah, bg, sleeve).then(({ d, light, sharp }) => {
+      void client.analyse(v, ctx, aw, ah, bg, sleeve, guideRoi(aw, ah, sleeve)).then(({ d, light, sharp }) => {
         inFlight = false;
         if (!alive || busyRef.current) return;
         if (client.workerFailed) setCompatMode(true);

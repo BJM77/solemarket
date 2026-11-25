@@ -56,6 +56,7 @@ import { syncService, SyncResult } from "@/samcam/lib/sync-service";
 import { audioSynth } from "@/samcam/lib/audio-effects";
 import { collection, addDoc, doc, updateDoc } from "firebase/firestore";
 import { useAuth } from "@/app/samcam/auth-provider";
+import { coverRectToVideo, openRearCamera } from "@/samcam/lib/camera-view";
 
 // ─── Types ────────────────────────────────────────────────────────────
 type BoothStep = 'CAPTURE' | 'REVIEW' | 'SUBMITTING';
@@ -207,6 +208,7 @@ export default function BenchedPhotoBooth() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const reviewPanelRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const { toast } = useToast();
@@ -228,31 +230,19 @@ export default function BenchedPhotoBooth() {
 
     const startCamera = async () => {
       try {
-        const constraints = getCameraConstraints(deviceProfile);
-        stream = await navigator.mediaDevices.getUserMedia({ video: constraints as any });
+        // Rear colour camera first; any camera only as the last resort.
+        stream = await openRearCamera(getCameraConstraints(deviceProfile) as MediaTrackConstraints);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
         }
-        if (stream) {
-          videoTrackRef.current = stream.getVideoTracks()[0];
-        }
+        videoTrackRef.current = stream.getVideoTracks()[0] ?? null;
       } catch (err: any) {
         console.error("Camera access failed", err);
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-          }
-          if (stream) {
-            videoTrackRef.current = stream.getVideoTracks()[0];
-          }
-        } catch (innerErr: any) {
-          toast({ 
-            variant: "destructive", 
-            title: "Camera Error", 
-            description: innerErr.message || "Please enable camera permissions." 
-          });
-        }
+        toast({ 
+          variant: "destructive", 
+          title: "Camera Error", 
+          description: err?.message || "Please enable camera permissions." 
+        });
       }
     };
     
@@ -429,8 +419,13 @@ export default function BenchedPhotoBooth() {
       let cropW: number;
       let cropH: number;
 
-      // Fit the 2.5:3.5 card crop within 85% of the video stream frame
-      if (vWidth / vHeight > CARD_ASPECT) {
+      // Crop exactly what is inside the on-screen card frame (the preview is object-cover,
+      // so map the frame back through that crop). Fall back to a centred 85% crop.
+      const vr = v.getBoundingClientRect(), fr = frameRef.current?.getBoundingClientRect();
+      const mapped = fr ? coverRectToVideo(vWidth, vHeight, vr.width, vr.height, { x: fr.left - vr.left, y: fr.top - vr.top, w: fr.width, h: fr.height }, CARD_ASPECT) : null;
+      if (mapped) {
+        cropW = mapped.sw; cropH = mapped.sh;
+      } else if (vWidth / vHeight > CARD_ASPECT) {
         cropH = Math.round(vHeight * 0.85);
         cropW = Math.round(cropH * CARD_ASPECT);
       } else {
@@ -438,8 +433,8 @@ export default function BenchedPhotoBooth() {
         cropH = Math.round(cropW / CARD_ASPECT);
       }
 
-      const xOffset = Math.max(0, Math.round((vWidth - cropW) / 2));
-      const yOffset = Math.max(0, Math.round((vHeight - cropH) / 2));
+      const xOffset = mapped ? mapped.sx : Math.max(0, Math.round((vWidth - cropW) / 2));
+      const yOffset = mapped ? mapped.sy : Math.max(0, Math.round((vHeight - cropH) / 2));
 
       // Output canvas capped at 1600px long edge for pristine card detail without bloat
       const targetHeight = Math.min(1600, cropH);
@@ -764,9 +759,9 @@ export default function BenchedPhotoBooth() {
 
   // ─── Render ─────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-background text-foreground font-mono flex flex-col">
+    <div className="fixed inset-0 z-40 bg-background text-foreground font-mono flex flex-col overflow-hidden" data-testid="samcam-capture">
       {/* ─── Header ──────────────────────────────────────────────── */}
-      <header className="p-3 bg-card border-b border-border flex justify-between items-center z-20 sticky top-0">
+      <header className="p-3 bg-card border-b border-border flex justify-between items-center z-20 shrink-0">
         <Button variant="ghost" size="icon" onClick={() => router.push('/samcam')}><ArrowLeft className="w-5 h-5" /></Button>
         
         <div className="flex gap-2 items-center">
@@ -951,7 +946,7 @@ export default function BenchedPhotoBooth() {
       {/* ─── Camera Section (collapsible in review mode) ───────── */}
       <div className={cn(
         "relative transition-all duration-500 ease-in-out overflow-hidden",
-        boothStep === 'CAPTURE' ? "flex-grow" : cameraCollapsed ? "h-0" : "h-48"
+        boothStep === 'CAPTURE' ? "flex-1 min-h-0" : cameraCollapsed ? "h-0 shrink-0" : "h-48 shrink-0"
       )}>
         {boothStep !== 'CAPTURE' && !cameraCollapsed && (
           <button 
@@ -962,7 +957,7 @@ export default function BenchedPhotoBooth() {
           </button>
         )}
         
-        <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover opacity-65 grayscale" />
+        <video ref={videoRef} autoPlay playsInline muted data-testid="samcam-video" className="absolute inset-0 w-full h-full object-cover" />
         
         {boothStep === 'CAPTURE' && (
           <>
@@ -1095,8 +1090,8 @@ export default function BenchedPhotoBooth() {
 
             {/* Camera Viewport Framing Overlay with AR Pulsing Glow */}
             <div className="absolute inset-0 flex items-center justify-center">
-              <div className={cn(
-                "w-72 md:w-80 aspect-[2.5/3.5] border-2 rounded-2xl flex items-center justify-center relative transition-all duration-300 bg-white/[0.02]",
+              <div ref={frameRef} data-testid="samcam-frame" style={{ height: 'min(78%, calc(85vw * 1.4), 448px)', aspectRatio: '2.5 / 3.5' }} className={cn(
+                "border-2 rounded-2xl flex items-center justify-center relative transition-all duration-300 bg-white/[0.02]",
                 !lastQuality && "border-dashed border-border",
                 lastQuality && lastQuality.overallScore > 80 && "border-solid border-primary shadow-[0_0_25px_rgba(37, 99, 235,0.4)] animate-pulse",
                 lastQuality && lastQuality.overallScore <= 80 && "border-solid border-yellow-500 shadow-[0_0_25px_rgba(234,179,8,0.25)]"
@@ -1141,6 +1136,7 @@ export default function BenchedPhotoBooth() {
             <button 
               onClick={capture} 
               disabled={isProcessing} 
+              data-testid="samcam-shutter"
               className="absolute bottom-8 left-1/2 -translate-x-1/2 w-20 h-20 bg-white rounded-full border-8 border-border active:scale-90 shadow-[0_0_50px_rgba(255,255,255,0.2)] flex items-center justify-center transition-all disabled:opacity-50"
             >
               {isProcessing ? <Loader2 className="w-10 h-10 text-zinc-900 animate-spin" /> : <div className="w-8 h-8 rounded-full bg-card" />}
@@ -1151,7 +1147,7 @@ export default function BenchedPhotoBooth() {
 
       {/* ─── Review & Edit Panel ───────────────────────────────── */}
       {boothStep !== 'CAPTURE' && (
-        <div ref={reviewPanelRef} className="flex-grow bg-background overflow-y-auto">
+        <div ref={reviewPanelRef} className="flex-1 min-h-0 bg-background overflow-y-auto">
           {/* Camera expand button when collapsed */}
           {cameraCollapsed && (
             <button 

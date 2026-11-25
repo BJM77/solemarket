@@ -49,6 +49,32 @@ function borderLuma(g: Uint8Array, w: number, h: number): number {
 export interface DetectOptions {
   /** 'hard' = toploader / slab: find the card's own boundary inside the plastic outline. */
   sleeve?: Sleeve;
+  /**
+   * Search-area mode (the frame is a crop around the on-screen guide, wider than the card):
+   * clear foreground rows that run right across the frame from edge to edge, and columns that
+   * run top to bottom. A card never spans the whole guide area, but a table edge, a darker
+   * surface or a shadow band does, and would otherwise merge with the card's bottom edge.
+   */
+  trimBands?: boolean;
+}
+
+/** In place: zero mask rows/columns that touch both opposite edges and are >= `share` foreground. */
+export function trimEdgeToEdgeBands(fg: Uint8Array, w: number, h: number, share = 0.85): void {
+  const ex = Math.max(2, Math.round(w * 0.02)), ey = Math.max(2, Math.round(h * 0.02));
+  const rows: number[] = [], cols: number[] = [];
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    let l = false, r = false, n = 0;
+    for (let x = 0; x < w; x++) { if (fg[o + x]) { n++; if (x < ex) l = true; else if (x >= w - ex) r = true; } }
+    if (l && r && n >= share * w) rows.push(y);
+  }
+  for (let x = 0; x < w; x++) {
+    let t = false, b = false, n = 0;
+    for (let y = 0; y < h; y++) { if (fg[y * w + x]) { n++; if (y < ey) t = true; else if (y >= h - ey) b = true; } }
+    if (t && b && n >= share * h) cols.push(x);
+  }
+  for (const y of rows) fg.fill(0, y * w, (y + 1) * w);
+  for (const x of cols) for (let y = 0; y < h; y++) fg[y * w + x] = 0;
 }
 
 /** Largest 4-connected blob of `mask` (optionally restricted). Returns label image + id. */
@@ -191,6 +217,7 @@ export function detectCard(g: Uint8Array, w: number, h: number, bg: Background =
   for (let i = 0; i < fg.length; i++) {
     if (Math.abs(g[i] - bgLuma) > threshold) fg[i] = 1; else bgCount++;
   }
+  if (opts.trimBands) trimEdgeToEdgeBands(fg, w, h);
   const { label, id: bestLabel, size: bestSize } = largestBlob(fg, w, h);
   const empty: Detection = { quad: null, fill: 0, backgroundCoverage: bgCount / (w * h), bgLuma, width: w, height: h };
   if (bestSize < w * h * 0.03) return empty;

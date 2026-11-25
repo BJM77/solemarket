@@ -1,8 +1,9 @@
 import type { Background } from './detect';
 import { analyseFrame, type FrameAnalysis } from './frame-analysis';
 import type { Sleeve } from './sleeve';
+import type { Roi } from './ghost-guide';
 
-export interface WorkerRequest { id: number; w: number; h: number; bg: Background; sleeve: Sleeve; buffer?: ArrayBuffer; bitmap?: ImageBitmap }
+export interface WorkerRequest { id: number; w: number; h: number; bg: Background; sleeve: Sleeve; roi?: Roi | null; buffer?: ArrayBuffer; bitmap?: ImageBitmap }
 export type WorkerResponse = { id: number; ok: true; result: FrameAnalysis } | { id: number; ok: false; error: string };
 
 /**
@@ -42,18 +43,18 @@ export class DetectClient {
   }
 
   /** Analyse one video frame. `ctx` is the main-thread analysis canvas (used for the buffer path and fallback). */
-  async analyse(video: CanvasImageSource, ctx: CanvasRenderingContext2D, w: number, h: number, bg: Background, sleeve: Sleeve): Promise<FrameAnalysis> {
+  async analyse(video: CanvasImageSource, ctx: CanvasRenderingContext2D, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null): Promise<FrameAnalysis> {
     if (this.worker) {
       const id = ++this.seq;
       try {
         let msg: WorkerRequest, transfer: Transferable[];
         if (this.useBitmap) {
           const bitmap = await createImageBitmap(video as ImageBitmapSource);
-          msg = { id, w, h, bg, sleeve, bitmap }; transfer = [bitmap];
+          msg = { id, w, h, bg, sleeve, roi, bitmap }; transfer = [bitmap];
         } else {
           ctx.drawImage(video, 0, 0, w, h);
           const buffer = ctx.getImageData(0, 0, w, h).data.buffer as ArrayBuffer;
-          msg = { id, w, h, bg, sleeve, buffer }; transfer = [buffer];
+          msg = { id, w, h, bg, sleeve, roi, buffer }; transfer = [buffer];
         }
         // A worker that never answers (failed to load, crashed silently) would freeze auto
         // capture for good, so give up on it after a timeout and analyse on the main thread.
@@ -67,7 +68,7 @@ export class DetectClient {
       } catch { this.useBitmap = false; }
     }
     ctx.drawImage(video, 0, 0, w, h);
-    return analyseFrame(ctx.getImageData(0, 0, w, h).data, w, h, bg, sleeve);
+    return analyseFrame(ctx.getImageData(0, 0, w, h).data, w, h, bg, sleeve, roi);
   }
 
   dispose() { this.worker?.terminate(); this.worker = null; this.pending.forEach((cb) => cb(null)); this.pending.clear(); }
