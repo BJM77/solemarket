@@ -62,6 +62,28 @@ export function quadIoU(a: Quad, b: Quad): number {
   return ii / (ia + ib - ii);
 }
 
+/** Detection search area around the guide outline, as a share of the guide's size on each side. */
+export const GUIDE_ROI_MARGIN = 0.06;
+
+export interface Roi { x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * Where to look for the card: the guide outline grown by a small margin, clamped to the
+ * frame (same coordinates as guideQuads). Edges outside it (the table edge at the bottom of
+ * the screen, a keyboard, a hand) are never considered, so they cannot become the card's
+ * edge. A card that runs past this area reads as clipped ("Move back") rather than merging
+ * with whatever is beyond it.
+ */
+export function guideRoi(w: number, h: number, sleeve: Sleeve, margin = GUIDE_ROI_MARGIN): Roi {
+  const o = guideQuads(w, h, sleeve).outline;
+  const gw = o[1].x - o[0].x, gh = o[3].y - o[0].y;
+  const mx = gw * margin, my = gh * margin;
+  return {
+    x0: Math.max(0, Math.floor(o[0].x - mx)), y0: Math.max(0, Math.floor(o[0].y - my)),
+    x1: Math.min(w, Math.ceil(o[1].x + mx)), y1: Math.min(h, Math.ceil(o[3].y + my)),
+  };
+}
+
 export type GuideState = 'idle' | 'matched' | 'hidden';
 
 /** idle: no card yet (faint guide). matched: card overlaps the guide well (green, hand off). hidden: tracking box only. */

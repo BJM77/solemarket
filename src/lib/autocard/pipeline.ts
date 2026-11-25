@@ -3,6 +3,7 @@ import { polygonArea, type Quad } from './geometry';
 import { refineCorners, verifyAndCorrect } from './refine';
 import { scaleQuad } from './warp';
 import { REFINE_RADIUS_FRAC, type Sleeve } from './sleeve';
+import type { Roi } from './ghost-guide';
 
 /** Box-downscale a gray image by an integer-free factor (area average, nearest bins). */
 export function downscaleGray(g: Uint8Array, w: number, h: number, ow: number): { g: Uint8Array; w: number; h: number } {
@@ -30,13 +31,19 @@ export interface Located { quad: Quad; refined: boolean; verifyError: number; as
  * edge search stays tight and may not grow outward, so a plastic edge can never replace
  * a card edge on one side.
  */
-export function locateCard(g: Uint8Array, w: number, h: number, bg: Background = 'auto', hint?: Quad | null, analysisW = 320, sleeve: Sleeve = 'none'): Located | null {
+export function locateCard(g: Uint8Array, w: number, h: number, bg: Background = 'auto', hint?: Quad | null, analysisW = 320, sleeve: Sleeve = 'none', roiFor?: (w: number, h: number) => Roi): Located | null {
   let coarse = hint ?? null;
   if (!coarse) {
     const small = downscaleGray(g, w, h, Math.min(analysisW, w));
-    const d = detectCard(small.g, small.w, small.h, bg, 40, { sleeve });
-    if (!d.quad) return null;
-    coarse = scaleQuad(d.quad, w / small.w, h / small.h);
+    // Optional search area (the on-screen guide), in the small image's coordinates.
+    const r = roiFor?.(small.w, small.h);
+    const cw = r ? r.x1 - r.x0 : small.w, ch = r ? r.y1 - r.y0 : small.h;
+    let sg = small.g;
+    if (r) { sg = new Uint8Array(cw * ch); for (let y = 0; y < ch; y++) sg.set(small.g.subarray((r.y0 + y) * small.w + r.x0, (r.y0 + y) * small.w + r.x0 + cw), y * cw); }
+    const d = detectCard(sg, cw, ch, bg, 40, { sleeve, trimBands: !!r });
+    if (!d.quad || (r && d.clipped)) return null;
+    const q = r ? (d.quad.map((p) => ({ x: p.x + r.x0, y: p.y + r.y0 })) as Quad) : d.quad;
+    coarse = scaleQuad(q, w / small.w, h / small.h);
   }
   const hard = sleeve === 'hard';
   // Two passes: the first pulls the cut-corner quad onto the edges, the second tightens.

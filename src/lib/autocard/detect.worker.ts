@@ -17,7 +17,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     } else {
       rgba = new Uint8ClampedArray(m.buffer!);
     }
-    const res: WorkerResponse = { id: m.id, ok: true, result: analyseFrame(rgba, m.w, m.h, m.bg, m.sleeve) };
+    const res: WorkerResponse = { id: m.id, ok: true, result: analyseFrame(rgba, m.w, m.h, m.bg, m.sleeve, m.roi) };
     (self as unknown as Worker).postMessage(res);
   } catch (e: any) {
     (self as unknown as Worker).postMessage({ id: m.id, ok: false, error: String(e?.message ?? e) } satisfies WorkerResponse);
