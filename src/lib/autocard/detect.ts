@@ -25,6 +25,8 @@ export interface Detection {
   clipped?: boolean;
   /** worst-edge share of outside-band samples that match the background (1 = clean) */
   surround?: number;
+  /** quad came from the guided edge-line search (card in a holder / low-contrast border) */
+  guided?: boolean;
   /** hard-sleeve mode only: which nesting level the quad came from */
   nested?: 'outer' | 'card' | 'inconsistent';
   /** hard-sleeve mode only: the outer (plastic or card) outline */

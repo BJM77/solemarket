@@ -64,6 +64,8 @@ export function quadIoU(a: Quad, b: Quad): number {
 
 /** Detection search area around the guide outline, as a share of the guide's size on each side. */
 export const GUIDE_ROI_MARGIN = 0.06;
+/** Holders sit a little proud of the guide, so sleeves get a slightly bigger search area. */
+export const GUIDE_ROI_MARGIN_BY_SLEEVE: Record<Sleeve, number> = { none: GUIDE_ROI_MARGIN, soft: 0.08, hard: 0.1 };
 
 export interface Roi { x0: number; y0: number; x1: number; y1: number }
 
@@ -74,7 +76,7 @@ export interface Roi { x0: number; y0: number; x1: number; y1: number }
  * edge. A card that runs past this area reads as clipped ("Move back") rather than merging
  * with whatever is beyond it.
  */
-export function guideRoi(w: number, h: number, sleeve: Sleeve, margin = GUIDE_ROI_MARGIN): Roi {
+export function guideRoi(w: number, h: number, sleeve: Sleeve, margin = GUIDE_ROI_MARGIN_BY_SLEEVE[sleeve]): Roi {
   const o = guideQuads(w, h, sleeve).outline;
   const gw = o[1].x - o[0].x, gh = o[3].y - o[0].y;
   const mx = gw * margin, my = gh * margin;

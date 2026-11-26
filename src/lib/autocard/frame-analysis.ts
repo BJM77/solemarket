@@ -1,6 +1,8 @@
 import { detectCardRgba, laplacianVariance, toGray, type Background, type Detection } from './detect';
 import { polygonArea, type Quad } from './geometry';
 import type { Roi } from './ghost-guide';
+import { findGuidedCard } from './guided-rect';
+import { isClipped, shapeCheck } from './validate';
 import { refineCorners } from './refine';
 import { analyseLighting, type Lighting } from './lighting';
 import { REFINE_RADIUS_FRAC, type Sleeve } from './sleeve';
@@ -43,7 +45,34 @@ export function detectCardInRoi(rgba: Uint8ClampedArray, w: number, h: number, b
   };
   const outer = (d as { outer?: Quad }).outer;
   if (outer) out.outer = offsetQuad(outer, r.x0, r.y0);
-  return out;
+  // Also look for the card's own four edge lines in the guide. This finds a card in a holder
+  // whose plastic / dark base touches the guide area, a silver or holo border that barely
+  // differs from the bench (the blob then shrinks onto the artwork), a card whose rows were
+  // trimmed as a band, and slab mode when the plastic outline cannot be separated.
+  const gr = findGuidedCard(g ?? toGray(rgba, w, h), w, h, r);
+  const blobOk = !!out.quad && !out.clipped && !shapeCheck(out.quad, { maxAngleDev: 8, maxOppositeRatio: 0.08, aspectTol: 0.04 });
+  if (blobOk) {
+    // A clean, card-shaped blob is the normal bare-card case. Keep it unless the edge search
+    // found a card rectangle just around it (the blob stopped at a low-contrast border).
+    const ratio = gr ? polygonArea(gr.quad) / polygonArea(out.quad!) : 0;
+    const encloses = !!gr && ratio > 1.04 && ratio < 1.5 && out.quad!.every((p) => p.x >= gr.quad[0].x - 2 && p.x <= gr.quad[2].x + 2 && p.y >= gr.quad[0].y - 2 && p.y <= gr.quad[2].y + 2);
+    if (!encloses) return out;
+  }
+  if (!gr) return out;
+  const fill = polygonArea(gr.quad) / (w * h);
+  return {
+    ...out,
+    quad: gr.quad,
+    fill,
+    // Everything outside the card counts as background (holder plastic included).
+    backgroundCoverage: 1 - fill,
+    // Judged on the card's own corners: all four inside the frame (and the ROI, by construction).
+    clipped: isClipped(gr.quad, w, h, 0.01),
+    // The band outside the card is holder plastic, not bench: the surround check does not apply.
+    surround: undefined,
+    ...(sleeve === 'hard' ? { nested: 'card' as const } : {}),
+    guided: true,
+  } as Detection;
 }
 
 /**
