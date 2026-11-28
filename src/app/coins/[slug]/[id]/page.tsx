@@ -15,6 +15,8 @@ import { coinsPublicUrl } from '@/lib/storefront-routing';
 import { STOREFRONTS } from '@/config/storefronts';
 import ScrollListingToTop from "@/components/navigation/scroll-listing-to-top";
 import { ListingDetailsFallback } from "@/components/products/ListingDetailsFallback";
+import { PrimeListingNav } from "@/components/products/PrimeListingNav";
+import { seedDirectNeighborsFromProduct } from "@/lib/listing-nav/fetch-page";
 
 /**
  * Coin and bullion listing page: /coins/{slug}/{id} (coins.benched.au/{slug}/{id}).
@@ -82,15 +84,17 @@ export default async function CoinListingPage({ params }: Props) {
   if (canonicalPath !== `/coins/${slug}/${id}`) permanentRedirect(canonicalPath);
 
   const { getSimilarProductsByCategory } = await import('@/app/actions/marketplace/products');
-  const [similarProducts, sellerInfo] = await Promise.all([
+  const [similarProducts, sellerInfo, navSeed] = await Promise.all([
     getSimilarProductsByCategory(id, product.category, 6),
     product.sellerId ? getPublicSellerInfo(product.sellerId).catch(() => null) : Promise.resolve(null),
+    seedDirectNeighborsFromProduct(product).catch(() => null),
   ]);
   const related = (similarProducts || []).filter((p: any) => isCoinListing(p));
 
   return (
     <>
       <ScrollListingToTop />
+      {navSeed && <PrimeListingNav seed={navSeed} />}
       <meta property="og:type" content="product" />
       <ProductSchema
         product={product}

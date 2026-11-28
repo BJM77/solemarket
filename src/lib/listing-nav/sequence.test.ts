@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { createSequence, directSequence, extendSequence, neighboursIn, remainderParams, type PageFetcher, type SequenceSource } from './sequence';
+import {
+  createSequence, directSequence, extendSequence, extendSequenceBack, mergeDirectionalExtensions,
+  neighboursIn, remainderParams, contextFromListingUrl, type PageFetcher, type SequenceSource,
+} from './sequence';
 
 const e = (id: string) => ({ id, url: `/cards/x/${id}` });
 
@@ -8,14 +11,23 @@ const e = (id: string) => ({ id, url: `/cards/x/${id}` });
  * Pages of `size` raw docs; a filter may drop docs from a page (like getProducts' in-memory filters).
  */
 function fakeFetcher(catalogue: { id: string; category: string; tag?: string }[], size = 3) {
-  const calls: { params: Record<string, any>; cursor?: string }[] = [];
-  const fetcher: PageFetcher = async (src: SequenceSource, cursor) => {
-    calls.push({ params: src.params, cursor });
+  const calls: { params: Record<string, any>; cursor?: string; direction?: string }[] = [];
+  const fetcher: PageFetcher = async (src: SequenceSource, cursor, direction = 'forward') => {
+    calls.push({ params: src.params, cursor, direction });
+    const matches = (rows: typeof catalogue) =>
+      rows.filter((d) => (!src.params.category || d.category === src.params.category) && (!src.params.tag || d.tag === src.params.tag));
+    if (direction === 'back') {
+      if (!cursor) return { entries: [] };
+      const i = catalogue.findIndex((d) => d.id === cursor);
+      const before = i < 0 ? [] : catalogue.slice(0, i);
+      const raw = before.slice(-size);
+      const hasMore = before.length > raw.length;
+      return { entries: matches(raw).map((d) => e(d.id)), nextCursor: hasMore && raw.length ? raw[0].id : undefined };
+    }
     const start = cursor ? catalogue.findIndex((d) => d.id === cursor) + 1 : 0;
-    const raw = catalogue.slice(start, start + size);
-    const matches = raw.filter((d) => (!src.params.category || d.category === src.params.category) && (!src.params.tag || d.tag === src.params.tag));
+    const raw = start < 0 ? [] : catalogue.slice(Math.max(0, start), Math.max(0, start) + size);
     const hasMore = start + size < catalogue.length;
-    return { entries: matches.map((d) => e(d.id)), nextCursor: hasMore ? raw[raw.length - 1].id : undefined };
+    return { entries: matches(raw).map((d) => e(d.id)), nextCursor: hasMore ? raw[raw.length - 1].id : undefined };
   };
   return { fetcher, calls };
 }
@@ -29,6 +41,20 @@ async function walk(state: ReturnType<typeof createSequence>, fetcher: PageFetch
     if (!n.next && !n.done) { s = await extendSequence(s, fetcher); n = neighboursIn(s, id)!; }
     if (n.done) return { order, state: s };
     id = n.next!.id;
+    order.push(id);
+  }
+  throw new Error('did not end');
+}
+
+async function walkBack(state: ReturnType<typeof createSequence>, fetcher: PageFetcher, fromId: string) {
+  const order = [fromId];
+  let s = state;
+  let id = fromId;
+  for (let guard = 0; guard < 100; guard++) {
+    let n = neighboursIn(s, id)!;
+    if (!n.prev && !n.prevDone) { s = await extendSequenceBack(s, fetcher); n = neighboursIn(s, id)!; }
+    if (n.prevDone) return { order, state: s };
+    id = n.prev!.id;
     order.push(id);
   }
   throw new Error('did not end');
@@ -83,16 +109,51 @@ describe('listing sequence', () => {
     expect(s.trail[4].id).toBe('c2');
   });
 
-  it('opened directly: default newest-first feed, current listing never repeated, then a friendly end', async () => {
+  it('opened directly: walks adjacent listings from the current one, not from the top of the feed', async () => {
     const { fetcher, calls } = fakeFetcher(catalogue);
-    const state = directSequence(e('c4'));
+    const state = directSequence({ id: 'c4', url: '/product/c4' });
+    expect(state.origin).toBe('direct');
+    expect(state.cursor).toBe('c4');
+    expect(state.anchorId).toBe('c4');
     expect(state.sources).toHaveLength(1);
     const { order, state: end } = await walk(state, fetcher, 'c4');
     expect(order[0]).toBe('c4');
     expect(order.filter((x) => x === 'c4')).toHaveLength(1);
-    expect(order).toHaveLength(catalogue.length);
-    expect(neighboursIn(end, order[order.length - 1])).toMatchObject({ next: null, done: true });
+    // Newest-first, starting AFTER c4 — not a jump back to s1 at the top of the feed.
+    expect(order).toEqual(['c4', 'c5', 'c6', 's3', 'c7']);
+    expect(neighboursIn(end, 'c7')).toMatchObject({ next: null, done: true });
     expect(calls.every((c) => !('category' in c.params))).toBe(true);
+  });
+
+  it('opened directly in a category: Next stays in that category, then the rest of the site, still adjacent', async () => {
+    const { fetcher } = fakeFetcher(catalogue);
+    const state = directSequence({ id: 'c4', url: '/cards/x/c4' }, undefined, { category: 'Cards' });
+    const { order } = await walk(state, fetcher, 'c4');
+    // Older Cards first (c5,c6,c7), then older sneakers after c4 (s3). c2/c3 are newer — Previous, not Next.
+    expect(order).toEqual(['c4', 'c5', 'c6', 'c7', 's3']);
+  });
+
+  it('opened directly: Previous walks newer adjacent listings in the same category, then the rest of the site', async () => {
+    const { fetcher } = fakeFetcher(catalogue);
+    const state = directSequence({ id: 'c4', url: '/cards/x/c4' }, undefined, { category: 'Cards' });
+    const { order, state: end } = await walkBack(state, fetcher, 'c4');
+    // Newer Cards first (c3,c2,c1), then newer sneakers (s2,s1).
+    expect(order).toEqual(['c4', 'c3', 'c2', 'c1', 's2', 's1']);
+    expect(neighboursIn(end, 's1')).toMatchObject({ prev: null, prevDone: true });
+  });
+
+  it('merges a forward and backward direct extension around the current listing', async () => {
+    const { fetcher } = fakeFetcher(catalogue);
+    const base = directSequence({ id: 'c4', url: '/product/c4' });
+    const [back, fwd] = await Promise.all([
+      extendSequenceBack(base, fetcher, { want: 20 }),
+      extendSequence(base, fetcher, { want: 20 }),
+    ]);
+    const merged = mergeDirectionalExtensions(base, back, fwd, 'c4');
+    expect(merged.trail.map((x) => x.id)).toEqual(['s1', 'c1', 'c2', 's2', 'c3', 'c4', 'c5', 'c6', 's3', 'c7']);
+    expect(neighboursIn(merged, 'c4')).toMatchObject({ prev: { id: 'c3' }, next: { id: 'c5' } });
+    expect(neighboursIn(merged, 's1')).toMatchObject({ prev: null, prevDone: true });
+    expect(neighboursIn(merged, 'c7')).toMatchObject({ next: null, done: true });
   });
 
   it('Previous walks back through what was seen', async () => {
@@ -100,6 +161,7 @@ describe('listing sequence', () => {
     const { state } = await walk(createSequence({ trail: [e('c1'), e('c2')], filter: { category: 'Cards' } }), fetcher, 'c2');
     expect(neighboursIn(state, 'c2')!.prev!.id).toBe('c1');
     expect(neighboursIn(state, 'c1')!.prev).toBeNull();
+    expect(neighboursIn(state, 'c1')!.prevDone).toBe(true); // browse grids do not prepend past the first tile
     expect(neighboursIn(state, 'nope')).toBeNull();
   });
 
@@ -112,7 +174,7 @@ describe('listing sequence', () => {
 
   it('ends instead of looping when a cursor does not advance', async () => {
     const stuck: PageFetcher = async () => ({ entries: [e('a')], nextCursor: 'same' });
-    const s = await extendSequence({ ...directSequence(e('a')), cursor: 'same' }, stuck);
+    const s = await extendSequence({ ...createSequence({ trail: [e('a')] }), cursor: 'same' }, stuck);
     expect(neighboursIn(s, 'a')).toMatchObject({ next: null, done: true });
   });
 
@@ -120,6 +182,9 @@ describe('listing sequence', () => {
     expect(remainderParams({ category: 'Collector Cards', subCategory: 'Pokémon' })).toEqual({ sort: 'createdAt-desc', category: 'Collector Cards', subCategory: 'Pokémon' });
     expect(remainderParams({ category: 'Coins' })).toEqual({ sort: 'createdAt-desc', category: 'Coins' });
     expect(remainderParams({ category: 'Sneakers', q: 'jordan' })).toEqual({ sort: 'createdAt-desc' });
+    expect(remainderParams({ tcgOnly: true, category: 'Collector Cards', subCategory: 'Pokémon' })).toEqual({
+      sort: 'createdAt-desc', category: 'Collector Cards', subCategory: 'Pokémon', tcgOnly: true,
+    });
     // Benched Coins grids and coin listings opened directly stay on coins and bullion.
     expect(remainderParams({ coinsOnly: true, metal: 'gold' })).toEqual({ sort: 'createdAt-desc', coinsOnly: true });
     const coinGrid = createSequence({ trail: [e('a')], filter: { coinsOnly: true, coinType: 'bullion' }, cursor: null });
@@ -127,9 +192,19 @@ describe('listing sequence', () => {
     const direct = directSequence({ id: 'x', url: '/coins/2023-2/x' });
     expect(direct.sources.map((x) => x.params)).toEqual([{ coinsOnly: true, sort: 'createdAt-desc' }]);
     expect(direct.returnHref).toBe('/coins/browse');
+    expect(direct.cursor).toBe('x');
+    expect(direct.origin).toBe('direct');
     expect(directSequence({ id: 'y', url: '/cards/x/y' }).returnHref).toBe('/browse');
     // The main feed relies on getProducts to hide Pokémon/coins (no includePokemon/includeCoins).
     expect(createSequence({ trail: [] }).sources[0].params).toEqual({ sort: 'createdAt-desc' });
+  });
+
+  it('reads a section from the listing URL so a direct open can start in the right category', () => {
+    expect(contextFromListingUrl('/cards/slug/abc')).toEqual({ category: 'Collector Cards' });
+    expect(contextFromListingUrl('/shoes/slug/abc')).toEqual({ category: 'Sneakers' });
+    expect(contextFromListingUrl('/coins/slug/abc')).toEqual({ coinsOnly: true });
+    expect(contextFromListingUrl('/pokemon/slug/abc')).toEqual({ tcgOnly: true, category: 'Collector Cards' });
+    expect(contextFromListingUrl('/product/abc')).toEqual({});
   });
 
   it('drops duplicate tiles from the starting list', () => {

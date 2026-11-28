@@ -55,4 +55,48 @@ test.describe('listing Previous/Next sequence', () => {
     await page.getByTestId('listing-nav-prev').click();
     await expect(page).toHaveURL(new RegExp(`/${seen[seen.length - 2]}$`), { timeout: 30_000 });
   });
+
+  test('opened directly, Previous and Next walk to the adjacent ads', async ({ page }) => {
+    test.setTimeout(180_000);
+    await seedNavListings();
+    // /product/{id} permanently redirects to the canonical /shoes/{slug}/{id} URL.
+    await page.goto('/product/e2e-nav-b');
+    await expect(page).toHaveURL(/\/e2e-nav-b$/, { timeout: 45_000 });
+
+    const next = page.getByTestId('listing-nav-next');
+    const prev = page.getByTestId('listing-nav-prev');
+    await expect(async () => {
+      expect(await next.getAttribute('href')).toMatch(/e2e-nav-c$/);
+      expect(await prev.getAttribute('href')).toMatch(/e2e-nav-a$/);
+    }).toPass({ timeout: 30_000 });
+
+    await next.click();
+    await expect(page).toHaveURL(/\/e2e-nav-c$/, { timeout: 30_000 });
+    await expect(async () => {
+      expect(await page.getByTestId('listing-nav-next').getAttribute('href')).toMatch(/e2e-nav-other$/);
+      expect(await page.getByTestId('listing-nav-prev').getAttribute('href')).toMatch(/e2e-nav-b$/);
+    }).toPass({ timeout: 30_000 });
+
+    await page.getByTestId('listing-nav-prev').click();
+    await expect(page).toHaveURL(/\/e2e-nav-b$/, { timeout: 30_000 });
+  });
+
+  test.describe('mobile bottom nav', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('direct open uses Previous and Next in the bottom bar', async ({ page }) => {
+      test.setTimeout(180_000);
+      await seedNavListings();
+      await page.goto('/product/e2e-nav-b');
+      await expect(page).toHaveURL(/\/e2e-nav-b$/, { timeout: 45_000 });
+      const next = page.getByTestId('bottom-nav-next');
+      const prev = page.getByTestId('bottom-nav-prev');
+      await expect(async () => {
+        expect(await next.getAttribute('href')).toMatch(/e2e-nav-c$/);
+        expect(await prev.getAttribute('href')).toMatch(/e2e-nav-a$/);
+      }).toPass({ timeout: 30_000 });
+      await next.click();
+      await expect(page).toHaveURL(/\/e2e-nav-c$/, { timeout: 30_000 });
+    });
+  });
 });

@@ -1,7 +1,7 @@
 /** Client helpers for Previous/Next listing navigation (sequence logic: ./sequence, state: ./store). */
 /** Main gallery image `sizes`; shared with the next-listing preloader so the srcset matches. */
 export const GALLERY_SIZES = '(max-width: 767px) 100vw, (max-width: 1023px) 70vw, 760px';
-const LISTING_PATH = /^\/(?:(?:shoes|cards|coins)\/[^/]+|product)\/([^/?#]+)\/?$/;
+const LISTING_PATH = /^\/(?:(?:shoes|cards|coins|pokemon)\/[^/]+|product)\/([^/?#]+)\/?$/;
 
 export function listingIdFromPath(pathname: string | null | undefined): string | null {
   if (!pathname) return null;
