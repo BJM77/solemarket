@@ -1,4 +1,4 @@
-import { detectCardRgba, laplacianVariance, toGray, type Background, type Detection } from './detect';
+import { detectCardRgba, toGray, type Background, type Detection } from './detect';
 import { polygonArea, type Quad } from './geometry';
 import type { Roi } from './ghost-guide';
 import { findGuidedCard } from './guided-rect';
@@ -6,8 +6,19 @@ import { isClipped, shapeCheck } from './validate';
 import { refineCorners } from './refine';
 import { analyseLighting, type Lighting } from './lighting';
 import { REFINE_RADIUS_FRAC, type Sleeve } from './sleeve';
+import { cardSharpness } from './quality';
 
-export interface FrameAnalysis { d: Detection; light?: Lighting; sharp: number }
+export interface FrameAnalysis {
+  d: Detection;
+  light?: Lighting;
+  /** Focus over the card only (the table around it never counts). */
+  sharp: number;
+  /** Weakest corner patch / centre patch, and whether one corner is clearly soft. */
+  cornerRatio?: number;
+  cornerBlurry?: boolean;
+  /** Whole-frame change since the previous analysed frame (MotionMeter); NaN on the first. */
+  motion?: number;
+}
 
 /** Copy the `roi` rectangle out of an RGBA frame. */
 export function cropRgba(rgba: Uint8ClampedArray, w: number, roi: Roi): Uint8ClampedArray {
@@ -91,10 +102,7 @@ export function analyseFrame(rgba: Uint8ClampedArray, w: number, h: number, bg: 
     if (r.ok && ratio >= 0.9 && (sleeve !== 'hard' || ratio <= 1.1)) d.quad = r.quad;
   }
   const light = d.quad ? analyseLighting(g, w, h, d.quad) : undefined;
-  let sharp = 0;
-  if (d.quad) {
-    const xs = d.quad.map((p) => p.x), ys = d.quad.map((p) => p.y);
-    sharp = laplacianVariance(g, w, h, { x0: Math.min(...xs) | 0, y0: Math.min(...ys) | 0, x1: Math.max(...xs) | 0, y1: Math.max(...ys) | 0 });
-  }
-  return { d, light, sharp };
+  if (!d.quad) return { d, light, sharp: 0 };
+  const cs = cardSharpness(g, w, h, d.quad);
+  return { d, light, sharp: cs.overall, cornerRatio: cs.cornerRatio, cornerBlurry: cs.cornerBlurry };
 }

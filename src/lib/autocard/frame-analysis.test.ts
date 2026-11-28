@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyseFrame } from './frame-analysis';
 import { detectCard, laplacianVariance, toGray } from './detect';
 import { DetectClient } from './detect-client';
+import { quadLaplacianVariance } from './quality';
 
 function rgbaCard(w: number, h: number) {
   const px = new Uint8ClampedArray(w * h * 4).fill(245);
@@ -19,8 +20,10 @@ describe('analyseFrame', () => {
     expect(a.light).toBeDefined();
     const g = toGray(px, w, h);
     expect(detectCard(g, w, h, 'white').fill).toBeCloseTo(a.d.fill, 6);
-    const xs = a.d.quad!.map((p) => p.x), ys = a.d.quad!.map((p) => p.y);
-    expect(a.sharp).toBeCloseTo(laplacianVariance(g, w, h, { x0: Math.min(...xs) | 0, y0: Math.min(...ys) | 0, x1: Math.max(...xs) | 0, y1: Math.max(...ys) | 0 }), 6);
+    // Sharpness is measured over the card itself (quad + its outline), not its bounding box.
+    expect(a.sharp).toBeCloseTo(quadLaplacianVariance(g, w, h, a.d.quad!), 6);
+    expect(a.sharp).toBeGreaterThan(0.8 * laplacianVariance(g, w, h, { x0: 78, y0: 100, x1: 243, y1: 330 }));
+    expect(a.cornerBlurry).toBe(false);
   });
   it('DetectClient without a worker falls back to the same main-thread result', async () => {
     const w = 320, h = 427, px = rgbaCard(w, h);
@@ -28,6 +31,10 @@ describe('analyseFrame', () => {
     const c = new DetectClient();
     expect(c.usingWorker).toBe(false);
     const r = await c.analyse({} as CanvasImageSource, ctx, w, h, 'white', 'none');
-    expect(r).toEqual(analyseFrame(px, w, h, 'white', 'none'));
+    const { motion, ...rest } = r;
+    expect(rest).toEqual(analyseFrame(px, w, h, 'white', 'none'));
+    expect(motion).toBeNaN(); // first frame: nothing to compare with
+    const r2 = await c.analyse({} as CanvasImageSource, ctx, w, h, 'white', 'none');
+    expect(r2.motion).toBe(0); // same frame again: perfectly still
   });
 });

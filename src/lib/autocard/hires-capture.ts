@@ -14,6 +14,7 @@
 import { CARD_ASPECT, dist, type Pt, type Quad } from './geometry';
 import { laplacianVariance } from './detect';
 import { analyseLighting } from './lighting';
+import { quadLaplacianVariance } from './quality';
 
 /* ------------------------------------------------------------------ 1. Camera */
 
@@ -255,8 +256,8 @@ export function frameScore(m: FrameMetrics, glareWeight = 30): number {
 /** Measure one gray frame over its detected card quad (same scale as the quad). */
 export function measureFrame(g: Uint8Array, w: number, h: number, quad: Quad | null): FrameMetrics {
   if (!quad) return { sharp: laplacianVariance(g, w, h), glare: 0, edgeGlare: 0, hasCard: false };
-  const xs = quad.map((p) => p.x), ys = quad.map((p) => p.y);
-  const sharp = laplacianVariance(g, w, h, { x0: Math.min(...xs) | 0, y0: Math.min(...ys) | 0, x1: Math.max(...xs) | 0, y1: Math.max(...ys) | 0 });
+  // Card only: a sharp table around a soft card must not win the burst.
+  const sharp = quadLaplacianVariance(g, w, h, quad, 0.03, w * h > 400_000 ? 2 : 1);
   const light = analyseLighting(g, w, h, quad);
   return { sharp, glare: light.glare, edgeGlare: light.edgeGlare ?? 0, hasCard: true };
 }

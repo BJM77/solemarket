@@ -108,7 +108,7 @@ describe('CaptureGate assist mode', () => {
       const st = g.update(det(card()), 500, t);
       if (st.ok) break;
       expect(st.progress).toBeGreaterThanOrEqual(last); last = st.progress;
-      if (t > 0) expect(st.message).toBe('Hold steady…');
+      if (t > 0) expect(st.message).toBe('Hold steady — capturing when sharp');
     }
   });
 });

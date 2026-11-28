@@ -11,10 +11,11 @@ import { CaptureGate, gateConfigFor, type GateState } from '@/lib/autocard/gate'
 import { CARD_ASPECT, type Quad } from '@/lib/autocard/geometry';
 import { scaleQuad, warpQuad } from '@/lib/autocard/warp';
 import { GlareHint } from '@/lib/autocard/lighting';
-import { blobToAiDataUri, encodeJpeg, encodeRaw, grabStill, isLowRes, matReferencedColour, measureFrame, nativeOutputSize, openHiResCamera, pickBest, releaseCanvas, sampleMat, type FrameMetrics } from '@/lib/autocard/hires-capture';
+import { blobToAiDataUri, encodeJpeg, encodeRaw, grabStill, isLowRes, matReferencedColour, measureFrame, openHiResCamera, pickBest, releaseCanvas, sampleMat, type FrameMetrics } from '@/lib/autocard/hires-capture';
 import { locateCard } from '@/lib/autocard/pipeline';
+import { rectifyCard } from '@/lib/autocard/rectify';
 import { borderBandOk, cardSignature, DEFAULT_SHAPE, isClipped, shapeCheck, signatureDistance, SAME_FACE_DISTANCE, type CardSignature } from '@/lib/autocard/validate';
-import { uploadImages } from '@/lib/firebase/storage';
+import { uploadCaptureOriginals, uploadImages } from '@/lib/firebase/storage';
 import { saveDraftListing } from '@/app/actions/seller/sell';
 import { identifyCardForEbay } from '@/ai/flows/identify-card-autocard';
 import { ebaySoldUrl } from '@/lib/autocard/ebay';
@@ -31,6 +32,7 @@ import { DetectClient } from '@/lib/autocard/detect-client';
 import { GUIDE_PROMPT, guideQuads, guideRoi, guideState } from '@/lib/autocard/ghost-guide';
 import { detectCardInRoi } from '@/lib/autocard/frame-analysis';
 import { CORNER_BLUR_MESSAGE, cornerSharpness } from '@/lib/autocard/corner-sharpness';
+import { cardSharpness, manualShotIssue, MANUAL_OVERRIDE_MS } from '@/lib/autocard/quality';
 import { FLASH_MS, loadMuted, saveMuted, ShutterSound, tapToFocus, vibrate } from '@/lib/autocard/capture-feedback';
 import { applyZoom, loadZoom, saveZoom, ZOOM_HINT, zoomSupport, type ZoomLevel, type ZoomRange } from '@/lib/autocard/camera-zoom';
 
@@ -44,8 +46,11 @@ const NO_CARD_HINT_MS = 6000;   // show the "can't see the card" tip after this 
 export const NO_CARD_HINT = "Can't find a card. Use a plain surface that contrasts with the card's border, or tap Take photo.";
 
 type Frame = { canvas: HTMLCanvasElement; w: number; h: number; isPhoto: boolean };
-type Picked = { f: Frame; sharp: number; quad: Quad | null; sw: number; sh: number; g: Uint8Array; metrics: FrameMetrics };
-type Shot = { blob: Blob; url: string; raw?: Blob };
+type Picked = { f: Frame; sharp: number; quad: Quad | null; clipped: boolean; sw: number; sh: number; g: Uint8Array; metrics: FrameMetrics };
+/** `raw` resolves to the untouched full-res still (JPEG), or null if it could not be encoded. */
+type Shot = { blob: Blob; url: string; raw?: Promise<Blob | null> };
+/** Original full-res stills handed on with a pair, uploaded next to the listing images. */
+export type PairOriginals = { front?: Promise<Blob | null>; back?: Promise<Blob | null> };
 
 function drawToCanvas(src: CanvasImageSource, sw: number, sh: number, maxSide = MAX_FULL_SIDE): Frame {
   const k = Math.min(1, maxSide / Math.max(sw, sh));
@@ -56,8 +61,8 @@ function drawToCanvas(src: CanvasImageSource, sw: number, sh: number, maxSide = 
   return { canvas, w, h, isPhoto: false };
 }
 
-/** Sharpness (variance of Laplacian) over the card, measured at a common 640px scale. */
-function frameSharpness(f: Frame, bg: Background, sleeve: Sleeve): { sharp: number; quad: Quad | null; sw: number; sh: number; g: Uint8Array } {
+/** Sharpness (variance of Laplacian) over the card only, measured at a common 640px scale. */
+function frameSharpness(f: Frame, bg: Background, sleeve: Sleeve): { sharp: number; quad: Quad | null; clipped: boolean; sw: number; sh: number; g: Uint8Array } {
   const sw = SHARPNESS_W, sh = Math.round((SHARPNESS_W * f.h) / f.w);
   const c = document.createElement('canvas'); c.width = sw; c.height = sh;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
@@ -67,8 +72,9 @@ function frameSharpness(f: Frame, bg: Background, sleeve: Sleeve): { sharp: numb
   // Only look inside the on-screen guide (same relative position in every frame).
   const d = detectCardInRoi(rgba, sw, sh, bg, sleeve, guideRoi(sw, sh, sleeve), g);
   const q = d.quad;
-  const rect = q ? { x0: Math.min(...q.map((p) => p.x)) | 0, y0: Math.min(...q.map((p) => p.y)) | 0, x1: Math.max(...q.map((p) => p.x)) | 0, y1: Math.max(...q.map((p) => p.y)) | 0 } : undefined;
-  return { sharp: laplacianVariance(g, sw, sh, rect), quad: q, sw, sh, g };
+  // Inside the card quad only: a sharp table next to a soft card must not pass.
+  const sharp = q ? cardSharpness(g, sw, sh, q).overall : laplacianVariance(g, sw, sh);
+  return { sharp, quad: q, clipped: !!d.clipped, sw, sh, g };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -155,7 +161,7 @@ function GuidanceOverlay({ guidance, zoom, holding, progress, glare }: { guidanc
   );
 }
 
-export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boolean; onPair?: (front: Blob, back: Blob) => void } = {}) {
+export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boolean; onPair?: (front: Blob, back: Blob, originals?: PairOriginals) => void } = {}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const analysisRef = useRef<HTMLCanvasElement | null>(null);
   const gateRef = useRef(new CaptureGate());
@@ -171,6 +177,8 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const frontSigRef = useRef<CardSignature | null>(null);
   const lastQuadRef = useRef<Quad | null>(null);
   const busyRef = useRef(false);
+  /** Until this time a repeat manual tap keeps a shot the quality check flagged. */
+  const manualOverrideRef = useRef(0);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
@@ -427,11 +435,25 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       else if (manual) fq = hint ?? centreQuad(f.w, f.h);
       else if (gateQuad && !isClipped(gateQuad, f.w, f.h)) fq = gateQuad;
       else { reject('Move back so the whole card is visible'); return; }
+      // Manual shutter: never silently keep an obviously bad shot. Say what is wrong; a second
+      // tap within a few seconds keeps it anyway (the seller may know better).
+      if (manual) {
+        const issue = manualShotIssue({ quad: best.quad, clipped: best.clipped, sharp: best.sharp });
+        if (issue && Date.now() > manualOverrideRef.current) {
+          manualOverrideRef.current = Date.now() + MANUAL_OVERRIDE_MS;
+          setGate({ ok: false, reason: issue.kind, message: issue.message, progress: 0 });
+          toast({ title: issue.kind === 'blurry' ? 'Photo looks blurry' : 'Card is cut off', description: `${issue.message} Or tap Take photo again to keep this one anyway.` });
+          return;
+        }
+        if (issue) toast({ title: 'Kept anyway', description: issue.kind === 'blurry' ? 'This photo may look soft on the listing. Retake it if you can.' : 'Part of the card may be missing. Retake it if you can.' });
+        manualOverrideRef.current = 0;
+      }
       // White balance reference: the mat around the card, sampled on the full-res frame.
       const mat = sampleMat(src.data, f.w, f.h, fq);
-      // Warp at the card's real pixel size (exactly 63:88, never upscaled).
-      const { ow, oh } = nativeOutputSize(fq);
-      const out = warpQuad(src.data, f.w, f.h, fq, ow, oh);
+      // Straighten at the card's real pixel size (exactly 63:88, never upscaled, corners
+      // re-ordered so a rotated card still comes out upright).
+      const { px: out, ow, oh, quad: rq } = rectifyCard(src.data, f.w, f.h, fq);
+      fq = rq;
       // Post-warp sanity at low res: uniform border on all sides, and the back must differ from the front.
       const SW = 252, SH = 352;
       const small = toGray(warpQuad(src.data, f.w, f.h, fq, SW, SH), SW, SH);
@@ -444,17 +466,15 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       // Colour from a white/grey mat only; on a black or coloured surface the card is left as shot.
       matReferencedColour(out, mat);
       const blob: Blob = await encodeJpeg(out, ow, oh);
+      // Untouched full-res still (the "original master"), uploaded next to the listing images
+      // so the card can be re-cropped or re-processed later. Encoded in the background so the
+      // next shot is not delayed.
+      const rawCanvas = fullCanvas; fullCanvas = null;
+      const raw = encodeRaw(rawCanvas).then((b) => b, () => null).finally(() => releaseCanvas(rawCanvas));
       setShots((s) => {
         if (s[side]) URL.revokeObjectURL(s[side]!.url);
-        return { ...s, [side]: { blob, url: URL.createObjectURL(blob) } };
+        return { ...s, [side]: { blob, url: URL.createObjectURL(blob), raw } };
       });
-      // Untouched full-res still, kept in memory with the shot (not uploaded) so it can be
-      // re-cropped later. Encoded in the background so the next shot is not delayed.
-      const rawCanvas = fullCanvas; fullCanvas = null;
-      void encodeRaw(rawCanvas).then(
-        (raw) => setShots((s) => (s[side]?.blob === blob ? { ...s, [side]: { ...s[side]!, raw } } : s)),
-        () => {},
-      ).finally(() => releaseCanvas(rawCanvas));
       // Corner micro-blur check on the chosen frame (auto captures only).
       const lowResTip = isLowRes(oh) ? ' Tip: move the phone closer for a sharper photo.' : '';
       const cs = !manual && best.quad ? cornerSharpness(best.g, best.sw, best.sh, best.quad) : null;
@@ -496,7 +516,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       const client = (detectRef.current ??= new DetectClient());
       inFlight = true;
-      void client.analyse(v, ctx, aw, ah, bg, sleeve, guideRoi(aw, ah, sleeve)).then(({ d, light, sharp }) => {
+      void client.analyse(v, ctx, aw, ah, bg, sleeve, guideRoi(aw, ah, sleeve)).then(({ d, light, sharp, motion, cornerBlurry }) => {
         inFlight = false;
         if (!alive || busyRef.current) return;
         if (client.workerFailed) setCompatMode(true);
@@ -507,7 +527,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         // the capture itself re-detects fresh full-resolution corners.
         const sq = smoothRef.current.update(d.quad, aw, ah);
         const cfg = gateConfigFor(sleeve);
-        const st = gateRef.current.update({ ...d, quad: sq }, sharp, t, light);
+        const st = gateRef.current.update({ ...d, quad: sq }, sharp, t, light, { motion, cornerBlurry });
         lastQuadRef.current = d.quad;
         // Keep the frame on screen through a brief missed detection while the gate is in grace.
         const shown = sq ?? (gateRef.current.isTracking ? gateRef.current.heldQuad : null);
@@ -547,7 +567,10 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         new File([shots.back.blob], 'autocard-back.jpg', { type: 'image/jpeg' }),
       ];
       // Identify (or reuse the eBay-button result) while the images upload.
-      const [imageUrls, idRes] = await Promise.all([uploadImages(files, `products/${user.uid}`), identify()]);
+      const [imageUrls, idRes, captureOriginalUrls] = await Promise.all([
+        uploadImages(files, `products/${user.uid}`), identify(),
+        uploadCaptureOriginals(user.uid, { front: shots.front.raw, back: shots.back.raw }),
+      ]);
       if (!idRes.ok && isStaleServerActionError(new Error(idRes.error || ''))) {
         if (handleStaleDeploy(new Error(idRes.error || ''), { beforeReload: persistShotsForReload })) return;
       }
@@ -555,6 +578,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       const draftId = await saveDraftListing((await getCurrentUserIdToken()) ?? '', {
         ...fields, quantity: 1,
         isReverseBidding: false, autoRepricingEnabled: false, isVault: false, imageUrls,
+        ...(captureOriginalUrls.length ? { captureOriginalUrls } : {}),
       } as any);
       toast(idRes.ok
         ? { title: 'Draft created', description: 'Card details filled in. Check them, add a price and publish.' }
@@ -616,7 +640,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     const key = `${shots.front.url}|${shots.back.url}`;
     if (handedRef.current === key) return;
     handedRef.current = key;
-    onPair(shots.front.blob, shots.back.blob);
+    onPair(shots.front.blob, shots.back.blob, { front: shots.front.raw, back: shots.back.raw });
     toast({ title: 'Card saved ✓', description: 'Next card: scan the front.' });
     nextProduct();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -689,6 +713,12 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
           <div className="absolute top-2 left-2 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">
             {side === 'front' ? '1 / 2 Front' : '2 / 2 Back'}
           </div>
+          {gate?.quality && quad && !cameraError && !processing && (
+            <div className={`absolute top-10 right-2 rounded-full px-3 py-1 text-xs font-bold text-white ${gate.quality.score >= 80 ? 'bg-green-600/90' : gate.quality.score >= 50 ? 'bg-amber-500/90' : 'bg-red-600/90'}`}
+              data-testid="autocard-quality" data-score={gate.quality.score} title={gate.quality.reasons.join(' · ') || 'Looks good'}>
+              Quality {gate.quality.score}
+            </div>
+          )}
           {gate?.assisted && !cameraError && (
             <div className="absolute top-2 right-2 rounded-full bg-green-600/90 px-3 py-1 text-xs font-bold text-white" data-testid="autocard-assist">Easy capture on</div>
           )}
