@@ -1,6 +1,9 @@
 /// <reference lib="webworker" />
 import { analyseFrame } from './frame-analysis';
 import type { WorkerRequest, WorkerResponse } from './detect-client';
+import { MotionMeter } from './quality';
+
+const motion = new MotionMeter();
 
 let canvas: OffscreenCanvas | null = null;
 
@@ -17,7 +20,9 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     } else {
       rgba = new Uint8ClampedArray(m.buffer!);
     }
-    const res: WorkerResponse = { id: m.id, ok: true, result: analyseFrame(rgba, m.w, m.h, m.bg, m.sleeve, m.roi) };
+    const result = analyseFrame(rgba, m.w, m.h, m.bg, m.sleeve, m.roi);
+    result.motion = motion.update(rgba, m.w, m.h);
+    const res: WorkerResponse = { id: m.id, ok: true, result };
     (self as unknown as Worker).postMessage(res);
   } catch (e: any) {
     (self as unknown as Worker).postMessage({ id: m.id, ok: false, error: String(e?.message ?? e) } satisfies WorkerResponse);

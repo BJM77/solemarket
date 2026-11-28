@@ -26,10 +26,10 @@ const sparkle = (count: number, seed = 5) => (g: Uint8Array) => {
 const gateOn = (sleeve: 'none' | 'soft' | 'hard', g: Uint8Array) => new CaptureGate(gateConfigFor(sleeve)).update(det, 500, 0, analyseLighting(g, W, H, Q));
 
 describe('glare detection (clustered highlights, not holo sparkle)', () => {
-  it('a solid reflection blob triggers "Tilt away from the light"', () => {
+  it('a solid reflection blob triggers a "Tilt slightly to remove glare" instruction', () => {
     const l = analyseLighting(frame(disc(160, 200, 12)), W, H, Q);
     expect(l.glare).toBeGreaterThan(GLARE_THRESHOLD.none);
-    expect(gateOn('none', frame(disc(160, 200, 12)))).toMatchObject({ ok: false, reason: 'glare', message: GLARE_MESSAGE });
+    expect(gateOn('none', frame(disc(160, 200, 12)))).toMatchObject({ ok: false, reason: 'glare', message: expect.stringContaining(GLARE_MESSAGE) });
   });
   it('scattered holo sparkle with MORE clipped pixels does not trigger', () => {
     const g = frame(sparkle(900));

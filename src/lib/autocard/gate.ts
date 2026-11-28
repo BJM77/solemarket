@@ -4,6 +4,7 @@ import type { Detection } from './detect';
 import { shapeCheck } from './validate';
 import { DEFAULT_GUIDANCE, guidanceMetrics } from './guidance';
 import { EDGE_GLARE_THRESHOLD, GLARE_THRESHOLD, type Sleeve } from './sleeve';
+import { glareMessage, MSG, qualityScore, type QualityReport } from './quality';
 
 /**
  * Lock tunables (one place). "Enter" thresholds must pass to start the hold countdown;
@@ -25,6 +26,11 @@ export const LOCK = {
   centreStayExtra: 0.04,
   /** Longest frame gap credited to the countdown (tab hidden / slow frame). */
   maxStepMs: 250,
+  /** Whole-frame motion (MotionMeter, ~1 per pixel of shift at 320 px): enter / stay. */
+  motionEnter: 5,
+  motionStay: 7,
+  /** Consecutive fully passing frames (no grace frames) needed before the burst fires. */
+  minStableFrames: 5,
 } as const;
 
 /**
@@ -61,6 +67,9 @@ export function assistConfig(cfg: GateConfig): GateConfig {
     minLuma: Math.min(cfg.minLuma, 30),
     minSurround: Math.min(cfg.minSurround, 0.25),
     maxCentreOffset: cfg.maxCentreOffset + 0.1,
+    maxMotion: Math.max(cfg.maxMotion, 10),
+    minStableFrames: Math.min(cfg.minStableFrames, 4),
+    cornerCheck: false,
   };
 }
 
@@ -79,6 +88,9 @@ export interface GateConfig {
   minLuma: number;           // mean card luma below this = too dark
   minSurround: number;       // outside-edge bands must match background this often
   maxCentreOffset: number;   // card centre offset from frame centre, fraction of frame width/height
+  maxMotion: number;         // whole-frame motion between analysed frames (MotionMeter)
+  minStableFrames: number;   // consecutive passing frames before capture
+  cornerCheck: boolean;      // refuse while one corner is clearly softer than the card
 }
 
 export const DEFAULT_GATE: GateConfig = {
@@ -97,7 +109,13 @@ export const DEFAULT_GATE: GateConfig = {
   minSurround: 0.7,
   // Same threshold that lights the on-screen move arrow, so the arrow and the gate agree.
   maxCentreOffset: DEFAULT_GUIDANCE.moveOn,
+  maxMotion: LOCK.motionEnter,
+  minStableFrames: LOCK.minStableFrames,
+  cornerCheck: true,
 };
+
+/** Per-frame extras from the analysis worker. */
+export interface FrameExtras { motion?: number; cornerBlurry?: boolean }
 
 /** Per-sleeve gate settings. Soft: slightly looser outer edge, stricter edge glare. */
 export function gateConfigFor(sleeve: Sleeve): GateConfig {
@@ -106,11 +124,12 @@ export function gateConfigFor(sleeve: Sleeve): GateConfig {
   return base;
 }
 
-export const GLARE_MESSAGE = 'Tilt away from the light';
+/** Start of every glare instruction (the rest says where the reflection is). */
+export const GLARE_MESSAGE = 'Tilt slightly to remove glare';
 
 export type GateState =
-  | { ok: false; reason: 'no_card' | 'not_portrait' | 'aspect' | 'too_small' | 'too_close' | 'background' | 'unstable' | 'blurry' | 'tilted' | 'glare' | 'low_light' | 'clipped' | 'shape' | 'surround' | 'off_centre' | 'sleeve'; message: string; progress: number; assisted?: boolean }
-  | { ok: true; message: string; progress: 1; assisted?: boolean };
+  | { ok: false; reason: 'no_card' | 'not_portrait' | 'aspect' | 'too_small' | 'too_close' | 'background' | 'unstable' | 'blurry' | 'tilted' | 'glare' | 'low_light' | 'clipped' | 'shape' | 'surround' | 'off_centre' | 'sleeve'; message: string; progress: number; assisted?: boolean; quality?: QualityReport }
+  | { ok: true; message: string; progress: 1; assisted?: boolean; quality?: QualityReport };
 
 /**
  * Stateful gate: feed one detection per analysed frame; returns guidance and whether
@@ -118,6 +137,7 @@ export type GateState =
  */
 export class CaptureGate {
   private held = 0;                 // ms of good frames accumulated toward stableMs
+  private goodFrames = 0;           // consecutive fully passing frames (grace frames reset it)
   private lastT: number | null = null;
   private last: Quad | null = null; // last quad compared for jitter
   private badSince: number | null = null;
@@ -130,7 +150,7 @@ export class CaptureGate {
   constructor(private cfg: GateConfig = DEFAULT_GATE, private lock: typeof LOCK = LOCK, private assist: typeof ASSIST = ASSIST) {}
 
   /** Restart the hold countdown (keeps the assist clock: same card still in view). */
-  reset() { this.held = 0; this.lastT = null; this.last = null; this.badSince = null; this.tracking = false; this.heldQuad = null; }
+  reset() { this.held = 0; this.goodFrames = 0; this.lastT = null; this.last = null; this.badSince = null; this.tracking = false; this.heldQuad = null; }
 
   /** Full reset for a new side / new card: also restarts the assist clock. */
   resetAll() { this.reset(); this.seenSince = null; this.lostAt = null; this.assistForced = false; }
@@ -156,26 +176,45 @@ export class CaptureGate {
     }
   }
 
-  update(d: Detection, sharpness: number, now: number, light?: Lighting): GateState {
+  update(d: Detection, sharpness: number, now: number, light?: Lighting, extras: FrameExtras = {}): GateState {
     this.trackPresence(d, now);
-    const r = this.step(d, sharpness, now, light);
-    return this.isAssisted ? { ...r, assisted: true } : r;
+    const r = this.step(d, sharpness, now, light, extras);
+    const cfg = this.isAssisted ? assistConfig(this.cfg) : this.cfg;
+    const gm = d.quad ? guidanceMetrics(d.quad, d.width, d.height) : null;
+    const quality = qualityScore({
+      quad: d.quad, width: d.width, height: d.height, clipped: d.clipped,
+      sharp: sharpness, minSharp: cfg.minSharpness, cornerBlurry: cfg.cornerCheck && extras.cornerBlurry,
+      fill: d.fill, minFill: cfg.minFill, maxFill: cfg.maxFill,
+      centreOffset: gm ? Math.max(Math.abs(gm.dx), Math.abs(gm.dy)) : undefined, maxCentreOffset: cfg.maxCentreOffset,
+      glare: light?.glare, edgeGlare: light?.edgeGlare, glareAt: light?.glareAt, maxGlare: cfg.maxGlare, maxEdgeGlare: cfg.maxEdgeGlare,
+      meanLuma: light?.meanLuma, minLuma: cfg.minLuma,
+      motion: extras.motion, maxMotion: cfg.maxMotion,
+      stableFrames: r.ok ? cfg.minStableFrames : this.goodFrames, minStableFrames: cfg.minStableFrames,
+    });
+    return { ...r, quality, ...(this.isAssisted ? { assisted: true } : {}) };
   }
 
-  private step(d: Detection, sharpness: number, now: number, light?: Lighting): GateState {
+  private step(d: Detection, sharpness: number, now: number, light: Lighting | undefined, extras: FrameExtras): GateState {
     const assisted = this.isAssistedAt(now);
     const cfg = assisted ? assistConfig(this.cfg) : this.cfg;
-    const verdict = this.check(d, sharpness, light, cfg, assisted);
+    const verdict = this.check(d, sharpness, light, cfg, assisted, extras);
     const dt = this.lastT === null ? 0 : Math.max(0, Math.min(this.lock.maxStepMs, now - this.lastT));
     this.lastT = now;
-    const progress = () => Math.min(1, this.held / cfg.stableMs);
+    // Both the hold time and the run of still frames must be met; the bar shows the slower one.
+    // The bar follows the hold time; a brief blip pauses it (grace) but the run of still
+    // frames restarts, so once the time is up the bar waits just short of full for that run.
+    const progress = () => {
+      const p = Math.min(1, this.held / cfg.stableMs);
+      return p >= 1 && this.goodFrames < cfg.minStableFrames ? 0.97 : p;
+    };
     if (verdict) {
+      this.goodFrames = 0;
       // Grace: while tracking, a brief failure pauses the countdown instead of resetting it.
       if (this.tracking) {
         this.badSince ??= now;
         if (now - this.badSince < this.lock.graceMs) {
           if (d.quad && verdict.reason !== 'unstable') this.last = d.quad;
-          return { ok: false, reason: 'unstable', message: 'Hold steady…', progress: progress() };
+          return { ok: false, reason: 'unstable', message: verdict.reason === 'glare' || verdict.reason === 'blurry' ? verdict.message : MSG.steady, progress: progress() };
         }
       }
       const keepLast = d.quad;
@@ -186,16 +225,17 @@ export class CaptureGate {
     this.badSince = null;
     this.last = d.quad;
     this.heldQuad = d.quad;
-    if (!this.tracking) { this.tracking = true; this.held = 0; }
+    if (!this.tracking) { this.tracking = true; this.held = 0; this.goodFrames = 0; }
     else this.held += dt;
-    if (this.held >= cfg.stableMs) return { ok: true, message: 'Captured', progress: 1 };
-    return { ok: false, reason: 'unstable', message: 'Hold steady…', progress: progress() };
+    this.goodFrames++;
+    if (this.held >= cfg.stableMs && this.goodFrames >= cfg.minStableFrames) return { ok: true, message: 'Captured', progress: 1 };
+    return { ok: false, reason: 'unstable', message: MSG.steady, progress: progress() };
   }
 
   private isAssistedAt(now: number) { return this.assistForced || (this.seenSince !== null && now - this.seenSince >= this.assist.afterMs); }
 
   /** Per-frame checks; enter thresholds before tracking, looser stay thresholds after. Null = pass. */
-  private check(d: Detection, sharpness: number, light: Lighting | undefined, cfg: GateConfig, assisted: boolean): { reason: string; message: string } | null {
+  private check(d: Detection, sharpness: number, light: Lighting | undefined, cfg: GateConfig, assisted: boolean, extras: FrameExtras = {}): { reason: string; message: string } | null {
     const fail = (reason: string, message: string) => ({ reason, message });
     const t = this.tracking;
     const maxTilt = t ? Math.max(cfg.maxPerspectiveDeg, this.lock.tiltStay) : cfg.maxPerspectiveDeg;
@@ -217,11 +257,15 @@ export class CaptureGate {
     const gm = guidanceMetrics(d.quad, d.width, d.height);
     if (Math.max(Math.abs(gm.dx), Math.abs(gm.dy)) > maxOff) return fail('off_centre', 'Centre the card in the frame');
     if (light && light.meanLuma < cfg.minLuma) return fail('low_light', 'Need more light');
-    if (light && light.glare > cfg.maxGlare) return fail('glare', GLARE_MESSAGE);
-    if (light && (light.edgeGlare ?? 0) > cfg.maxEdgeGlare) return fail('glare', 'Glare on the sleeve edge. ' + GLARE_MESSAGE);
+    if (light && light.glare > cfg.maxGlare) return fail('glare', glareMessage(light.glareAt));
+    if (light && (light.edgeGlare ?? 0) > cfg.maxEdgeGlare) return fail('glare', glareMessage(light.glareAt, true));
     const diag = Math.hypot(d.width, d.height);
-    if (this.last && quadDelta(this.last, d.quad) > maxJitter * diag) { this.last = d.quad; return fail('unstable', 'Hold steady…'); }
-    if (sharpness < cfg.minSharpness) return fail('blurry', 'Focusing… hold still');
+    if (this.last && quadDelta(this.last, d.quad) > maxJitter * diag) { this.last = d.quad; return fail('unstable', MSG.steady); }
+    // Whole frame must be still too (catches the phone drifting while the card outline is smoothed).
+    const maxMotion = t ? Math.max(cfg.maxMotion, this.lock.motionStay) : cfg.maxMotion;
+    if (extras.motion !== undefined && Number.isFinite(extras.motion) && extras.motion > maxMotion) return fail('unstable', MSG.steady);
+    if (sharpness < cfg.minSharpness) return fail('blurry', MSG.steady);
+    if (cfg.cornerCheck && extras.cornerBlurry) return fail('blurry', MSG.steady);
     return null;
   }
 }

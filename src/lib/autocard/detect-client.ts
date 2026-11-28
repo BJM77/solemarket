@@ -2,6 +2,7 @@ import type { Background } from './detect';
 import { analyseFrame, type FrameAnalysis } from './frame-analysis';
 import type { Sleeve } from './sleeve';
 import type { Roi } from './ghost-guide';
+import { MotionMeter } from './quality';
 
 export interface WorkerRequest { id: number; w: number; h: number; bg: Background; sleeve: Sleeve; roi?: Roi | null; buffer?: ArrayBuffer; bitmap?: ImageBitmap }
 export type WorkerResponse = { id: number; ok: true; result: FrameAnalysis } | { id: number; ok: false; error: string };
@@ -18,6 +19,7 @@ export class DetectClient {
   private useBitmap = false;
   /** Set when the worker failed and analysis moved to the main thread. */
   workerFailed = false;
+  private motion = new MotionMeter(); // main-thread fallback only (the worker keeps its own)
   private answered = false; // first reply received (the first one waits longer: the worker script may still be loading)
   constructor(factory?: () => Worker, private timeoutMs = 2000) {
     try {
@@ -68,7 +70,10 @@ export class DetectClient {
       } catch { this.useBitmap = false; }
     }
     ctx.drawImage(video, 0, 0, w, h);
-    return analyseFrame(ctx.getImageData(0, 0, w, h).data, w, h, bg, sleeve, roi);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const res = analyseFrame(px, w, h, bg, sleeve, roi);
+    res.motion = this.motion.update(px, w, h);
+    return res;
   }
 
   dispose() { this.worker?.terminate(); this.worker = null; this.pending.forEach((cb) => cb(null)); this.pending.clear(); }

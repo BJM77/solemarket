@@ -4,6 +4,7 @@ import { storage } from "./config";
 import { auth } from "./config";
 import imageCompression from "browser-image-compression";
 import { IMAGE_VARIANT_WIDTHS, MASTER_MAX_DIMENSION, IMAGE_CACHE_CONTROL, variantPath, safeWebpFilename } from "@/lib/images/variants";
+import { planCaptureOriginals, settleWithin, type OriginalSide } from "@/lib/autocard/originals";
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB (matches storage.rules)
 const COMPRESSION_OPTIONS = {
@@ -92,6 +93,35 @@ export async function uploadImages(
 
 
 // Uploads files to a general 'media-library' folder
+/**
+ * Best effort: upload the untouched full-res capture stills (JPEG, not resized or converted)
+ * to products/{uid}/originals/. Returns their download URLs in front, back order. Never
+ * throws: a missing or failed original must not stop the listing being saved.
+ */
+export async function uploadCaptureOriginals(
+  uid: string,
+  stills: Partial<Record<OriginalSide, Promise<Blob | null> | Blob | null | undefined>>,
+): Promise<string[]> {
+  try {
+    const [front, back] = await Promise.all([settleWithin(Promise.resolve(stills.front ?? null)), settleWithin(Promise.resolve(stills.back ?? null))]);
+    const plan = planCaptureOriginals(uid, { front, back });
+    const urls = await Promise.all(plan.map(async (o) => {
+      try {
+        const r = ref(storage, o.path);
+        await uploadBytes(r, o.blob, { cacheControl: IMAGE_CACHE_CONTROL, contentType: 'image/jpeg' });
+        return await getDownloadURL(r);
+      } catch (e) {
+        console.warn(`[AutoCard] Original ${o.side} upload failed`, e);
+        return null;
+      }
+    }));
+    return urls.filter((u): u is string => !!u);
+  } catch (e) {
+    console.warn('[AutoCard] Originals upload skipped', e);
+    return [];
+  }
+}
+
 export async function uploadMedia(files: File[]): Promise<string[]> {
   const uploadPromises = files.map(async (file) => {
     const safeFilename = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');

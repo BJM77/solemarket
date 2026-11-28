@@ -62,6 +62,34 @@ export function maxAreaQuad(hull: Pt[]): Pt[] | null {
 }
 
 /**
+ * Rotation-robust corner order: [TL, TR, BR, BL], clockwise on screen.
+ * Corners are sorted by angle around the centroid (never by y, which swaps corners once a
+ * card is turned towards 45 degrees), then rotated so the first edge is the TOP short edge:
+ * the short pair is chosen from averaged opposite sides, and of those two edges the one whose
+ * midpoint is higher on screen is the top. A near-square quad uses the highest edge.
+ * Works for any input order. Null for fewer/more than 4 points or a degenerate quad.
+ */
+export function orderCorners(q: Pt[]): Quad | null {
+  if (q.length !== 4 || q.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  const c = { x: q.reduce((s, p) => s + p.x, 0) / 4, y: q.reduce((s, p) => s + p.y, 0) / 4 };
+  // y points down, so increasing atan2 walks clockwise on screen.
+  const cw = [...q].sort((a, b) => Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x));
+  if (polygonArea(cw) < 1e-6) return null;
+  const len = [0, 1, 2, 3].map((i) => dist(cw[i], cw[(i + 1) % 4]));
+  const pairA = (len[0] + len[2]) / 2, pairB = (len[1] + len[3]) / 2;
+  const square = Math.min(pairA, pairB) / Math.max(pairA, pairB) > 0.97;
+  const cand = square ? [0, 1, 2, 3] : pairA < pairB ? [0, 2] : [1, 3];
+  const mid = (i: number) => ({ x: (cw[i].x + cw[(i + 1) % 4].x) / 2, y: (cw[i].y + cw[(i + 1) % 4].y) / 2 });
+  // Highest midpoint wins; an exact tie (card turned a full 90 degrees) prefers the left edge.
+  let top = cand[0];
+  for (const i of cand.slice(1)) {
+    const a = mid(i), b = mid(top);
+    if (a.y < b.y - 1e-9 || (Math.abs(a.y - b.y) <= 1e-9 && a.x < b.x)) top = i;
+  }
+  return [cw[top], cw[(top + 1) % 4], cw[(top + 2) % 4], cw[(top + 3) % 4]];
+}
+
+/**
  * Deterministic portrait orientation (Ben's rule): cards are always portrait and never
  * rotated more than 90 degrees, so the TOP edge is the short edge whose midpoint is
  * higher in the frame. Returns [TL, TR, BR, BL] clockwise on screen, or null if the
@@ -69,20 +97,11 @@ export function maxAreaQuad(hull: Pt[]): Pt[] | null {
  */
 export function orderPortrait(q: Pt[]): Quad | null {
   if (q.length !== 4) return null;
-  // Sort corners clockwise on screen around the centroid.
-  const c = { x: q.reduce((s, p) => s + p.x, 0) / 4, y: q.reduce((s, p) => s + p.y, 0) / 4 };
-  const cw = [...q].sort((a, b) => Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x));
-  // edges e_i = cw[i] -> cw[i+1]
-  const len = [0, 1, 2, 3].map((i) => dist(cw[i], cw[(i + 1) % 4]));
-  const pairA = (len[0] + len[2]) / 2; // edges 0 and 2 are opposite
-  const pairB = (len[1] + len[3]) / 2;
-  const shortIdx = pairA < pairB ? [0, 2] : [1, 3];
-  const shortLen = Math.min(pairA, pairB), longLen = Math.max(pairA, pairB);
-  if (shortLen / longLen > 0.9) return null; // near-square: cannot be a portrait card
-  const midY = (i: number) => (cw[i].y + cw[(i + 1) % 4].y) / 2;
-  const top = midY(shortIdx[0]) <= midY(shortIdx[1]) ? shortIdx[0] : shortIdx[1];
-  // Clockwise on screen with y down: walking top edge goes left -> right.
-  const tl = cw[top], tr = cw[(top + 1) % 4], br = cw[(top + 2) % 4], bl = cw[(top + 3) % 4];
+  const o = orderCorners(q);
+  if (!o) return null;
+  const [tl, tr, br, bl] = o;
+  const shortLen = (dist(tl, tr) + dist(bl, br)) / 2, longLen = (dist(tl, bl) + dist(tr, br)) / 2;
+  if (shortLen / longLen > 0.9) return null; // near-square (or landscape): cannot be a portrait card
   // Portrait check: the top (short) edge must be closer to horizontal than vertical and
   // lie in the upper half of the quad. This rejects landscape quads deterministically.
   if (Math.abs(tr.y - tl.y) >= Math.abs(tr.x - tl.x)) return null;

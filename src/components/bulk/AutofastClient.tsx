@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/firebase';
-import AutoCardCapture from '@/components/autocard/AutoCardCapture';
+import AutoCardCapture, { type PairOriginals } from '@/components/autocard/AutoCardCapture';
 import ScannerErrorBoundary from '@/components/autocard/ScannerErrorBoundary';
 import { TaskQueue, type TaskState } from '@/lib/bulk/queue';
 import { createCardDraft } from '@/lib/bulk/process-card';
@@ -19,19 +19,19 @@ export default function AutofastClient() {
   const router = useRouter();
   const [states, setStates] = useState<Record<string, TaskState<Result>>>({});
   const [reviewing, setReviewing] = useState(false);
-  const jobs = useRef(new Map<string, { front: Blob; back: Blob }>());
+  const jobs = useRef(new Map<string, { front: Blob; back: Blob; originals?: PairOriginals }>());
   const queueRef = useRef<TaskQueue<Result> | null>(null);
   if (!queueRef.current) queueRef.current = new TaskQueue<Result>({ concurrency: 3, retries: 1, onUpdate: (s) => setStates((c) => ({ ...c, [s.id]: s })) });
 
   const run = useCallback((id: string) => {
     const j = jobs.current.get(id);
-    if (j && user) queueRef.current!.add(id, () => createCardDraft(user.uid, j.front, j.back));
+    if (j && user) queueRef.current!.add(id, () => createCardDraft(user.uid, j.front, j.back, {}, j.originals));
   }, [user]);
 
-  const onPair = useCallback((front: Blob, back: Blob) => {
+  const onPair = useCallback((front: Blob, back: Blob, originals?: PairOriginals) => {
     if (!user) { router.push('/sign-in?redirect=/sell/autofast'); return; }
     const id = `a${++seq}`;
-    jobs.current.set(id, { front, back });
+    jobs.current.set(id, { front, back, originals });
     run(id);
   }, [user, router, run]);
 

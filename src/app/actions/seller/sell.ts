@@ -66,6 +66,8 @@ export interface DraftListingData {
     authentication?: string;
     authenticationNumber?: string;
     signer?: string;
+    /** Untouched full-res capture stills (AutoCard / Autofast), front then back. Not shown on the listing. */
+    captureOriginalUrls?: string[];
 }
 
 /**

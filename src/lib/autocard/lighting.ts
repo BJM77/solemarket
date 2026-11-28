@@ -1,4 +1,4 @@
-import type { Quad } from './geometry';
+import { applyH, homography, type Quad } from './geometry';
 
 export interface Lighting {
   /**
@@ -15,6 +15,11 @@ export interface Lighting {
   meanLuma: number;
   /** median luma over the card */
   medianLuma: number;
+  /**
+   * Where the largest glare blob sits on the card, in card coordinates (u across from the
+   * left edge, v down from the top edge, both 0..1). Only set when `glare` > 0.
+   */
+  glareAt?: { u: number; v: number };
 }
 
 /** Smallest blob that counts as glare, as a share of card pixels (smaller = sparkle). */
@@ -73,15 +78,16 @@ export function analyseLighting(g: Uint8Array, w: number, h: number, quad: Quad)
   // sparkle is many tiny specks that never join into a sizeable blob.
   const lab = new Int32Array(bw * bh), stack = new Int32Array(bw * bh);
   const hot = (i: number) => zone[i] !== 0 && g[(y0 + ((i / bw) | 0)) * w + x0 + (i % bw)] >= thr;
-  let best = 0, bestEdge = 0, cur = 0;
+  let best = 0, bestEdge = 0, cur = 0, bestSx = 0, bestSy = 0;
   for (let s0 = 0; s0 < zone.length; s0++) {
     if (lab[s0] || !hot(s0)) continue;
     cur++;
-    let sp = 0, size = 0, edge = 0;
+    let sp = 0, size = 0, edge = 0, sx = 0, sy = 0;
     stack[sp++] = s0; lab[s0] = cur;
     while (sp) {
       const i = stack[--sp]; size++; if (zone[i] === 2) edge++;
       const cx = i % bw, cy = (i / bw) | 0;
+      sx += cx; sy += cy;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const nx = cx + dx, ny = cy + dy;
@@ -90,11 +96,20 @@ export function analyseLighting(g: Uint8Array, w: number, h: number, quad: Quad)
         if (!lab[j] && hot(j)) { lab[j] = cur; stack[sp++] = j; }
       }
     }
-    if (size > best) best = size;
+    if (size > best) { best = size; bestSx = sx / size; bestSy = sy / size; }
     if (size >= n * GLARE_MIN_BLOB && edge > bestEdge) bestEdge = edge;
   }
   const glare = best >= Math.max(4, n * GLARE_MIN_BLOB) ? best / n : 0;
-  return { glare, edgeGlare: nEdge ? bestEdge / nEdge : 0, clippedShare: clipped / n, meanLuma: sum / n, medianLuma: med };
+  const out: Lighting = { glare, edgeGlare: nEdge ? bestEdge / nEdge : 0, clippedShare: clipped / n, meanLuma: sum / n, medianLuma: med };
+  if (glare > 0) {
+    try {
+      // Frame -> card (unit square) so "top-left" means the card's own top-left.
+      const H = homography(quad, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]);
+      const p = applyH(H, { x: x0 + bestSx + 0.5, y: y0 + bestSy + 0.5 });
+      out.glareAt = { u: Math.min(1, Math.max(0, p.x)), v: Math.min(1, Math.max(0, p.y)) };
+    } catch { /* degenerate quad: no position */ }
+  }
+  return out;
 }
 
 /**
