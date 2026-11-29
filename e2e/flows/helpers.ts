@@ -149,7 +149,7 @@ export async function setUserPhone(uid: string, phoneNumber: string | null) {
 export async function seedNavListings() {
   const { db, admin } = await emulatorDb();
   const base = {
-    sellerId: 'e2e-seller', sellerName: 'E2E Seller', category: 'Sneakers', condition: 'New', size: 'US 10',
+    sellerId: 'e2e-seller', sellerName: 'E2E Seller', category: 'Sneakers', subCategory: 'E2ENavLine', condition: 'New', size: 'US 10',
     quantity: 1, imageUrls: ['/placeholder.png'], description: 'Seeded for the listing nav e2e.',
     acceptsPayId: true, acceptsCash: true, status: 'available', isDraft: false, isPrivate: false,
   };

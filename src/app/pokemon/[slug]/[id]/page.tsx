@@ -13,6 +13,8 @@ import { determineProductStorefrontId, STOREFRONTS } from '@/config/storefronts'
 import { pokemonPublicUrl } from '@/lib/storefront-routing';
 import ScrollListingToTop from '@/components/navigation/scroll-listing-to-top';
 import { ListingDetailsFallback } from '@/components/products/ListingDetailsFallback';
+import { PrimeListingNav } from '@/components/products/PrimeListingNav';
+import { seedDirectNeighborsFromProduct } from '@/lib/listing-nav/fetch-page';
 
 /**
  * Pokémon / TCG listing page inside the Pokémon storefront shell. On pokemon.benched.au,
@@ -97,15 +99,17 @@ export default async function PokemonListingPage({ params }: Props) {
   if (requested !== canonicalPath && requested !== titleOnlyPath) permanentRedirect(canonicalPath);
 
   const { getSimilarProductsByCategory } = await import('@/app/actions/marketplace/products');
-  const [similarProducts, sellerInfo] = await Promise.all([
+  const [similarProducts, sellerInfo, navSeed] = await Promise.all([
     getSimilarProductsByCategory(id, product.category, 12),
     product.sellerId ? getPublicSellerInfo(product.sellerId).catch(() => null) : Promise.resolve(null),
+    seedDirectNeighborsFromProduct(product).catch(() => null),
   ]);
   const related = (similarProducts || []).filter((p: any) => determineProductStorefrontId(p) === 'pokemon').slice(0, 6);
 
   return (
     <>
       <ScrollListingToTop />
+      {navSeed && <PrimeListingNav seed={navSeed} />}
       <meta property="og:type" content="product" />
       <ProductSchema
         product={product}
