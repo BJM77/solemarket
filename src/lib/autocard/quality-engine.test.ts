@@ -8,7 +8,8 @@ import { analyseFrame } from './frame-analysis';
 import { CaptureGate, DEFAULT_GATE, LOCK } from './gate';
 import { guideRoi } from './ghost-guide';
 import { analyseLighting } from './lighting';
-import { rectifyCard } from './rectify';
+import { CARD_BORDER_MM, paddedOutputSize, rectifyCard } from './rectify';
+import { warpQuad } from './warp';
 import { MAX_UNIT } from './hires-capture';
 import {
   cardSharpness, glareMessage, glareRegion, manualShotIssue, MANUAL_MIN_SHARP, MotionMeter, motionBetween, motionThumb,
@@ -78,36 +79,72 @@ function rotatedCardScene(deg: number, W = 800, H = 800) {
   }
   return { px, W, H, q };
 }
-describe('rectifyCard (homography to native resolution)', () => {
-  it('straightens a card rotated 30° upright, 63:88, at its own size (no upscale)', () => {
+describe('rectifyCard (homography to native resolution, with a 3 mm border)', () => {
+  it('straightens a card rotated 30° upright at its own size, card exactly 63:88 inside a 3 mm border', () => {
     const { px, W, H, q } = rotatedCardScene(30);
     const shuffled = [q[2], q[0], q[3], q[1]] as Quad;
     const r = rectifyCard(px, W, H, shuffled);
-    expect(r.ow / r.oh).toBeCloseTo(63 / 88, 5);
-    expect(r.oh).toBeLessThanOrEqual(352); // never larger than the card in the photo
-    expect(r.oh).toBeGreaterThanOrEqual(352 - 88);
+    const cw = r.cardRect.x1 - r.cardRect.x0, ch = r.cardRect.y1 - r.cardRect.y0;
+    expect(cw / ch).toBeCloseTo(63 / 88, 5);
+    expect(ch).toBeLessThanOrEqual(352); // card never larger than in the photo
+    expect(ch).toBeGreaterThanOrEqual(352 - 88);
+    // same pad in mm on every side: 3/63 of the card width = 3/88 of its height
+    expect(r.cardRect.x0).toBe(r.cardRect.y0);
+    expect(r.ow - r.cardRect.x1).toBe(r.cardRect.x0);
+    expect(r.oh - r.cardRect.y1).toBe(r.cardRect.y0);
+    expect(r.cardRect.x0 / cw).toBeCloseTo(CARD_BORDER_MM / 63, 5);
+    expect(r.ow / r.oh).toBeCloseTo(69 / 94, 5);
     const at = (x: number, y: number) => { const i = (y * r.ow + x) * 4; return [r.px[i], r.px[i + 1], r.px[i + 2]]; };
-    expect(at(r.ow >> 1, 8)[0]).toBeGreaterThan(180); // red band on top
-    expect(at(r.ow >> 1, r.oh - 8)[2]).toBeGreaterThan(180); // blue band at the bottom
+    const p = r.cardRect.x0;
+    expect(at(r.ow >> 1, p + 8)[0]).toBeGreaterThan(180); // red band at the top of the card
+    expect(at(r.ow >> 1, r.cardRect.y1 - 8)[2]).toBeGreaterThan(180); // blue band at the bottom
     expect(at(r.ow >> 1, r.oh >> 1)).toEqual([120, 120, 120]);
+    // the border shows the bench around the card on all four sides
+    for (const [x, y] of [[r.ow >> 1, 2], [r.ow >> 1, r.oh - 3], [2, r.oh >> 1], [r.ow - 3, r.oh >> 1]]) expect(at(x, y)).toEqual([230, 230, 230]);
   });
-  it('is capped for huge cards and keeps full detail (not 744 x 1039)', () => {
+  it('border past the photo edge repeats the edge instead of garbage', () => {
+    // card fills the whole frame: every border pixel lies outside the source
+    const W = 189, H = 264, px = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; px[i] = 200; px[i + 1] = x < 95 ? 50 : 150; px[i + 2] = 10; px[i + 3] = 255; }
+    const r = rectifyCard(px, W, H, rect(0, 0, W, H));
+    for (let i = 0; i < r.px.length; i += 4) { expect(r.px[i]).toBe(200); expect(r.px[i + 2]).toBe(10); expect(r.px[i + 3]).toBe(255); }
+    const at = (x: number, y: number) => r.px[(y * r.ow + x) * 4 + 1];
+    expect(at(0, 0)).toBe(50); expect(at(r.ow - 1, r.oh - 1)).toBe(150); // nearest edge colour
+  });
+  it('padded output stays inside the 1890 x 2640 cap and keeps full detail', () => {
     const big = rectifyCard(new Uint8ClampedArray(4000 * 4000 * 4), 4000, 4000, rect(100, 100, 100 + 63 * 50, 100 + 88 * 40));
-    expect(big.oh).toBe(MAX_UNIT * 88);
-    expect(big.ow).toBe(MAX_UNIT * 63);
-    const mid = rectifyCard(new Uint8ClampedArray(3000 * 3000 * 4), 3000, 3000, rect(0, 0, 63 * 20, 88 * 20));
-    expect([mid.ow, mid.oh]).toEqual([1260, 1760]);
+    expect(big.ow).toBeLessThanOrEqual(MAX_UNIT * 63);
+    expect(big.oh).toBeLessThanOrEqual(MAX_UNIT * 88);
+    expect([big.ow, big.oh]).toEqual([27 * 69, 27 * 94]);
+    const mid = rectifyCard(new Uint8ClampedArray(3000 * 3000 * 4), 3000, 3000, rect(400, 400, 400 + 63 * 20, 400 + 88 * 20));
+    expect([mid.ow, mid.oh]).toEqual([20 * 69, 20 * 94]);
+    expect(mid.cardRect).toEqual({ x0: 60, y0: 60, x1: 60 + 1260, y1: 60 + 1760 });
+    expect(paddedOutputSize(rect(0, 0, 63 * 20, 88 * 20), 0)).toMatchObject({ ow: 1260, oh: 1760, pad: 0 });
   });
   it('rejects a degenerate quad', () => {
     expect(() => rectifyCard(new Uint8ClampedArray(16), 2, 2, [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 0 }, { x: 1, y: 1 }] as Quad)).toThrow();
   });
-  it('slab-1 still: native-size straightened card from the full-resolution screenshot', async () => {
+  it('slab-1 still: native-size card plus the holder around it in the border', async () => {
     const { data, info } = await sharp(path.join(NOTES, 'slab-1.jpg')).extract({ left: 111, top: 0, width: 962, height: 1663 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const src = new Uint8ClampedArray(data.buffer, data.byteOffset, data.length);
     const k = 962 / 320; // fixture card rect is in the 320 px copy
     const q = rect(37 * k, 119 * k, 303 * k, 479 * k);
-    const r = rectifyCard(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), info.width, info.height, q);
-    expect(r.oh).toBeGreaterThan(1039); // more detail than the sample code's fixed 744 x 1039
-    expect(r.oh).toBeLessThanOrEqual(Math.round(360 * k));
+    const r = rectifyCard(src, info.width, info.height, q);
+    const ch = r.cardRect.y1 - r.cardRect.y0;
+    expect(ch).toBeGreaterThan(1039); // more detail than the sample code's fixed 744 x 1039
+    expect(ch).toBeLessThanOrEqual(Math.round(360 * k));
+    // the card part is exactly the unpadded warp of the same quad (the border is extra, not a shrink)
+    const plain = warpQuad(src, info.width, info.height, r.quad, r.cardRect.x1 - r.cardRect.x0, ch);
+    let diff = 0, n = 0;
+    for (let y = 10; y < ch - 10; y += 37) for (let x = 10; x < r.cardRect.x1 - r.cardRect.x0 - 10; x += 29) {
+      const a = (y * (r.cardRect.x1 - r.cardRect.x0) + x) * 4, b = ((y + r.cardRect.y0) * r.ow + x + r.cardRect.x0) * 4;
+      diff += Math.abs(plain[a] - r.px[b]); n++;
+    }
+    expect(diff / n).toBeLessThan(2);
+    // card-only checks still read the card, not the border: the unpadded validation copy passes
+    // and card sharpness from the source quad is unchanged by the border
+    const g = toGray(src, info.width, info.height);
+    expect(cardSharpness(g, info.width, info.height, r.quad).overall).toBeCloseTo(cardSharpness(g, info.width, info.height, q).overall, 6);
   });
 });
 
