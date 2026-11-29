@@ -1,5 +1,6 @@
 
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -8,7 +9,7 @@ import { TakedownForm } from '@/components/legal/TakedownForm';
 export const metadata: Metadata = {
   title: 'Report infringement',
   description: 'Report a counterfeit, trademark or copyright issue on a Benched listing.',
-  alternates: { canonical: '/report-infringement' },
+  alternates: pageAlternates('/report-infringement'),
 };
 
 export default function ReportInfringementPage() {

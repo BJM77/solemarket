@@ -1,4 +1,5 @@
 import { getSellersAction } from '@/app/actions/seller/seller-actions';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { SellerHubLinks } from '@/components/sellers/SellerHubLinks';
 export const metadata = {
     title: 'Seller Hub & Our Sellers',
     description: 'Manage and upload your Benched listings, and browse our community of verified sellers.',
-    alternates: { canonical: '/sellers' },
+    alternates: pageAlternates('/sellers'),
 };
 
 export default async function SellersPage() {

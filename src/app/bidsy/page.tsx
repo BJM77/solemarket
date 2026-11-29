@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
 import { getProducts } from '@/services/product-service';
 
 export const metadata: Metadata = {
   title: 'Bidsy: Make an Offer on Unpriced Items',
   description: 'Bidsy on Benched: sneakers and basketball cards listed without a fixed price. Make the seller an offer.',
-  alternates: { canonical: '/bidsy' },
+  alternates: pageAlternates('/bidsy'),
 };
 
 export default async function UntimedPage({

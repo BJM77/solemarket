@@ -54,23 +54,28 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/_next/image', '/api/og-proxy', '/api/ai-feed', '/api/feeds/google-merchant'],
+        allow: ['/', '/_next/image', '/api/og-proxy', '/api/ai-feed', '/api/feeds/google-merchant', '/llms.txt', '/llms-full.txt'],
         disallow: privateAndAppRoutes,
       },
       {
         userAgent: [
-          'GPTBot', 
-          'ChatGPT-User', 
-          'ClaudeBot', 
-          'Claude-Web', 
-          'PerplexityBot', 
-          'Applebot-Extended', 
-          'Google-Extended', 
+          'GPTBot',
+          'OAI-SearchBot',
+          'ChatGPT-User',
+          'ClaudeBot',
+          'Claude-User',
+          'Claude-SearchBot',
+          'Claude-Web',
+          'PerplexityBot',
+          'Perplexity-User',
+          'Applebot-Extended',
+          'Google-Extended',
           'GoogleOther',
           'cohere-ai',
-          'Meta-ExternalAgent'
+          'Meta-ExternalAgent',
+          'CCBot',
         ],
-        allow: ['/', '/api/ai-feed'],
+        allow: ['/', '/api/ai-feed', '/llms.txt', '/llms-full.txt'],
         disallow: privateAndAppRoutes,
       }
     ],

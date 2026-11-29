@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ShieldCheck, Eye, Users, MessageSquare } from "lucide-react";
@@ -6,7 +7,7 @@ import { ShieldCheck, Eye, Users, MessageSquare } from "lucide-react";
 export const metadata: Metadata = {
   title: "Buyer & Seller Safety Tips",
   description: "How to buy and sell safely on Benched: check listings and seller reviews, keep messages on Benched and meet in public places for local pickups.",
-  alternates: { canonical: "/safety-tips" },
+  alternates: pageAlternates("/safety-tips"),
 };
 
 const safetyTips = [

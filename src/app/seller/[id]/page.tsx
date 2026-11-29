@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import type { Product, UserProfile } from '@/lib/types';
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: path },
+    alternates: pageAlternates(path),
     // A storefront with nothing for sale is thin content; keep it out of search until it has stock.
     ...(n === 0 ? { robots: { index: false, follow: true } } : {}),
     openGraph: pageOpenGraph({ title, description, path, type: 'website', ...(image ? { images: [{ url: image }] } : {}) }),

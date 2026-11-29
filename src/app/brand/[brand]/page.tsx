@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
 import { isKnownBrand, brandDisplayName } from '@/lib/seo/brands';
 import { brandHasListings } from '@/lib/seo/brand-exists';
@@ -29,9 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: {
-      canonical: `https://benched.au${path}`,
-    },
+    alternates: pageAlternates(`https://benched.au${path}`),
     ...(known && live.length > 0 ? {} : { robots: { index: false, follow: true } }),
     openGraph: pageOpenGraph({ title, description, path }),
   };

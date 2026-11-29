@@ -1,5 +1,6 @@
 import type { Product } from '@/lib/types';
 import { isSneakerCategory } from '@/lib/constants/marketplace';
+import { listingSeoState } from './listing-status';
 import { metaDescription } from './text';
 
 /** Target <title> length before the site-wide " | Benched" suffix. */
@@ -121,6 +122,21 @@ export function listingSeoDescription(
     ? ` – $${Number.isInteger(priceNum) ? priceNum : priceNum.toFixed(2)} AUD`
     : '';
 
+  const availability = listingSeoState(product.status, product.quantity).availability;
+  const priceBare = priceText.replace(/^\s+[–-]\s+/, '');
+
+  const closeLive = ` on Benched (${delivery}). Pay the seller directly by PayID or cash.`;
+  const closeSold = ` was listed${priceBare ? ` at ${priceBare}` : ''} on Benched (${delivery}). This listing has sold.`;
+  const closeOos = `${priceText} on Benched (${delivery}). This listing is currently out of stock.`;
+
+  const sentence = (titleAndSpecs: string) => {
+    if (availability === 'https://schema.org/SoldOut') return `${titleAndSpecs}${closeSold}`;
+    if (availability === 'https://schema.org/OutOfStock' || availability === 'https://schema.org/Discontinued') {
+      return `${titleAndSpecs}${closeOos}`;
+    }
+    return `Buy ${titleAndSpecs}${priceText}${closeLive}`;
+  };
+
   if (isShoe) {
     const specs = [
       product.size ? formatShoeSizeLabel(product.size) : null,
@@ -128,8 +144,7 @@ export function listingSeoDescription(
       product.styleCode ? clean(product.styleCode) : null,
     ].filter(Boolean);
     const specStr = specs.length ? ` (${specs.join(', ')})` : '';
-    const base = `Buy ${clean(product.title)}${specStr}${priceText} on Benched (${delivery}). Pay the seller directly by PayID or cash.`;
-    return metaDescription(base);
+    return metaDescription(sentence(`${clean(product.title)}${specStr}`));
   }
 
   const cardSpecs = [
@@ -142,8 +157,7 @@ export function listingSeoDescription(
       : product.condition || null,
   ].filter(Boolean);
   const specStr = cardSpecs.length ? ` (${cardSpecs.join(', ')})` : '';
-  const base = `Buy ${clean(product.title)}${specStr}${priceText} on Benched (${delivery}). Pay the seller directly by PayID or cash.`;
-  return metaDescription(base);
+  return metaDescription(sentence(`${clean(product.title)}${specStr}`));
 }
 
 /** Manufacturers we can name confidently from a set/brand field. Longest first. */

@@ -90,4 +90,16 @@ describe('middleware storefront routing', () => {
     expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('x-middleware-rewrite')).toBeNull();
   });
+
+  it('redirects www.benched.au to the apex', async () => {
+    const res = await middleware(req('https://www.benched.au/cards?foo=1', 'www.benched.au'));
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('https://benched.au/cards?foo=1');
+  });
+  it('uses x-forwarded-host for the www redirect (App Hosting)', async () => {
+    const r = new NextRequest('https://backend.example.run.app/shoes', { headers: { host: 'backend.example.run.app', 'x-forwarded-host': 'www.benched.au' } });
+    const res = await middleware(r);
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('https://benched.au/shoes');
+  });
 });

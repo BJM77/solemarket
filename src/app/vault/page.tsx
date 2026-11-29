@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button';
 export const metadata: Metadata = {
   title: 'Benched Vault',
   description: 'Benched Vault is not currently offered. Benched does not physically authenticate or store items.',
-  alternates: { canonical: '/vault' },
+  alternates: pageAlternates('/vault'),
 };
 
 export default function VaultPage() {

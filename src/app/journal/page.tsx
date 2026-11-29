@@ -3,13 +3,12 @@ import Link from 'next/link';
 import { JOURNAL_ARTICLES } from '@/config/journal';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 
 export const metadata: Metadata = {
     title: 'Journal & Collector Guides',
     description: 'Expert authentication guides, market reports, and collector spotlights from the Benched AU editorial team.',
-    alternates: {
-        canonical: '/journal',
-    },
+    alternates: pageAlternates('/journal'),
 };
 
 export const revalidate = 3600;

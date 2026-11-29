@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { SEO_GUIDES } from '@/config/guides';
 import { Clock, User } from 'lucide-react';
@@ -7,9 +8,7 @@ import Image from 'next/image';
 export const metadata: Metadata = {
     title: 'Collector Guides & Articles',
     description: 'Expert guides, authentication tips, and market analysis for sneakerheads and card collectors in Australia.',
-    alternates: {
-        canonical: '/guides',
-    }
+    alternates: pageAlternates('/guides')
 };
 
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';

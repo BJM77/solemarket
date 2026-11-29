@@ -48,6 +48,29 @@ describe('listingSeoDescription', () => {
     expect(desc).toContain('$450 AUD');
     expect(desc).toContain('Perth, WA');
   });
+
+  it('does not pitch a sale when the listing is out of stock or sold', () => {
+    const oos = listingSeoDescription({
+      title: 'Tari Eason',
+      condition: 'Near Mint',
+      price: 2,
+      status: 'available',
+      quantity: 0,
+    } as any);
+    expect(oos).toContain('out of stock');
+    expect(oos).toContain('$2 AUD');
+    expect(oos).not.toMatch(/^Buy /);
+
+    const sold = listingSeoDescription({
+      title: 'Tari Eason',
+      condition: 'Near Mint',
+      price: 2,
+      status: 'sold',
+    } as any);
+    expect(sold).toContain('has sold');
+    expect(sold).toContain('$2 AUD');
+    expect(sold).not.toMatch(/Buy /);
+  });
 });
 
 describe('schemaBrand', () => {

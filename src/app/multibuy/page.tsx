@@ -3,6 +3,7 @@ import { getBundleListings, getPublicBundles } from '@/app/actions/marketplace/b
 import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getProducts } from '@/services/product-service';
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { getTierSettings } from '@/app/actions/marketplace/tier-actions';
 import { BUNDLE_TIERS, TIER_LABEL, TIER_GROUPS, isBundleTier, multibuyFilterState, tierOfferText, type BundleTier, type TierGroup } from '@/lib/tier-bundles';
@@ -11,9 +12,7 @@ import { X } from 'lucide-react';
 export const metadata: Metadata = {
     title: 'Multibuy Deals',
     description: 'Shop items with bulk discounts. Buy more, save more on sneakers, trading cards and collectibles.',
-    alternates: {
-        canonical: '/multibuy',
-    },
+    alternates: pageAlternates('/multibuy'),
     openGraph: {
         title: 'Multibuy Deals',
         description: 'Shop items with bulk discounts. Buy more, save more.',
