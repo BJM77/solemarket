@@ -41,3 +41,19 @@ export function contextFromProduct(p: { category?: string; subCategory?: unknown
   if (sub) ctx.subCategory = sub;
   return ctx;
 }
+
+/**
+ * From a newest-first list (the same order as the createdAt-desc browse query),
+ * the ads "above" the current one are the ones that appeared before it.
+ * Those are the Previous listings for a direct/shared/refreshed open.
+ * If the current id has not been reached yet, every item seen so far is above it.
+ * Sold, draft and unavailable ads should already have been left out of `newestFirst`.
+ */
+export function collectAdsAboveCurrent<T extends { id: string }>(
+  newestFirst: T[],
+  currentId: string,
+): { above: T[]; found: boolean } {
+  const i = newestFirst.findIndex((e) => e?.id === currentId);
+  if (i < 0) return { above: newestFirst.filter((e) => e?.id), found: false };
+  return { above: newestFirst.slice(0, i).filter((e) => e?.id), found: true };
+}
