@@ -1,16 +1,24 @@
 name: Expire requests and holds
 
-# Free scheduler: marks purchase requests the seller didn't answer within 24h (and counter-offers
+# Marks purchase requests the seller didn't answer within 24h (and counter-offers
 # the buyer didn't answer within 24h) as expired, and tidies older unpaid 30-minute holds.
-# No email. Requests already read as expired even if this doesn't run. Seller-accepted requests
-# are never auto-relisted: the seller decides.
+# No email. Requests already read as expired even if this doesn't run. 30-minute cart and
+# PayID holds also free the item on read, so other buyers are not kept waiting. This job
+# mainly writes the expired status and tells the seller in-app (and by push) that an unpaid
+# order was cancelled — that notice may arrive up to 6 hours after the hold ended.
+# Seller-accepted requests are never auto-relisted: the seller decides.
+# Slowed from every 10 minutes so scheduled jobs stay within the free GitHub Actions minutes.
 on:
   schedule:
-    - cron: '3,13,23,33,43,53 * * * *'
+    - cron: '3 */6 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: expire-requests
+  cancel-in-progress: true
 
 jobs:
   run:

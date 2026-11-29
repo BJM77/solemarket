@@ -1,14 +1,18 @@
 name: Uptime
 
-# Free monitoring: pings production /api/health every 15 minutes.
-# A failed run makes GitHub email the repo owner (default notification settings).
+# Pings production every hour. A failed run emails the repo owner (default notification settings).
+# Slowed from every 15 minutes so scheduled jobs stay within the free GitHub Actions minutes.
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '11 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
 
 jobs:
   ping:

@@ -17,7 +17,7 @@ const MIN_INTERVAL_MS = 60_000;
  *    auto-cancelled: the seller relists them when they choose.
  * Needs no secret: it only acts on genuinely expired orders, returns counts only, and a
  * Firestore throttle stops it running more than once a minute.
- * Called every 10 min by .github/workflows/expire-requests.yml (free). The URL keeps its old name so the job works during deploys.
+ * Called every 6 hours by .github/workflows/expire-requests.yml (free). The URL keeps its old name so the job works during deploys.
  */
 async function handle() {
     try {
