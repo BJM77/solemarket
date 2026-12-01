@@ -58,6 +58,8 @@ import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from "@/lib/utils/ui";
 import { formatPrice } from "@/lib/utils/format";
+import { safeDate } from "@/lib/utils/serialization";
+import { contactHoldEndsAt, isContactHeldByOther } from "@/lib/listings/contact-hold";
 import { loadFirebase, getIdTokenLazy as getCurrentUserIdToken } from '@/lib/firebase/lazy';
 import { useCart } from '@/context/CartContext';
 import type { Product, UserProfile } from '@/lib/types';
@@ -762,8 +764,7 @@ export default function ProductDetailsModern({
     const { setBuyAction } = useMobileNav();
     const buyNowRef = useRef(handleBuyNow);
     buyNowRef.current = handleBuyNow;
-    const navHoldExpiresAt = (product as any)?.holdExpiresAt?.toDate?.();
-    const navHeldByOther = !!navHoldExpiresAt && navHoldExpiresAt > new Date() && (product as any)?.heldBy !== user?.uid;
+    const navHeldByOther = isContactHeldByOther(product, user?.uid);
     const navIsOwner = !!user && user.uid === product?.sellerId;
     const navBuyable = !!product && !navIsOwner && !product.isReverseBidding && !product.isUntimed;
     const navBuyDisabled = !product || (product.quantity || 0) <= 0 || (!!product.status && product.status !== 'available') || navHeldByOther || isOnCheckoutHold(product as any, undefined, cartHoldId(user?.uid));
@@ -810,7 +811,8 @@ export default function ProductDetailsModern({
     // Helper to get formatted date relative to now
     const getRelativeTime = (date: any) => {
         if (!date) return '';
-        const d = date.toDate ? date.toDate() : new Date(date);
+        const d = safeDate(date);
+        if (!d) return '';
         const now = new Date();
         const diffInSeconds = Math.floor((now.getTime() - d.getTime()) / 1000);
 
@@ -1296,8 +1298,9 @@ export default function ProductDetailsModern({
                                     {(!product.isReverseBidding || user?.uid === product.sellerId) && (
                                         <div className="space-y-3">
                                             {!product.isUntimed && (product.quantity || 0) > 0 && (() => {
-                                                const holdExpiresAt = (product as any).holdExpiresAt?.toDate();
-                                                const isCurrentlyHeld = holdExpiresAt && holdExpiresAt > new Date();
+                                                // safeDate-based: the server-rendered product carries a plain { seconds } object, not a Timestamp.
+                                                const holdExpiresAt = contactHoldEndsAt(product);
+                                                const isCurrentlyHeld = !!holdExpiresAt && holdExpiresAt > new Date();
                                                 const heldByMe = (product as any).heldBy === user?.uid;
                                                 const reason = (product as any).holdReason;
 
