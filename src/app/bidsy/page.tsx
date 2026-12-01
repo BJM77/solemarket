@@ -5,7 +5,7 @@ import { getProducts } from '@/services/product-service';
 
 export const metadata: Metadata = {
   title: 'Bidsy: Make an Offer on Unpriced Items',
-  description: 'Bidsy on Benched: sneakers and basketball cards listed without a fixed price. Make the seller an offer.',
+  description: 'Bidsy on Benched lists sneakers and basketball cards without a fixed price. Make the seller an offer and pay by PayID or cash if they accept.',
   alternates: pageAlternates('/bidsy'),
 };
 

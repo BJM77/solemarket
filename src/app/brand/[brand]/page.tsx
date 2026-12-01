@@ -6,6 +6,7 @@ import { brandHasListings } from '@/lib/seo/brand-exists';
 import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getBrandListings } from '@/lib/seo/landing-listings.server';
 import { pageOpenGraph } from '@/lib/seo/og';
+import { brandLandingDescription } from '@/lib/seo/page-descriptions';
 
 // The grid reads search params, so render per request (listings come from a cached read).
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const known = isKnownBrand(brand);
 
   const title = `Buy ${displayBrand} in Australia`;
-  const description = `${displayBrand} listings from Australian sellers on Benched. Pay the seller directly by PayID or cash on pickup.`;
+  const description = brandLandingDescription(displayBrand);
   const path = `/brand/${brand.toLowerCase()}`;
   // Only curated brand pages with live stock are indexable; arbitrary /brand/<anything> URLs are not.
   const live = known ? await getBrandListings(displayBrand, SSR_LIMIT + 1) : [];

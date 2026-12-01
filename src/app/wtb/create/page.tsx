@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
     title: 'Create WTB Listing',
-    description: 'Post a Wanted To Buy listing for collectibles you\'re actively seeking.',
+    description: 'Post a Want to Buy request for basketball cards, sneakers or other collectibles you are looking for on Benched, for sellers across Australia.',
 };
 
 export default function CreateWTBPage() {

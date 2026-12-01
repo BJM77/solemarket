@@ -7,6 +7,7 @@ import SectionPagination from '@/components/seo/SectionPagination';
 import { getLiveListings } from '@/lib/seo/landing-listings.server';
 import { pageSlice, parsePageParam, sectionListings, sectionPagePath, SECTION_TITLES, totalPages, type ListingSection } from '@/lib/seo/section-pages';
 import { pageOpenGraph } from '@/lib/seo/og';
+import { sectionArchiveDescription } from '@/lib/seo/page-descriptions';
 
 async function resolve(section: ListingSection, raw: string) {
   const page = parsePageParam(raw);
@@ -19,7 +20,7 @@ export async function sectionArchiveMetadata(section: ListingSection, raw: strin
   const { page, total } = await resolve(section, raw);
   if (!page || page > total) return { title: 'Not Found', robots: { index: false } };
   const title = `${SECTION_TITLES[section]} – Page ${page}`;
-  const description = `Page ${page} of ${total} of live ${SECTION_TITLES[section].toLowerCase()} listings from Australian sellers on Benched, newest first.`;
+  const description = sectionArchiveDescription(SECTION_TITLES[section], page, total);
   const path = sectionPagePath(section, page);
   return { title, description, alternates: pageAlternates(path), openGraph: pageOpenGraph({ title, description, path }) };
 }

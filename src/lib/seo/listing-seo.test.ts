@@ -47,6 +47,22 @@ describe('listingSeoDescription', () => {
     expect(desc).toContain('New with Box');
     expect(desc).toContain('$450 AUD');
     expect(desc).toContain('Perth, WA');
+    expect(desc.length).toBeGreaterThanOrEqual(120);
+    expect(desc.length).toBeLessThanOrEqual(160);
+  });
+
+  it('stays in the 120–160 character range for short card titles too', () => {
+    const desc = listingSeoDescription({
+      title: 'Tari Eason',
+      condition: 'Near Mint',
+      price: 2,
+      status: 'available',
+    } as any);
+    expect(desc).toContain('Tari Eason');
+    expect(desc).toContain('$2 AUD');
+    expect(desc).toContain('PayID');
+    expect(desc.length).toBeGreaterThanOrEqual(120);
+    expect(desc.length).toBeLessThanOrEqual(160);
   });
 
   it('does not pitch a sale when the listing is out of stock or sold', () => {

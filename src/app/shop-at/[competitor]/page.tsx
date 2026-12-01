@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, Zap, ShieldCheck, Repeat, DollarSign } from "lucide-react";
 import { brandConfig } from "@/config/brand";
 import competitors from "@/content/conquesting/competitors.json";
+import { fitMetaDescription } from '@/lib/seo/page-descriptions';
 
 interface Props {
   params: Promise<{ competitor: string }>;
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: Props) {
 
   return {
     title: `Shopping at ${competitor.name}? Fund It by Selling Your Gear`,
-    description: `Upgrade your rotation at ${competitor.name} by selling your pre-loved sneakers on ${brandConfig.company.name}. 0% seller fees for new users.`,
+    description: fitMetaDescription(`Bought something at ${competitor.name}? List your pre-loved sneakers on ${brandConfig.company.name} for buyers in Australia. New sellers pay 0% platform fees.`),
     alternates: pageAlternates(`/shop-at/${slug}`),
   };
 }

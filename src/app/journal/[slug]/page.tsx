@@ -6,6 +6,7 @@ import ReactMarkdown from 'react-markdown';
 import type { Metadata, ResolvingMetadata } from 'next';
 import { pageAlternates } from '@/lib/seo/alternates';
 import { brandConfig } from '@/config/brand';
+import { fitMetaDescription } from '@/lib/seo/page-descriptions';
 
 interface Props {
     params: Promise<{ slug: string }>;
@@ -31,11 +32,11 @@ export async function generateMetadata(
 
     return {
         title: `${article.title}`,
-        description: article.excerpt,
+        description: fitMetaDescription(article.excerpt),
         alternates: pageAlternates(`/journal/${slug}`),
         openGraph: {
             title: article.title,
-            description: article.excerpt,
+            description: fitMetaDescription(article.excerpt),
             url: `https://benched.au/journal/${slug}`,
             images: [coverUrl],
             type: 'article',

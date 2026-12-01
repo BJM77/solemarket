@@ -43,7 +43,7 @@ const UPCOMING_DROPS = [
 
 export const metadata = {
     title: 'Basketball Card Release Calendar',
-    description: 'Upcoming NBA and basketball card releases in Australia. Secure the box.',
+    description: 'Upcoming NBA and basketball card releases in Australia, listed for collectors on Benched. See what is coming and shop live cards by PayID or cash.',
 };
 
 export default function CardDropsPage() {

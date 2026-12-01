@@ -11,7 +11,7 @@ import { coinsPublicUrl } from '@/lib/storefront-routing';
 
 export const metadata = coinsPageMetadata({
   title: STOREFRONTS.coins.seo.title,
-  description: 'Buy and sell Australian and world coins, gold and silver bullion, proof sets and banknotes from Australian collectors. Pay sellers directly by PayID or cash on pickup.',
+  description: 'Buy and sell Australian and world coins, bullion, proof sets and banknotes from Australian collectors. Pay by PayID or cash, in Perth or Australia-wide.',
   path: '/',
   absoluteTitle: true,
 });

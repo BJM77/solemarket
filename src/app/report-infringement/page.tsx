@@ -8,7 +8,7 @@ import { TakedownForm } from '@/components/legal/TakedownForm';
 
 export const metadata: Metadata = {
   title: 'Report infringement',
-  description: 'Report a counterfeit, trademark or copyright issue on a Benched listing.',
+  description: 'Report a counterfeit, trademark or copyright issue on a Benched listing so we can review it and help keep the marketplace safe for Australian collectors.',
   alternates: pageAlternates('/report-infringement'),
 };
 

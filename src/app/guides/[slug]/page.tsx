@@ -6,6 +6,7 @@ import { SITE_URL } from '@/config/brand';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ChevronLeft, Clock, User, Calendar } from 'lucide-react';
+import { fitMetaDescription } from '@/lib/seo/page-descriptions';
 
 interface Props {
     params: Promise<{ slug: string }>;
@@ -21,10 +22,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
     return {
         title: `${guide.title}`,
-        description: guide.excerpt,
+        description: fitMetaDescription(guide.excerpt),
         openGraph: {
             title: guide.title,
-            description: guide.excerpt,
+            description: fitMetaDescription(guide.excerpt),
             type: 'article',
             publishedTime: guide.date,
             authors: [guide.author],
@@ -54,7 +55,7 @@ export default async function GuideArticlePage({ params }: Props) {
         '@context': 'https://schema.org',
         '@type': 'Article',
         headline: guide.title,
-        description: guide.excerpt,
+        description: fitMetaDescription(guide.excerpt),
         image: guide.coverImage,
         datePublished: guide.date,
         dateModified: guide.date,

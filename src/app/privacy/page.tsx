@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
-  description: 'How Benched collects, uses and protects your personal information under the Australian Privacy Principles.',
+  description: 'How Benched collects, uses and protects your personal information under the Australian Privacy Principles when you buy or sell on our marketplace.',
   alternates: pageAlternates('/privacy'),
 };
 

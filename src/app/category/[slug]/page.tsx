@@ -16,7 +16,7 @@ const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
     'sneakers': {
         title: 'Buy & Sell Performance Basketball Shoes Australia',
         h1: 'Performance Basketball Shoes',
-        description: 'Shop verified authentic performance basketball shoes including Nike, Jordan, Curry, and KD. The premier hoop marketplace.',
+        description: 'Shop performance basketball shoes on Benched, including Nike, Jordan, Curry and KD, from Australian sellers. Pay by PayID or cash, in Perth or Australia-wide.',
         categoryName: 'Sneakers',
         seoText: `
       Benched is the destination for buying and selling performance basketball shoes. 
@@ -30,7 +30,7 @@ const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
     'collector-cards': {
         title: 'Rare NBA & Basketball Collector Cards Australia',
         h1: 'Collector Cards Marketplace',
-        description: 'Discover rare NBA and Basketball collector cards. Panini, Topps, and PSA graded sets for serious collectors.',
+        description: 'Browse NBA and basketball collector cards on Benched, including Panini, Topps and graded slabs, from Australian sellers. Pay by PayID or cash.',
         categoryName: 'Collector Cards',
         seoText: `
       Benched is the specialized marketplace for basketball and NBA collector cards. 
@@ -43,7 +43,7 @@ const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
     'accessories': {
         title: 'Basketball Accessories & Sneaker Care',
         h1: 'Basketball & Sneaker Accessories',
-        description: 'Shop performance laces, cleaning kits, and display cases to keep your rotation fresh.',
+        description: 'Shop sneaker and basketball accessories on Benched, including laces, cleaning kits and display cases. Pay by PayID or cash, in Perth or Australia-wide.',
         categoryName: 'Accessories',
         seoText: `
       Complete your setup with essential performance basketball and sneaker accessories. 
@@ -55,7 +55,7 @@ const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
     'apparel': {
         title: 'Performance Apparel',
         h1: 'Basketball Apparel',
-        description: 'Shop verified authentic basketball and lifestyle apparel.',
+        description: 'Shop basketball and lifestyle apparel listed by Australian sellers on Benched. Pay by PayID or cash, in Perth or Australia-wide.',
         categoryName: 'Apparel',
         seoText: `Shop verified authentic performance and lifestyle apparel on Benched.`
     }

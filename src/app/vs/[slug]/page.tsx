@@ -7,6 +7,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ChevronLeft, Scale, CheckCircle2, TrendingUp, ShieldCheck } from 'lucide-react';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import { fitMetaDescription } from '@/lib/seo/page-descriptions';
 
 interface Props {
     params: Promise<{ slug: string }>;
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     }
 
     const title = `${comparison.itemA.name} vs ${comparison.itemB.name}: Which is Better?`;
-    const description = `Read our expert head-to-head comparison between ${comparison.itemA.name} and ${comparison.itemB.name}. Analysis of performance, market value, and collectibility.`;
+    const description = fitMetaDescription(`Compare ${comparison.itemA.name} and ${comparison.itemB.name} on Benched: a side-by-side look at performance, market value and collectibility for Australian buyers.`);
 
     return {
         title,

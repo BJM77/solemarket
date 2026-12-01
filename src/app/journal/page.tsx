@@ -7,7 +7,7 @@ import { pageAlternates } from '@/lib/seo/alternates';
 
 export const metadata: Metadata = {
     title: 'Journal & Collector Guides',
-    description: 'Expert authentication guides, market reports, and collector spotlights from the Benched AU editorial team.',
+    description: 'Guides, market notes and collector spotlights from the Benched team in Australia, covering basketball cards, sneakers and how to buy and sell safely.',
     alternates: pageAlternates('/journal'),
 };
 

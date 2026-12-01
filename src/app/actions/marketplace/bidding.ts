@@ -8,6 +8,7 @@ import { sendNotification } from '@/services/notifications';
 import { revalidatePath } from 'next/cache';
 import { verifyActionCode } from '../auth/email-verification';
 import { FieldValue } from 'firebase-admin/firestore';
+import { scheduleIndexNow } from '@/lib/seo/indexnow';
 
 export async function placeBidAction(
     productId: string,
@@ -172,6 +173,7 @@ export async function placeBidAction(
         // Notifications (outside transaction)
 
         if (result.isAutoAccept) {
+            scheduleIndexNow([`https://benched.au/product/${productId}`]);
             // Notify Buyer it was accepted instantly
             await sendNotification(
                 bidderId,
@@ -274,6 +276,8 @@ export async function acceptBidAction(productId: string, idToken: string, bidId:
                 amount: acceptedBid.amount
             };
         });
+
+        scheduleIndexNow([`https://benched.au/product/${productId}`]);
 
         // Notify Buyer
         await sendNotification(

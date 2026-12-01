@@ -4,7 +4,7 @@ import { SITE_NAME } from '@/config/brand';
 
 export const metadata: Metadata = {
   title: 'Sneaker Size Guide (US, UK, EU & cm)',
-  description: "Convert sneaker sizes between US men's, US women's, UK, EU and centimetres before you buy on Benched.",
+  description: "Convert sneaker sizes between US men's, US women's, UK, EU and centimetres before you buy on Benched, Australia's basketball sneaker marketplace.",
   alternates: pageAlternates('/size-guide'),
 };
 

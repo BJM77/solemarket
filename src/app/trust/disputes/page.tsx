@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
     title: 'Dispute Resolution Statistics',
-    description: 'Radical transparency for Benched disputes. View our 48-hour SLA resolution stats and automated decision matrices.',
+    description: 'How Benched handles disputes between buyers and sellers, including our 48-hour review target and the decision process we publish for transparency.',
 };
 
 export default function DisputeStatsPage() {

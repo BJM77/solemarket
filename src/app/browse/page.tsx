@@ -16,6 +16,7 @@ import { pageAlternates } from '@/lib/seo/alternates';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import { browseAllDescription } from '@/lib/seo/page-descriptions';
 
 
 export async function generateMetadata({
@@ -28,17 +29,14 @@ export async function generateMetadata({
   const category = typeof resolvedParams.category === 'string' ? resolvedParams.category : '';
 
   let title = 'Shop Basketball Cards & Sneakers';
-  let description = 'Browse basketball cards and sneakers on Benched from Australian sellers. Pay the seller directly by PayID or cash on pickup.';
+  const description = browseAllDescription(q, category);
 
   if (q && category) {
     title = `Buy ${q} in ${category}`;
-    description = `Searching for ${q} in ${category}. Listings from Australian sellers on Benched.`;
   } else if (q) {
     title = `Search Results for "${q}"`;
-    description = `Listings matching "${q}" from Australian sellers on Benched.`;
   } else if (category) {
     title = `Buy ${category} in Australia`;
-    description = `Shop the best ${category} on Benched. Pay sellers directly by PayID or cash on pickup.`;
   }
 
   const hasFilters = Object.keys(resolvedParams).filter(k => k !== 'category' && resolvedParams[k] !== undefined).length > 0;

@@ -5,6 +5,7 @@ import { SellerStorefrontHeader } from '@/components/shop/SellerStorefrontHeader
 import InfiniteProductGrid from '@/components/products/InfiniteProductGrid';
 import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { fitMetaDescription, shopFallbackDescription } from '@/lib/seo/page-descriptions';
 
 interface ShopPageProps {
     params: Promise<{
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: ShopPageProps): Promise<Metad
     const name = profile.storeName || profile.displayName;
     return {
         title: `${name}'s Storefront`,
-        description: profile.storeDescription || `Browse the latest collection from ${name} on Benched Australia.`,
+        description: profile.storeDescription ? fitMetaDescription(profile.storeDescription) : shopFallbackDescription(name),
         openGraph: {
             images: profile.bannerUrl ? [profile.bannerUrl] : [],
         }

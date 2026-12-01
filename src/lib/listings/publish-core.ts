@@ -5,6 +5,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { checkForAdminWantedMatch } from '@/app/actions/admin/admin-wanted';
 import { determineProductStorefrontId } from '@/config/storefronts';
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
+import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 /**
  * Publish one draft on behalf of an already-authenticated user. Runs every
@@ -110,6 +111,10 @@ export async function publishListingAs(draftId: string, userId: string): Promise
         }
 
         await docRef.update(updateData);
+
+        if (updateData.status === 'available') {
+            scheduleListingIndexNow({ ...data, ...updateData, id: draftId });
+        }
 
         // Save the price the seller picked next to the scanned card details in `card_price_history`
         // so Benched builds its own first-party pricing history over time without scraping.

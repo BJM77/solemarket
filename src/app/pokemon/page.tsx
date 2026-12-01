@@ -9,6 +9,7 @@ import { getCachedCategoryProducts } from '@/lib/cache/products';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { POKEMON_SELL_PATH } from '@/lib/storefront-routing';
+import { browsePokemonDescription } from '@/lib/seo/page-descriptions';
 
 // Pokémon & trading cards storefront (served at benched.au/pokemon now; pokemon.benched.au later).
 const CATEGORY = 'Collector Cards';
@@ -30,9 +31,7 @@ export async function generateMetadata({
   const q = (await searchParams).q;
   const term = typeof q === 'string' ? q : '';
   const title = term ? `Pokémon & trading cards: "${term}"` : 'Buy Pokémon & trading cards in Australia | Benched';
-  const description = term
-    ? `Pokémon and trading card results for "${term}" from Australian collectors on Benched.`
-    : 'Buy and sell Pokémon cards, graded slabs (PSA, BGS, CGC), sealed product and other trading card games from Australian collectors. Pay sellers directly by PayID or cash on pickup.';
+  const description = browsePokemonDescription(term);
   return { title, description, alternates: pageAlternates('/pokemon'), openGraph: pageOpenGraph({ title, description, path: '/pokemon' }) };
 }
 

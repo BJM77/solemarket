@@ -51,7 +51,7 @@ const UPCOMING_DROPS = [
 
 export const metadata = {
     title: 'Release Calendar',
-    description: 'Upcoming performance basketball shoe releases and collector card drops in Australia. Stay ahead of the game.',
+    description: 'Upcoming performance basketball shoe releases and collector card drops in Australia, listed for buyers on Benched. Stay ahead of the next release.',
 };
 
 export default function DropsPage() {

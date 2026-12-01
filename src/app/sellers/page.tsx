@@ -10,7 +10,7 @@ import { SellerHubLinks } from '@/components/sellers/SellerHubLinks';
 
 export const metadata = {
     title: 'Seller Hub & Our Sellers',
-    description: 'Manage and upload your Benched listings, and browse our community of verified sellers.',
+    description: 'Browse public seller profiles on Benched, or sign in to manage your own listings of basketball cards and sneakers for buyers across Australia.',
     alternates: pageAlternates('/sellers'),
 };
 

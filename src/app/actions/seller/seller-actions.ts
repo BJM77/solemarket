@@ -11,6 +11,7 @@ import { SUPER_ADMIN_UIDS } from "@/lib/constants";
 import { logActivity } from "@/services/activity-logs";
 import { rejectAllBidsForProduct } from "../marketplace/bidding";
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
+import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 /**
  * Helper to get the authenticated user's ID from the session cookie.
@@ -151,6 +152,8 @@ export async function markAsSold(idToken: string, productId: string, fulfillment
             soldAt: new Date(),
         });
 
+        scheduleListingIndexNow({ ...productData, id: productId });
+
         // Trigger review nudge if someone was holding/enquiring
         if (productData.heldBy) {
             const { triggerReviewNudge } = await import('./nudge-actions');
@@ -183,6 +186,8 @@ export async function deleteListing(idToken: string, productId: string) {
             deletedAt: new Date(),
             updatedAt: new Date(),
         });
+
+        scheduleListingIndexNow({ ...productData, id: productId });
 
         // Notify Bidders that the item is no longer available
         await rejectAllBidsForProduct(productId, 'Seller removed listing');
@@ -254,6 +259,12 @@ export async function updateListing(idToken: string, productId: string, data: an
         }
 
         await productRef.update(updatePayload);
+
+        // Dispatch Price Drop Wishlist alerts        await productRef.update(updatePayload);
+
+        if (data.price !== undefined || data.status !== undefined) {
+            scheduleListingIndexNow({ ...productData, ...data, id: productId });
+        }
 
         // Dispatch Price Drop Wishlist alerts in background if price is lowered
         if (isPriceDropped) {
@@ -350,6 +361,8 @@ export async function republishListing(idToken: string, productId: string) {
             fulfillmentStatus: null, // Clear fulfillment status
             quantity: 1 // Ensure stock is reset when republishing
         });
+
+        scheduleListingIndexNow({ ...productData, id: productId });
         revalidatePath('/sell/dashboard');
         revalidatePath(`/product/${productId}`);
         return { success: true };

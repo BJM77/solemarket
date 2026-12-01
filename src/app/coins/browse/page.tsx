@@ -6,6 +6,7 @@ import { coinsPageMetadata } from '@/lib/coins/seo';
 import { loadCoinsCatalog } from '@/lib/coins/catalog';
 import { activeCoinFilterCount, coinsBrowseHeading, parseCoinFilters } from '@/lib/coins/filters';
 import { coinsPublicUrl } from '@/lib/storefront-routing';
+import { browseCoinsDescription } from '@/lib/seo/page-descriptions';
 
 type SP = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -13,9 +14,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SP }): 
   const f = parseCoinFilters(await searchParams);
   const h = coinsBrowseHeading(f);
   const title = f.q ? `Search: ${f.q}` : `Buy ${h.replace(/^All /, '')} in Australia`;
-  const description = f.q
-    ? `Coin and bullion listings matching "${f.q}" from Australian sellers on Benched Coins.`
-    : `Browse ${h.toLowerCase()} from Australian sellers on Benched Coins. Pay sellers directly by PayID or cash on pickup.`;
+  const description = browseCoinsDescription(f.q, h);
   // Search results, sorted and filtered views stay out of the index; type/category views are indexable.
   const narrowed = activeCoinFilterCount({ ...f, q: undefined, sort: undefined, coinType: undefined, subCategory: undefined }) > 0;
   return coinsPageMetadata({ title, description, path: '/browse', noindex: Boolean(f.q || f.sort || narrowed) });

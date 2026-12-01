@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'How It Works',
-  description: 'How buying and selling works on Benched: send a request, pay the seller directly by PayID or cash on pickup in Perth.',
+  description: 'How buying and selling works on Benched: send a request, then pay the seller directly by PayID or cash, with Perth pickup or Australia-wide shipping.',
 };
 
 const forBuyers = [

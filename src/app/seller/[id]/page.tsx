@@ -9,6 +9,7 @@ import { toSearchLite } from '@/lib/search/inline';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { createdSeconds } from '@/lib/seo/section-pages';
 import SellerPageClient from './SellerPageClient';
+import { sellerProfileDescription } from '@/lib/seo/page-descriptions';
 
 // The listings grid reads search params, so render per request (listing data comes from a cached read).
 export const dynamic = 'force-dynamic';
@@ -42,9 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const n = listings.length;
   // Profiles with no name set get a neutral title instead of "Benched seller – Seller Profile".
   const title = name === 'Benched seller' ? 'Seller Profile' : `${name} – Seller Profile`;
-  const description = n > 0
-    ? `Shop ${n} live ${n === 1 ? 'listing' : 'listings'} from ${name === 'Benched seller' ? 'this seller' : name} on Benched, Australia's marketplace for basketball cards and sneakers. Pay the seller directly by PayID or cash on pickup.`
-    : `${name === 'Benched seller' ? 'This seller' : name} sells basketball cards and sneakers on Benched. Pay the seller directly by PayID or cash on pickup.`;
+  const description = sellerProfileDescription(name, n);
   const path = `/seller/${id}`;
   const image = (seller as any).photoURL;
   return {

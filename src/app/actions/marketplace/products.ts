@@ -18,6 +18,7 @@ import { isCoinListing, withoutCoins } from "@/lib/coin-listings";
 const mainSiteOnly = <T extends Product>(items: T[]): T[] => withoutCoins(withoutPokemon(items));
 import { determineProductStorefrontId } from "@/config/storefronts";
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
+import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 export type CreateProductResult =
     | { success: true; productId: string; }
@@ -668,6 +669,7 @@ export async function checkExternalUrlStatusAction(productId: string) {
         lastExternalCheckAt: now,
         externalStatusReason: check.reason || 'Listing no longer available',
       });
+      scheduleListingIndexNow({ ...product, id: productId });
       revalidatePath(`/product/${productId}`);
       revalidatePath('/sell/dashboard');
       revalidatePath('/seller/dashboard');

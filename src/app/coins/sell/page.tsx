@@ -5,7 +5,7 @@ import { coinsPageMetadata } from '@/lib/coins/seo';
 
 export const metadata = coinsPageMetadata({
   title: 'Sell coins & bullion',
-  description: 'List coins, bullion and banknotes on Benched Coins. Buyers pay you directly by PayID or cash on pickup.',
+  description: 'List coins, bullion and banknotes on Benched Coins. Buyers pay you directly by PayID or cash, with Perth pickup or Australia-wide shipping.',
   path: '/sell',
   noindex: true,
 });

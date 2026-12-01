@@ -11,6 +11,7 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import ItemListSchema from '@/components/seo/ItemListSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
+import { browseCardsDescription } from '@/lib/seo/page-descriptions';
 
 const CARD_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Collector Cards');
 
@@ -24,17 +25,14 @@ export async function generateMetadata({
   const category = typeof resolvedParams.category === 'string' ? resolvedParams.category : '';
 
   let title = 'Buy Basketball Cards in Australia | NBA, WNBA & NBL Cards';
-  let description = 'Buy and sell NBA, WNBA and NBL basketball cards in Australia, raw and graded. Pay sellers directly by PayID or cash on pickup.';
+  const description = browseCardsDescription(q, category);
 
   if (q && category) {
     title = `Buy ${q} Cards in ${category}`;
-    description = `Searching for ${q} in ${category}. Find the best deals on rare and graded trading cards in Australia.`;
   } else if (q) {
     title = `Search Results for "${q}" Cards`;
-    description = `Cards matching "${q}" from Australian collectors on Benched.`;
   } else if (category) {
     title = `Buy ${category} Trading Cards`;
-    description = `Shop the best rare ${category} on Benched. Pay sellers directly by PayID or cash on pickup.`;
   }
 
   return {
