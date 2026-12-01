@@ -61,6 +61,24 @@ if (!getApps().length) {
   db = getFirestore(app);
 }
 
+/**
+ * The client SDK only auto-connects emulators in the browser. Server Components
+ * (getProducts, listing-nav seed, etc.) use this same `db`, so e2e production
+ * builds must connect here or RSC hangs talking to the fake "demo-benched" project.
+ * NEXT_PUBLIC_E2E_EMULATORS is never set in apphosting.yaml.
+ */
+function connectServerE2eFirestore(firestore: Firestore) {
+  if (typeof window !== 'undefined') return;
+  const useEmulators = process.env.NEXT_PUBLIC_USE_EMULATORS === 'true';
+  const e2eEmulators = useEmulators && process.env.NEXT_PUBLIC_E2E_EMULATORS === 'true';
+  if (!e2eEmulators) return;
+  try {
+    connectFirestoreEmulator(firestore, '127.0.0.1', 8080);
+  } catch {
+    // Already connected in this process (hot reload / repeated import).
+  }
+}
+connectServerE2eFirestore(db);
 
 // Auth and Storage rely on browser APIs, so we initialize them conditionally
 // to prevent errors during server-side rendering or build steps.
