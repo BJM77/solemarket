@@ -6,7 +6,7 @@ import Image from "next/image";
 
 export const metadata = {
     title: 'Donate | The Second Half Mission',
-    description: 'Donate your basketball shoes or cards to less privileged athletes. See your gear back in action.',
+    description: 'Donate basketball shoes or cards to athletes who need them. Benched helps get your gear back in action with collectors and players in Australia.',
 };
 
 export default function DonatePage() {

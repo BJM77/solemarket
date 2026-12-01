@@ -6,6 +6,7 @@ import { firestoreDb as db, auth } from '@/lib/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { WantedListing, WTBMessage } from '@/lib/types';
 import { logActivity } from '@/services/activity-logs';
+import { scheduleWtbIndexNow } from '@/lib/seo/indexnow';
 
 // Helper to verify ID token
 async function verifyIdToken(idToken: string) {
@@ -57,6 +58,7 @@ export async function createWTBListing(
 
         await wtbRef.set(wtbListing);
 
+        scheduleWtbIndexNow(wtbRef.id);
         return { success: true, id: wtbRef.id };
     } catch (error: any) {
         console.error('Error creating WTB listing:', error);
@@ -94,6 +96,8 @@ export async function updateWTBListing(
             ...data,
             updatedAt: FieldValue.serverTimestamp(),
         });
+
+        scheduleWtbIndexNow(listingId);
 
         // Enterprise Safety: Log the update activity
         await logActivity({
@@ -170,6 +174,8 @@ export async function deleteWTBListing(listingId: string, idToken: string) {
             deletedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
         });
+
+        scheduleWtbIndexNow(listingId);
 
         // Cleanup: Cancel pending messages
         await cancelMessagesForWTBListing(listingId);
@@ -422,6 +428,7 @@ export async function markWTBFulfilled(listingId: string, idToken: string) {
             updatedAt: FieldValue.serverTimestamp(),
         });
 
+        scheduleWtbIndexNow(listingId);
         return { success: true };
     } catch (error: any) {
         console.error('Error marking WTB fulfilled:', error);

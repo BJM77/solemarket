@@ -11,11 +11,11 @@ import { X } from 'lucide-react';
 
 export const metadata: Metadata = {
     title: 'Multibuy Deals',
-    description: 'Shop items with bulk discounts. Buy more, save more on sneakers, trading cards and collectibles.',
+    description: 'Shop Benched listings with seller bulk discounts on basketball cards, sneakers and collectibles. Buy more from the same seller and pay by PayID or cash.',
     alternates: pageAlternates('/multibuy'),
     openGraph: {
         title: 'Multibuy Deals',
-        description: 'Shop items with bulk discounts. Buy more, save more.',
+        description: 'Shop Benched listings with seller bulk discounts on basketball cards, sneakers and collectibles. Buy more from the same seller and pay by PayID or cash.',
         type: 'website',
     },
 };

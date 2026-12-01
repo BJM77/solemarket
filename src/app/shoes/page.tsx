@@ -11,6 +11,7 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import ItemListSchema from '@/components/seo/ItemListSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
+import { browseShoesDescription } from '@/lib/seo/page-descriptions';
 
 const SNEAKER_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Sneakers');
 
@@ -24,17 +25,14 @@ export async function generateMetadata({
   const category = typeof resolvedParams.category === 'string' ? resolvedParams.category : 'Sneakers';
 
   let title = 'Buy Sneakers Online in Australia | Authentic Kicks';
-  let description = 'Buy and sell authentic sneakers in Australia: Nike, Jordan, adidas, New Balance and more. Verified sellers, PayID or cash on pickup, and Australia-wide shipping.';
+  const description = browseShoesDescription(q, category && category !== 'Sneakers' ? category : '');
 
   if (q && category) {
     title = `Buy ${q} Sneakers in ${category}`;
-    description = `Searching for ${q} in ${category}. Sneakers from Australian sellers on Benched.`;
   } else if (q) {
     title = `Search Results for "${q}" Sneakers`;
-    description = `Sneakers matching "${q}" from Australian sellers on Benched.`;
   } else if (category && category !== 'Sneakers') {
     title = `Buy ${category} Sneakers`;
-    description = `Shop the best ${category} on Benched. Pay sellers directly by PayID or cash on pickup.`;
   }
 
   return {

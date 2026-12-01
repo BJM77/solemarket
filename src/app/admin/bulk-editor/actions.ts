@@ -3,6 +3,7 @@
 import { getAllProducts } from '@/services/product-service';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
+import { scheduleIndexNow } from '@/lib/seo/indexnow';
 
 export async function getProductsForBulkEdit(sellerId?: string) {
     try {
@@ -81,6 +82,10 @@ export async function bulkUpdateProducts(
 
         await batch.commit();
 
+        if (updates.price !== undefined || updates.status !== undefined) {
+            scheduleIndexNow(productIds.map((id) => `https://benched.au/product/${id}`));
+        }
+
         return { success: true, message: `${productIds.length} products updated successfully.` };
 
     } catch (error: any) {
@@ -103,6 +108,7 @@ export async function bulkDeleteProducts(productIds: string[], idToken: string) 
         });
 
         await batch.commit();
+        scheduleIndexNow(productIds.map((id) => `https://benched.au/product/${id}`));
         return { success: true, message: `${productIds.length} products deleted successfully.` };
     } catch (error: any) {
         console.error("Error in bulkDeleteProducts:", error);

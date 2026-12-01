@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 
 export const metadata: Metadata = {
   title: "DMCA Takedown Policy",
-  description: "How to report copyright infringement on Benched and how sellers can file a counter-notification.",
+  description: 'How to report copyright infringement on a Benched listing, and how sellers can file a counter-notification, under our Australian marketplace process.',
   alternates: pageAlternates("/dmca"),
 };
 

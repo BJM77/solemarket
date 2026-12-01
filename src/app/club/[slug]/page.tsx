@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getClubBySlug, getClubProducts } from '@/app/actions/clubs';
 import ProductGrid from '@/components/products/ProductGrid';
+import { clubListingDescription } from '@/lib/seo/page-descriptions';
 
 export const revalidate = 120;
 
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!club) return { title: 'Club not found', robots: { index: false } };
   return {
     title: `${club.name} | Club Marketplace`,
-    description: club.tagline || `Shop listings from ${club.name} on Benched.`,
+    description: clubListingDescription(club.name, club.tagline),
     alternates: pageAlternates(`/club/${club.slug}`),
   };
 }

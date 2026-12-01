@@ -3,7 +3,7 @@ import ContactForm from '@/components/contact/ContactForm';
 
 export const metadata: Metadata = {
     title: 'Contact Us',
-    description: 'Get in touch with the Benched team. We\'re here to help with any questions or feedback you may have.',
+    description: 'Get in touch with the Benched team in Perth about buying, selling, listings or account questions. We help collectors and sellers across Australia.',
 };
 
 export default function ContactPage() {

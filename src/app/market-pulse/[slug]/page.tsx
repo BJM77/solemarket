@@ -7,6 +7,7 @@ import type { Metadata, ResolvingMetadata } from 'next';
 import { aggregateMarketPulse } from '@/lib/market-pulse/aggregation';
 import { getSampleMarketData } from '@/lib/market-pulse/sample-data';
 import { SampleDataNotice } from '@/components/market-pulse/SampleDataNotice';
+import { fitMetaDescription } from '@/lib/seo/page-descriptions';
 
 interface Props {
     params: Promise<{ slug: string }>;
@@ -20,7 +21,7 @@ export async function generateMetadata(
     const title = `Market Pulse (Preview): ${slug.replace(/-/g, ' ').toUpperCase()}`;
     return {
         title: `${title}`,
-        description: `Preview Market Pulse report for ${slug.replace(/-/g, ' ')}. Figures shown are illustrative sample data, not real sales.`,
+        description: fitMetaDescription(`Preview Market Pulse report for ${slug.replace(/-/g, ' ')} on Benched. Figures shown are illustrative sample data, not real sales.`),
         // Sample figures shouldn't be indexed as real prices.
         robots: { index: false, follow: true },
     };

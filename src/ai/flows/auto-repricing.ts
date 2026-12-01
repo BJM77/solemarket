@@ -8,6 +8,7 @@ import { getAutoRepricingSettings } from '@/app/admin/auto-repricing/actions';
 import { sendNotification } from '@/services/notifications';
 import { SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { decideReprice } from '@/lib/repricing/decide';
+import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 // Server-only module (no 'use server'): runAutoRepricing must never be callable as a public
 // server action. It runs from the CRON_SECRET-protected cron route or the admin-gated action.
@@ -65,6 +66,13 @@ export async function runAutoRepricing(): Promise<{
         }
     }
     if (pending > 0) await batch.commit();
+
+    if (notices.length) {
+        scheduleListingIndexNow(...notices.map((n) => {
+            const data = snapshot.docs.find((d: { id: string; data: () => object }) => d.id === n.id)?.data();
+            return { id: n.id, ...data };
+        }));
+    }
 
     if (!repricedProducts.length) {
         return { success: true, message: 'No products were eligible for a price drop at this time.', repricedProducts: [] };

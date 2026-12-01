@@ -9,6 +9,7 @@ import { ArrowLeft, MapPin, DollarSign, Star, Calendar, MessageCircle } from 'lu
 import Link from 'next/link';
 import Image from 'next/image';
 import { formatDistanceToNow } from 'date-fns';
+import { wtbListingDescription } from '@/lib/seo/page-descriptions';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
     const { id } = await params;
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
     return {
         title: `WTB: ${listing.title}`,
-        description: listing.description.substring(0, 160),
+        description: wtbListingDescription(listing),
     };
 }
 

@@ -47,7 +47,7 @@ export const STOREFRONTS: Record<StorefrontId, StorefrontConfig> = {
     tagline: 'Buy and sell basketball sneakers and cards',
     seo: {
       title: 'Benched | Basketball Cards & Sneakers Marketplace Australia',
-      description: 'Buy and sell NBA trading cards, graded cards, rookies and sneakers from Australian collectors.',
+      description: 'Buy and sell NBA trading cards, graded slabs, rookies and sneakers from Australian collectors. Pay by PayID or cash, in Perth or Australia-wide.',
     },
     colors: { primary: '#EA580C', secondary: '#374151' },
     categories: ['Collector Cards', 'Sneakers'],
@@ -63,7 +63,7 @@ export const STOREFRONTS: Record<StorefrontId, StorefrontConfig> = {
     tagline: 'Coins and bullion from Australian collectors',
     seo: {
       title: 'Benched Coins | Coins & Bullion Marketplace Australia',
-      description: 'Buy and sell Australian and international coins, gold and silver bullion, proof sets and collections.',
+      description: 'Buy and sell Australian and world coins, gold and silver bullion, proof sets and banknotes. Pay by PayID or cash, in Perth or Australia-wide.',
     },
     colors: { primary: '#B8860B', secondary: '#1F2937' },
     categories: ['Coins', 'Bullion'],
@@ -84,7 +84,7 @@ export const STOREFRONTS: Record<StorefrontId, StorefrontConfig> = {
     tagline: 'Pokémon and trading cards from Australian collectors',
     seo: {
       title: 'Benched Pokémon | Pokémon & TCG Marketplace Australia',
-      description: 'Buy and sell Pokémon cards, graded cards, sealed product and other trading card games.',
+      description: 'Buy and sell Pokémon cards, graded slabs, sealed product and other trading card games from Australian collectors. Pay by PayID or cash.',
     },
     colors: { primary: '#DC2626', secondary: '#1E3A8A' },
     categories: ['Collector Cards'],
@@ -104,7 +104,7 @@ export const STOREFRONTS: Record<StorefrontId, StorefrontConfig> = {
     tagline: 'Manage and upload your listings across every Benched storefront',
     seo: {
       title: 'Benched Seller Hub',
-      description: 'Seller tools for Benched marketplaces.',
+      description: 'Seller tools for listing and managing basketball cards, sneakers and collectibles across Benched marketplaces in Australia.',
     },
     colors: { primary: '#EA580C', secondary: '#111827' },
     categories: [],

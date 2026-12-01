@@ -9,6 +9,7 @@ import { sendSellerEnquiryEmail } from '@/lib/email';
 import { revalidateTag } from 'next/cache';
 import { verifyActionCode } from '../auth/email-verification';
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
+import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 
 export async function updateProductPrice(productId: string, newPrice: number, idToken: string) {
@@ -31,6 +32,8 @@ export async function updateProductPrice(productId: string, newPrice: number, id
             oldPrice: oldPrice, // Save for visual "Price Drop" badge
             updatedAt: FieldValue.serverTimestamp()
         });
+
+        scheduleListingIndexNow({ ...productData, id: productId });
 
         // Detect Price Drop and Notify
         if (newPrice < oldPrice) {
@@ -293,6 +296,9 @@ export async function updateEnquiryStatus(productId: string, newStatus: 'pending
         }
 
         await docRef.update(updateData);
+        if (updateData.status) {
+            scheduleListingIndexNow({ ...data, id: productId });
+        }
         revalidateTag('products-featured');
         
         return { success: true };

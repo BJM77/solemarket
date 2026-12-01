@@ -51,7 +51,7 @@ export const SEO_TOPICS: SEOTopic[] = [
         slug: 'kobe',
         title: 'Buy Nike Kobe Basketball Shoes in Australia | Kobe Protro',
         h1: 'Nike Kobe Basketball Shoes',
-        description: 'Nike Kobe 4, 5, 6 and 8 Protro basketball shoes listed by Australian hoopers and collectors on Benched. Pay the seller directly by PayID or cash on pickup in Perth.',
+        description: 'Nike Kobe 4, 5, 6 and 8 Protro basketball shoes listed by Australian collectors on Benched. Pay the seller by PayID or cash, in Perth or Australia-wide.',
         category: 'Sneakers',
         searchQuery: 'Kobe',
         keywords: ['nike kobe', 'kobe protro', 'kobe basketball shoes australia', 'kobe 6', 'kobe 5', 'kobe 8']
@@ -115,7 +115,7 @@ export const SEO_TOPICS: SEOTopic[] = [
         slug: 'victor-wembanyama-rookie',
         title: 'Victor Wembanyama Cards Australia',
         h1: 'Victor Wembanyama Cards',
-        description: 'Victor Wembanyama rookie and base cards from Panini Prizm, Optic, Phoenix and more, listed by Australian collectors on Benched.',
+        description: 'Victor Wembanyama rookie and base cards from Panini Prizm, Optic, Phoenix and more, listed by Australian collectors on Benched. Pay by PayID or cash.',
         category: 'Collector Cards',
         searchQuery: 'Wembanyama',
         keywords: ['wembanyama', 'rookie card', 'wemby', 'spurs cards']
@@ -124,7 +124,7 @@ export const SEO_TOPICS: SEOTopic[] = [
         slug: 'donruss-optic-basketball',
         title: 'Donruss Optic Basketball Cards Australia',
         h1: 'Donruss Optic Basketball Cards',
-        description: 'Donruss Optic NBA cards, including Rated Rookies and parallels, listed by Australian collectors on Benched.',
+        description: 'Donruss Optic NBA cards, including Rated Rookies and parallels, listed by Australian collectors on Benched. Pay by PayID or cash.',
         category: 'Collector Cards',
         searchQuery: 'Optic',
         keywords: ['donruss optic', 'rated rookie', 'nba cards', 'basketball']
@@ -161,7 +161,7 @@ export const SEO_TOPICS: SEOTopic[] = [
         slug: 'upper-deck-lebron-james-rookie',
         title: 'LeBron James Cards Australia',
         h1: 'LeBron James Cards',
-        description: 'LeBron James basketball cards, from rookies to modern Prizm and Optic, listed by Australian collectors on Benched.',
+        description: 'LeBron James basketball cards, from rookies to modern Prizm and Optic, listed by Australian collectors on Benched. Pay by PayID or cash.',
         category: 'Collector Cards',
         searchQuery: 'LeBron James',
         keywords: ['lebron james rookie', 'topps chrome lebron', 'upper deck lebron', 'nba cards']
@@ -171,7 +171,7 @@ export const SEO_TOPICS: SEOTopic[] = [
         slug: '1930-australian-penny',
         title: 'Buy 1930 Australian Penny | Rare Coins Australia',
         h1: '1930 Australian Penny (King George V)',
-        description: 'The most sought-after Australian coin. Find 1930 Australian Penny listings from Australian collectors, including PCGS/NGC graded examples where the seller has them.',
+        description: 'Find 1930 Australian Penny listings from Australian collectors on Benched, including PCGS/NGC graded examples where the seller has them. Pay by PayID or cash.',
         category: 'Coins',
         searchQuery: '1930 Penny',
         keywords: ['1930 penny', 'rare australian coins', 'king george v', 'numismatics']
@@ -180,7 +180,7 @@ export const SEO_TOPICS: SEOTopic[] = [
         slug: 'gold-sovereigns-australia',
         title: 'Gold Sovereigns Australia | Buy Graded Gold Coins',
         h1: 'Australian Gold Sovereigns',
-        description: 'Australian gold sovereigns from the Perth, Sydney and Melbourne mints, listed by Australian collectors. Check the photos and details in each listing before you buy.',
+        description: 'Australian gold sovereigns from the Perth, Sydney and Melbourne mints, listed by Australian collectors on Benched. Check each listing and pay by PayID or cash.',
         category: 'Coins',
         searchQuery: 'Gold Sovereign',
         keywords: ['gold sovereign', 'bullion', 'perth mint', 'gold coins']

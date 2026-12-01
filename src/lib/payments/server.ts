@@ -9,6 +9,7 @@ import { sendNotification } from '@/services/notifications';
 import { pushOrderToSeller, pushRequestToBuyer } from '@/lib/notifications/push-server';
 import { SELLER_ORDERS_PATH } from '@/lib/notifications/push-payload';
 import { isActiveHoldOrder, pruneHolds, resolvePaidStock, toMs } from '@/lib/checkout/holds';
+import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 // No email here: buyers see updates on their order page, sellers get in-app + push notifications.
 
@@ -92,11 +93,20 @@ export async function applyOrderTransition(
             updatedAt: FieldValue.serverTimestamp(),
         });
         productWrites.forEach(w => t.update(w.ref, w.data));
-        return { order, patch };
+        const indexNowProducts = productWrites
+            .map((w: { ref: { path: string }; data: { status?: string } }) => {
+                const doc = productDocs.find((d: { ref: { path: string }; exists?: boolean; id: string; data: () => object }) => d.ref.path === w.ref.path);
+                if (!doc?.exists) return null;
+                if (w.data.status !== 'sold' && w.data.status !== 'available') return null;
+                return { id: doc.id, ...doc.data(), ...w.data };
+            })
+            .filter(Boolean);
+        return { order, patch, indexNowProducts };
     });
 
     // Notifications (best effort, outside the transaction).
-    const { order } = result;
+    const { order, indexNowProducts } = result;
+    if (indexNowProducts?.length) scheduleListingIndexNow(...indexNowProducts);
     const ref = order.paymentReference || order.payIdReference || orderId;
     try {
         if (action === 'mark_paid' || action === 'mark_collected') {

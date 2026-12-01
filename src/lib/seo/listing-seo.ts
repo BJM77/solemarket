@@ -1,7 +1,7 @@
 import type { Product } from '@/lib/types';
 import { isSneakerCategory } from '@/lib/constants/marketplace';
 import { listingSeoState } from './listing-status';
-import { metaDescription } from './text';
+import { fitMetaDescription } from './page-descriptions';
 
 /** Target <title> length before the site-wide " | Benched" suffix. */
 export const LISTING_TITLE_MAX = 65;
@@ -104,7 +104,7 @@ export function listingSeoDescription(
   sellerInfo?: Record<string, any> | null,
 ): string {
   const custom = clean(product.seoDescription);
-  if (custom.length >= 60) return metaDescription(custom);
+  if (custom.length >= 60) return fitMetaDescription(custom);
 
   const isShoe = isSneakerCategory(product.category);
   const loc = clean(
@@ -125,7 +125,7 @@ export function listingSeoDescription(
   const availability = listingSeoState(product.status, product.quantity).availability;
   const priceBare = priceText.replace(/^\s+[–-]\s+/, '');
 
-  const closeLive = ` on Benched (${delivery}). Pay the seller directly by PayID or cash.`;
+  const closeLive = ` on Benched (${delivery}). Pay the seller by PayID or cash, in Perth or Australia-wide.`;
   const closeSold = ` was listed${priceBare ? ` at ${priceBare}` : ''} on Benched (${delivery}). This listing has sold.`;
   const closeOos = `${priceText} on Benched (${delivery}). This listing is currently out of stock.`;
 
@@ -144,7 +144,7 @@ export function listingSeoDescription(
       product.styleCode ? clean(product.styleCode) : null,
     ].filter(Boolean);
     const specStr = specs.length ? ` (${specs.join(', ')})` : '';
-    return metaDescription(sentence(`${clean(product.title)}${specStr}`));
+    return fitMetaDescription(sentence(`${clean(product.title)}${specStr}`));
   }
 
   const cardSpecs = [
@@ -157,7 +157,7 @@ export function listingSeoDescription(
       : product.condition || null,
   ].filter(Boolean);
   const specStr = cardSpecs.length ? ` (${cardSpecs.join(', ')})` : '';
-  return metaDescription(sentence(`${clean(product.title)}${specStr}`));
+  return fitMetaDescription(sentence(`${clean(product.title)}${specStr}`));
 }
 
 /** Manufacturers we can name confidently from a set/brand field. Longest first. */

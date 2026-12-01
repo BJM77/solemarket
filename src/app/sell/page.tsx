@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
   openGraph: {
     title: 'Sell on Benched',
-    description: 'List sneakers and collector cards in minutes. Australian buyers, secure checkout.',
+    description: "Sell sneakers, basketball shoes and collector cards on Benched. List from your phone and get paid by PayID or cash, in Perth or Australia-wide.",
     type: 'website',
   },
 };

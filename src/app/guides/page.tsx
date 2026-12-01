@@ -7,7 +7,7 @@ import Image from 'next/image';
 
 export const metadata: Metadata = {
     title: 'Collector Guides & Articles',
-    description: 'Expert guides, authentication tips, and market analysis for sneakerheads and card collectors in Australia.',
+    description: 'Guides for sneaker and basketball card collectors in Australia, covering how to inspect listings, grades, and buying or selling on Benched.',
     alternates: pageAlternates('/guides')
 };
 

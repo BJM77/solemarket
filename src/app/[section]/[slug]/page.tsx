@@ -7,6 +7,7 @@ import MontageGrid from '@/components/products/MontageGrid';
 import { getLandingListings } from '@/lib/seo/landing-listings.server';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { isCardCategory, normalizeCategory } from '@/lib/constants/marketplace';
+import { subcategoryLandingDescription } from '@/lib/seo/page-descriptions';
 
 export const revalidate = 600;
 
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const kind = isCardCategory(normalized) ? 'cards' : 'shoes';
     const listings = await getLandingListings(titleName, kind);
     const title = `Buy ${titleName} in Australia`;
-    const description = `Shop ${titleName} listings from Australian collectors and sellers on Benched. Pay directly by PayID or cash on pickup.`;
+    const description = subcategoryLandingDescription(titleName, kind);
     const path = `/${section}/${slug}`;
     return {
         title,
