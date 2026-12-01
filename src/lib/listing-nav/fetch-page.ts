@@ -19,6 +19,7 @@ import { isPokemonListing } from '@/lib/pokemon-listings';
 import { isCoinListing } from '@/lib/coin-listings';
 import { getProductUrl } from '@/lib/utils/url';
 import { directSequence, extendSequence, extendSequenceBack, mergeDirectionalExtensions } from './sequence';
+import { withTimeout } from './timeout';
 
 const PAGE_SIZE = 24;
 /** Larger pages for the backward scan so we reach the current listing in fewer reads. */
@@ -174,7 +175,14 @@ export async function seedDirectNeighborsFromProduct(product: Product, returnHre
     image: product.imageUrls?.[0] || undefined,
   };
   try {
-    return await seedDirectNeighbors(current, contextFromProduct(product), returnHref);
+    // Cap the wait so a slow or unreachable Firestore (or a burst of Link
+    // prefetches from the market ticker) cannot stall the listing page, and
+    // cannot stall later navigations that share the same server.
+    return await withTimeout(
+      seedDirectNeighbors(current, contextFromProduct(product), returnHref),
+      3_000,
+      'listing-nav seed timed out',
+    );
   } catch (e) {
     console.warn('[listing-nav] could not seed adjacent listings', e);
     return directSequence(current, returnHref, contextFromProduct(product));
