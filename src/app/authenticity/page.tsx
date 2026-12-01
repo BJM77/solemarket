@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import FAQSchema from "@/components/seo/FAQSchema";
 export const metadata: Metadata = {
     title: 'Authenticity and integrity',
     description: 'How authenticity works on Benched: seller responsibility, PSA cert lookups, inspecting on pickup, and how to report a problem.',
-    alternates: { canonical: '/authenticity' },
+    alternates: pageAlternates('/authenticity'),
 };
 
 const authenticityFaqs = [

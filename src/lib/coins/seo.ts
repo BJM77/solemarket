@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { STOREFRONTS } from '@/config/storefronts';
 import { coinsPublicUrl } from '@/lib/storefront-routing';
 
@@ -12,7 +13,7 @@ export function coinsPageMetadata({ title, description, path, noindex = false, a
     // pages in the /coins segment itself pass absoluteTitle.
     title: absoluteTitle ? { absolute: title } : title,
     description,
-    alternates: { canonical: url, languages: { 'en-AU': url } },
+    alternates: pageAlternates(url),
     openGraph: { type: 'website', locale: 'en_AU', siteName: COINS_SITE_NAME, title, description, url },
     twitter: { card: 'summary', title, description },
     ...(noindex ? { robots: { index: false, follow: true } } : {}),

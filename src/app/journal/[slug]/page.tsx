@@ -4,6 +4,7 @@ import { getArticleBySlug, JOURNAL_ARTICLES } from '@/config/journal';
 import { ArticleSchema } from '@/components/seo/ArticleSchema';
 import ReactMarkdown from 'react-markdown';
 import type { Metadata, ResolvingMetadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { brandConfig } from '@/config/brand';
 
 interface Props {
@@ -31,9 +32,7 @@ export async function generateMetadata(
     return {
         title: `${article.title}`,
         description: article.excerpt,
-        alternates: {
-            canonical: `/journal/${slug}`,
-        },
+        alternates: pageAlternates(`/journal/${slug}`),
         openGraph: {
             title: article.title,
             description: article.excerpt,

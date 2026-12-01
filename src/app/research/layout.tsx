@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { pageOpenGraph } from '@/lib/seo/og';
 
 const title = 'Market Research – Recent Sold Prices';
@@ -7,7 +8,7 @@ const description = 'Search recently sold listings to check what basketball card
 export const metadata: Metadata = {
   title,
   description,
-  alternates: { canonical: '/research' },
+  alternates: pageAlternates('/research'),
   openGraph: pageOpenGraph({ title, description, path: '/research' }),
 };
 

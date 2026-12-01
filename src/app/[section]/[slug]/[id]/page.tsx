@@ -11,6 +11,7 @@ import { sectionPathForCategory } from "@/lib/seo/text";
 import { listingSeoState } from "@/lib/seo/listing-status";
 import { isPokemonListing } from "@/lib/pokemon-listings";
 import { listingSeoTitle, listingSeoDescription, schemaSeller } from "@/lib/seo/listing-seo";
+import { pageAlternates } from "@/lib/seo/alternates";
 import { getPublicSellerInfo } from "@/app/actions/seller/public-seller";
 import ScrollListingToTop from "@/components/navigation/scroll-listing-to-top";
 import { ListingDetailsFallback } from "@/components/products/ListingDetailsFallback";
@@ -85,10 +86,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     keywords,
     // Sold/draft pages stay reachable for buyers and links but drop out of search.
-    ...((!listingSeoState(product.status).indexable || (product as any).isDraft === true) && { robots: { index: false, follow: true } }),
-    alternates: {
-      canonical: canonicalUrl,
-    },
+    ...((!listingSeoState(product.status, product.quantity).indexable || (product as any).isDraft === true) && { robots: { index: false, follow: true } }),
+    alternates: pageAlternates(canonicalUrl),
     openGraph: {
       title: enrichedTitle,
       description,

@@ -75,7 +75,7 @@ export default async function sitemap({ id: rawId }: { id: number | string }): P
       ['/multibuy', latestListingDate(main), 0.8],
     ];
     const infoPages = [
-      '/sellers', '/card-drops', '/sell', '/drops', '/about', '/how-it-works', '/safety-tips', '/terms',
+      '/sellers', '/card-drops', '/wtb', '/sell', '/drops', '/about', '/how-it-works', '/safety-tips', '/terms',
       '/privacy', '/dmca', '/prohibited-items', '/authenticity', '/report-infringement', '/guides', '/journal', '/help',
       '/size-guide', '/contact',
     ];

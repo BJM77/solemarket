@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { pageAlternates } from '@/lib/seo/alternates';
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -19,9 +20,7 @@ export async function generateMetadata({ params }: Props) {
   return {
     title: `Shopping at ${competitor.name}? Fund It by Selling Your Gear`,
     description: `Upgrade your rotation at ${competitor.name} by selling your pre-loved sneakers on ${brandConfig.company.name}. 0% seller fees for new users.`,
-    alternates: {
-      canonical: `/shop-at/${slug}`,
-    },
+    alternates: pageAlternates(`/shop-at/${slug}`),
   };
 }
 

@@ -50,6 +50,16 @@ export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('Content-Security-Policy', cspHeader);
   const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || '';
+  const hostname = host.split(',')[0].trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
+  // www.benched.au currently 403s at Cloudflare (error 1000) before this runs.
+  // When that DNS conflict is fixed, send www to the apex so there is one indexable host.
+  if (hostname === 'www.benched.au') {
+    const dest = request.nextUrl.clone();
+    dest.protocol = 'https:';
+    dest.hostname = 'benched.au';
+    dest.port = '';
+    return NextResponse.redirect(dest, 308);
+  }
   const hostStorefront = resolveStorefrontId(host);
 
   // 1. Security Headers (Always Safe & Recommended)

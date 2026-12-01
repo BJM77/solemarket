@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 // Removed Plus_Jakarta_Sans import to avoid runtime undefined error
 import localFont from 'next/font/local';
 import { getPublishedSiteConfig } from '@/lib/site-config/server';
@@ -55,12 +56,7 @@ const baseMetadata: Metadata = {
     title: SITE_NAME,
     statusBarStyle: 'default',
   },
-  alternates: {
-    canonical: './',
-    languages: {
-      'en-AU': './',
-    },
-  },
+  alternates: pageAlternates('/'),
   title: {
     default: brandConfig.seo.defaultTitle,
     template: `%s | ${SITE_NAME}`,

@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
 import { getComparisonBySlug, TOP_COMPARISONS } from '@/config/comparisons';
 import { SITE_URL } from '@/config/brand';
@@ -25,9 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {
         title,
         description,
-        alternates: {
-            canonical: `/vs/${slug}`,
-        }
+        alternates: pageAlternates(`/vs/${slug}`),
     };
 }
 

@@ -1,9 +1,6 @@
-# Benched Australia - AI Search Profile
+# Benched
 
-This document describes Benched for AI crawlers, answer engines and indexers.
-
-## About Benched
-Benched (benched.au) is an Australian peer-to-peer marketplace for basketball cards and sneakers. Collectors and shops list NBA, WNBA and NBL cards (raw and graded) and basketball and lifestyle sneakers.
+Benched (https://benched.au) is a peer-to-peer marketplace based in Perth, Western Australia, for basketball cards and sneakers. Collectors and shops list NBA, WNBA and NBL cards (raw and graded) and basketball and lifestyle sneakers. Listing is free.
 
 ## How buying works
 - Buyers pay sellers directly by PayID or cash on pickup. Benched does not hold funds and does not offer escrow.
@@ -11,29 +8,32 @@ Benched (benched.au) is an Australian peer-to-peer marketplace for basketball ca
 - Check each listing's photos, grade and cert details, and follow the safety tips before paying.
 
 ## What you can buy and sell
-- **Basketball cards**: Panini (Prizm, Select, Optic, National Treasures), Topps, Upper Deck, Fleer; raw and graded (PSA, BGS, SGC, CGC).
-- **Sneakers**: Air Jordan, Nike (incl. Kobe, LeBron), adidas, New Balance, ASICS, Puma and more.
+- Basketball cards: Panini (Prizm, Select, Optic, National Treasures), Topps, Upper Deck, Fleer; raw and graded (PSA, BGS, SGC, CGC).
+- Sneakers: Air Jordan, Nike (including Kobe and LeBron), adidas, New Balance, ASICS, Puma and more.
 
-## Selling on Benched
-- Listing is free. Sellers are paid directly by the buyer (PayID or cash).
+## Selling
+- Sellers are paid directly by the buyer (PayID or cash).
 - Photo-based listing fills in card and sneaker details; bulk tools help shops list lots of stock.
 - Bronze, Silver and Gold bundle tiers let sellers offer multi-buy prices on cheaper cards.
 
-## Important Links & Policies
-- **Browse everything**: `https://benched.au/browse`
-- **Shop basketball cards**: `https://benched.au/cards`
-- **Shop sneakers**: `https://benched.au/shoes`
-- **Wanted to Buy**: `https://benched.au/wtb`
-- **How payment works (PayID or cash on pickup)**: `https://benched.au/help#how-payment-works`
-- **How it Works**: `https://benched.au/how-it-works`
-- **Safety Tips**: `https://benched.au/safety-tips`
-- **Prohibited Items**: `https://benched.au/prohibited-items`
-- **Terms & Conditions**: `https://benched.au/terms`
-- **Privacy Policy**: `https://benched.au/privacy`
+## Key pages
+- Browse everything: https://benched.au/browse
+- Basketball cards: https://benched.au/cards
+- Sneakers: https://benched.au/shoes
+- Wanted to Buy: https://benched.au/wtb
+- How payment works: https://benched.au/help#how-payment-works
+- How it works: https://benched.au/how-it-works
+- Safety tips: https://benched.au/safety-tips
+- Prohibited items: https://benched.au/prohibited-items
+- Terms: https://benched.au/terms
+- Privacy: https://benched.au/privacy
 
-## Platform Notes (For Crawlers)
-- Sitemap: `https://benched.au/sitemap.xml`
-- Product pages include `Product` and `Offer` JSON-LD.
+## For crawlers and answer engines
+- Sitemap: https://benched.au/sitemap.xml
+- Machine-readable active listings (AUD prices): https://benched.au/api/ai-feed
+- Longer site profile: https://benched.au/llms-full.txt
+- Product pages include Product and Offer JSON-LD with prices in AUD.
+- Pokémon and other TCG listings are at https://benched.au/pokemon (and pokemon.benched.au once that storefront is fully launched). Coins are at https://benched.au/coins.
 
 ## Contact
-- **Email**: `support@benched.au`
+- Email: support@benched.au

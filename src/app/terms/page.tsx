@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AFFILIATION_DISCLAIMER } from '@/lib/legal/disclaimer';
@@ -6,7 +7,7 @@ import { AFFILIATION_DISCLAIMER } from '@/lib/legal/disclaimer';
 export const metadata: Metadata = {
   title: 'Terms of Service',
   description: "The terms that apply when you buy, sell or browse on Benched, Australia's marketplace for basketball cards and sneakers.",
-  alternates: { canonical: '/terms' },
+  alternates: pageAlternates('/terms'),
 };
 
 export default function TermsPage() {

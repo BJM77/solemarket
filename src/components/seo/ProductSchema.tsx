@@ -50,7 +50,7 @@ export default function ProductSchema({ product, siteUrl = 'https://benched.au',
       price: product.price,
       priceValidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days from now
       ...(schemaItemCondition(product.condition) && { itemCondition: schemaItemCondition(product.condition) }),
-      availability: listingSeoState(product.status).availability,
+      availability: listingSeoState(product.status, product.quantity).availability,
       url: `${siteUrl}${getProductUrl(product)}`,
       shippingDetails: {
         '@type': 'OfferShippingDetails',
