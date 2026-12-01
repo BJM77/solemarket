@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { resolveSiteLogos, logoRenderPlan, BENCHED_LOGO_BLACK, BENCHED_LOGO_WHITE } from './logos';
+import { resolveSiteLogos, logoRenderPlan, BENCHED_LOGO_ORANGE, BENCHED_LOGO_BLACK, BENCHED_LOGO_WHITE } from './logos';
 
 describe('resolveSiteLogos', () => {
-  it('uses the black wordmark on light backgrounds and the white wordmark in dark mode', () => {
-    expect(resolveSiteLogos(undefined, undefined)).toEqual({ light: BENCHED_LOGO_BLACK, dark: BENCHED_LOGO_WHITE });
-    expect(resolveSiteLogos('/benchedlogo.png', '/benchedlogo.png')).toEqual({ light: BENCHED_LOGO_BLACK, dark: BENCHED_LOGO_WHITE });
+  it('uses the original orange wordmark in light and dark mode', () => {
+    expect(resolveSiteLogos(undefined, undefined)).toEqual({ light: BENCHED_LOGO_ORANGE, dark: BENCHED_LOGO_ORANGE });
+    expect(resolveSiteLogos('/benchedlogo.png', '/benchedlogo.png')).toEqual({ light: BENCHED_LOGO_ORANGE, dark: BENCHED_LOGO_ORANGE });
+    expect(resolveSiteLogos(BENCHED_LOGO_BLACK, BENCHED_LOGO_WHITE)).toEqual({ light: BENCHED_LOGO_ORANGE, dark: BENCHED_LOGO_ORANGE });
   });
 
   it('leaves a custom uploaded logo unchanged', () => {
@@ -16,10 +17,10 @@ describe('resolveSiteLogos', () => {
 });
 
 describe('logoRenderPlan', () => {
-  it('draws the default wordmark from one black asset, inverted in dark mode', () => {
-    expect(logoRenderPlan(undefined, undefined)).toEqual({ kind: 'single', src: BENCHED_LOGO_BLACK, invertInDark: true });
-    expect(logoRenderPlan('/benchedlogo.png', '/benched-logo-white.png')).toEqual({ kind: 'single', src: BENCHED_LOGO_BLACK, invertInDark: true });
-    expect(logoRenderPlan(BENCHED_LOGO_BLACK, BENCHED_LOGO_WHITE)).toEqual({ kind: 'single', src: BENCHED_LOGO_BLACK, invertInDark: true });
+  it('draws the default orange wordmark once, without inverting it in dark mode', () => {
+    expect(logoRenderPlan(undefined, undefined)).toEqual({ kind: 'single', src: BENCHED_LOGO_ORANGE, invertInDark: false });
+    expect(logoRenderPlan('/benchedlogo.png', '/benched-logo-white.png')).toEqual({ kind: 'single', src: BENCHED_LOGO_ORANGE, invertInDark: false });
+    expect(logoRenderPlan(BENCHED_LOGO_BLACK, BENCHED_LOGO_WHITE)).toEqual({ kind: 'single', src: BENCHED_LOGO_ORANGE, invertInDark: false });
   });
 
   it('keeps a single custom logo as-is, without inverting it', () => {

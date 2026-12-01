@@ -117,8 +117,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     tickerBgColor: '#18181b',
     tickerTextColor: '#ffffff',
     logoUrl: '/benched.png',
-    siteLogoUrl: '/benched-logo-black.png',
-    logoDarkUrl: '/benched-logo-white.png',
+    siteLogoUrl: '/benchedlogo.png',
+    logoDarkUrl: '/benchedlogo.png',
   },
   hero: {
     h1TitleLine1: "AUSTRALIA'S PREMIER",
