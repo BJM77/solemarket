@@ -451,10 +451,12 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       // White balance reference: the mat around the card, sampled on the full-res frame.
       const mat = sampleMat(src.data, f.w, f.h, fq);
       // Straighten at the card's real pixel size (exactly 63:88, never upscaled, corners
-      // re-ordered so a rotated card still comes out upright).
-      const { px: out, ow, oh, quad: rq } = rectifyCard(src.data, f.w, f.h, fq);
+      // re-ordered so a rotated card still comes out upright), keeping CARD_BORDER_MM of the
+      // surroundings on every side so buyers see the whole card and its edges.
+      const { px: out, ow, oh, quad: rq, cardRect } = rectifyCard(src.data, f.w, f.h, fq);
       fq = rq;
-      // Post-warp sanity at low res: uniform border on all sides, and the back must differ from the front.
+      // Post-warp sanity at low res on the card ONLY (no border): uniform card border on all
+      // sides, and the back must differ from the front.
       const SW = 252, SH = 352;
       const small = toGray(warpQuad(src.data, f.w, f.h, fq, SW, SH), SW, SH);
       if (!lenient && strictOk && !borderBandOk(small, SW, SH)) { reject('Move back so the whole card border is visible'); return; }
@@ -476,7 +478,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         return { ...s, [side]: { blob, url: URL.createObjectURL(blob), raw } };
       });
       // Corner micro-blur check on the chosen frame (auto captures only).
-      const lowResTip = isLowRes(oh) ? ' Tip: move the phone closer for a sharper photo.' : '';
+      const lowResTip = isLowRes(cardRect.y1 - cardRect.y0) ? ' Tip: move the phone closer for a sharper photo.' : '';
       const cs = !manual && best.quad ? cornerSharpness(best.g, best.sw, best.sh, best.quad) : null;
       setCornerWarn(cs?.blurry ? side : null);
       toast(side === 'front'

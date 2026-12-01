@@ -11,16 +11,22 @@ export const OUTPUT_H = 1760;
  */
 export function warpQuad(
   src: Uint8ClampedArray, sw: number, sh: number, quad: Quad,
-  ow = OUTPUT_W, oh = OUTPUT_H, out?: Uint8ClampedArray
+  ow = OUTPUT_W, oh = OUTPUT_H, out?: Uint8ClampedArray,
+  /** Where the quad lands in the output (default: the whole output). Pixels around it show the
+   *  surroundings via the same homography; samples past the source frame repeat its edge. */
+  inner?: { x0: number; y0: number; x1: number; y1: number },
 ): Uint8ClampedArray {
   const dst = out ?? new Uint8ClampedArray(ow * oh * 4);
+  const r = inner ?? { x0: 0, y0: 0, x1: ow, y1: oh };
   // H maps output rect -> source quad
-  const H = homography([{ x: 0, y: 0 }, { x: ow, y: 0 }, { x: ow, y: oh }, { x: 0, y: oh }], quad);
+  const H = homography([{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }], quad);
   let o = 0;
   for (let y = 0; y < oh; y++) {
     for (let x = 0; x < ow; x++, o += 4) {
       const p = applyH(H, { x: x + 0.5, y: y + 0.5 });
-      const fx = Math.min(Math.max(p.x - 0.5, 0), sw - 1.001), fy = Math.min(Math.max(p.y - 0.5, 0), sh - 1.001);
+      // Clamp to the frame (edge replicate); a non-finite sample (behind the horizon) also clamps.
+      const px = Number.isFinite(p.x) ? p.x : 0, py = Number.isFinite(p.y) ? p.y : 0;
+      const fx = Math.min(Math.max(px - 0.5, 0), sw - 1.001), fy = Math.min(Math.max(py - 0.5, 0), sh - 1.001);
       const x0 = fx | 0, y0 = fy | 0, ax = fx - x0, ay = fy - y0;
       const i00 = (y0 * sw + x0) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
       for (let c = 0; c < 3; c++) {
