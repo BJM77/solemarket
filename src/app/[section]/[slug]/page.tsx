@@ -1,5 +1,6 @@
 
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { PageHeader } from "@/components/layout/PageHeader";
 import MontageGrid from '@/components/products/MontageGrid';
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {
         title,
         description,
-        alternates: { canonical: path },
+        alternates: pageAlternates(path),
         ...(listings.length === 0 ? { robots: { index: false, follow: true } } : {}),
         openGraph: pageOpenGraph({ title, description, path }),
     };

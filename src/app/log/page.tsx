@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 
 import { Suspense } from 'react';
 import SignInForm from '@/components/auth/SignInForm';
@@ -7,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 export const metadata: Metadata = {
   title: 'Sign In',
   description: 'Sign in to your Benched account.',
-  alternates: { canonical: '/log' },
+  alternates: pageAlternates('/log'),
   robots: { index: false, follow: true },
 };
 

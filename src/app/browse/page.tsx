@@ -12,6 +12,7 @@ const getCachedProducts = unstable_cache(
   { revalidate: 120, tags: ['products'] }
 );
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -48,9 +49,7 @@ export async function generateMetadata({
     description,
     robots: (isSearch || hasFilters) ? 'noindex, follow' : 'index, follow',
     openGraph: pageOpenGraph({ title, description, path: '/browse' }),
-    alternates: {
-      canonical: '/browse',
-    }
+    alternates: pageAlternates('/browse')
   };
 }
 

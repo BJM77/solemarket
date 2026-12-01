@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { SEO_TOPICS, type SEOTopic } from '@/config/seo-topics';
 import type { Product } from '@/lib/types';
 import ProductGrid from '@/components/products/ProductGrid';
@@ -37,7 +38,7 @@ export function topicMetadata(topic: SEOTopic, section: TopicSection, liveCount:
     title: topic.title,
     description: topic.description,
     keywords: topic.keywords,
-    alternates: { canonical: path },
+    alternates: pageAlternates(path),
     // Landing pages with nothing for sale are thin; keep them out of search until stock arrives.
     ...(liveCount === 0 ? { robots: { index: false, follow: true } } : {}),
     openGraph: pageOpenGraph({ title: topic.title, description: topic.description, path }),

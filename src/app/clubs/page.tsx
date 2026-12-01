@@ -1,5 +1,6 @@
 
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { Store, Users, BadgeDollarSign, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: 'Free Club & Stadium Pages',
   description: 'Basketball clubs and stadiums get their own free Benched marketplace page for members to buy and sell shoes, cards and more.',
-  alternates: { canonical: '/clubs' },
+  alternates: pageAlternates('/clubs'),
 };
 
 const perks = [

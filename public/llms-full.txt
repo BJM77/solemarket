@@ -1,0 +1,45 @@
+# Benched — full profile for AI systems
+
+This is a longer description of Benched for crawlers, answer engines and retrieval systems. A shorter version is at https://benched.au/llms.txt.
+
+## About
+Benched is an Australian peer-to-peer marketplace based in Perth, Western Australia. The main site, https://benched.au, focuses on basketball cards (NBA, WNBA and NBL; raw and graded) and sneakers (basketball and lifestyle). Listing is free. Benched Pty Ltd operates the site.
+
+Benched does not process card payments and does not hold buyer funds. Buyers pay the seller directly by PayID, or in cash on pickup. All prices are in Australian dollars (AUD).
+
+## How a listing works
+- A public listing has a stable URL in the form https://benched.au/cards/{slug}/{id} or https://benched.au/shoes/{slug}/{id}.
+- The HTML of a listing is server-rendered and includes the title, price in AUD, condition, description, photos, and whether the item is in stock.
+- Each listing also includes schema.org Product and Offer JSON-LD (priceCurrency AUD). Out-of-stock items are marked OutOfStock; sold items are marked SoldOut.
+- Buyers should inspect photos and, for graded cards, the cert details, then follow the safety tips before paying a seller.
+
+## Key sections on benched.au
+- Home: https://benched.au
+- Browse: https://benched.au/browse
+- Basketball cards: https://benched.au/cards
+- Sneakers: https://benched.au/shoes
+- Wanted to Buy: https://benched.au/wtb
+- Seller directory: https://benched.au/sellers
+- How it works: https://benched.au/how-it-works
+- Payment (PayID or cash on pickup): https://benched.au/help#how-payment-works
+- Safety tips: https://benched.au/safety-tips
+- Prohibited items: https://benched.au/prohibited-items
+- Authenticity: https://benched.au/authenticity
+- Terms: https://benched.au/terms
+- Privacy: https://benched.au/privacy
+- Contact: https://benched.au/contact
+
+Example card topic pages include https://benched.au/cards/panini-prizm-basketball, https://benched.au/cards/donruss-optic-basketball and https://benched.au/cards/victor-wembanyama-rookie. Example sneaker topic pages include https://benched.au/shoes/jordan and https://benched.au/shoes/kobe.
+
+## Other catalogues
+- Pokémon and other TCG: https://benched.au/pokemon (the pokemon.benched.au storefront is in progress).
+- Coins and bullion: https://benched.au/coins.
+
+## Machine-readable feeds
+- Sitemap index: https://benched.au/sitemap.xml
+- Active listings feed (title, condition, price in AUD, product URL): https://benched.au/api/ai-feed
+- This file: https://benched.au/llms-full.txt
+- Short profile: https://benched.au/llms.txt
+
+## Contact
+- Email: support@benched.au

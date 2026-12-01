@@ -4,9 +4,11 @@ import Link from 'next/link';
 import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import ItemListSchema from '@/components/seo/ItemListSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
 
@@ -38,7 +40,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical: '/cards' },
+    alternates: pageAlternates('/cards'),
     openGraph: pageOpenGraph({ title, description, path: '/cards' }),
   };
 }
@@ -78,6 +80,12 @@ export default async function CardsBrowsePage({
           { name: 'Home', item: '/' },
           { name: 'Cards', item: '/cards' },
         ]}
+      />
+      <ItemListSchema
+        name="Basketball Cards"
+        description="NBA, WNBA and NBL basketball cards from Australian collectors."
+        urlPath="/cards"
+        listings={initialProductsData?.products ?? []}
       />
       <Suspense fallback={
         <div className="container mx-auto px-4 py-8">

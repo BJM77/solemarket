@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { getProductById } from '@/lib/firebase/firestore';
 import ProductDetailsModern from '@/components/products/ProductDetailsModern';
 import ProductSchema from '@/components/seo/ProductSchema';
@@ -55,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     ...((!listingSeoState(product.status).indexable || (product as any).isDraft === true) && { robots: { index: false, follow: true } }),
-    alternates: { canonical: canonicalUrl },
+    alternates: pageAlternates(canonicalUrl),
     openGraph: {
       title,
       description,

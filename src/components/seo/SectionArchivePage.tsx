@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound, permanentRedirect } from 'next/navigation';
 import ProductGrid from '@/components/products/ProductGrid';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -20,7 +21,7 @@ export async function sectionArchiveMetadata(section: ListingSection, raw: strin
   const title = `${SECTION_TITLES[section]} – Page ${page}`;
   const description = `Page ${page} of ${total} of live ${SECTION_TITLES[section].toLowerCase()} listings from Australian sellers on Benched, newest first.`;
   const path = sectionPagePath(section, page);
-  return { title, description, alternates: { canonical: path }, openGraph: pageOpenGraph({ title, description, path }) };
+  return { title, description, alternates: pageAlternates(path), openGraph: pageOpenGraph({ title, description, path }) };
 }
 
 export default async function SectionArchivePage({ section, raw }: { section: ListingSection; raw: string }) {

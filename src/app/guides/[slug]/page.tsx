@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
 import { getGuideBySlug, SEO_GUIDES } from '@/config/guides';
 import { SITE_URL } from '@/config/brand';
@@ -29,9 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
             authors: [guide.author],
             images: [guide.coverImage],
         },
-        alternates: {
-            canonical: `/guides/${slug}`,
-        }
+        alternates: pageAlternates(`/guides/${slug}`),
     };
 }
 

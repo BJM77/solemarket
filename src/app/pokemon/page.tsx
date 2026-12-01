@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import Link from 'next/link';
 import { ArrowRight, Flame, Layers, Package, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
 import { pageOpenGraph } from '@/lib/seo/og';
@@ -32,7 +33,7 @@ export async function generateMetadata({
   const description = term
     ? `Pokémon and trading card results for "${term}" from Australian collectors on Benched.`
     : 'Buy and sell Pokémon cards, graded slabs (PSA, BGS, CGC), sealed product and other trading card games from Australian collectors. Pay sellers directly by PayID or cash on pickup.';
-  return { title, description, alternates: { canonical: '/pokemon' }, openGraph: pageOpenGraph({ title, description, path: '/pokemon' }) };
+  return { title, description, alternates: pageAlternates('/pokemon'), openGraph: pageOpenGraph({ title, description, path: '/pokemon' }) };
 }
 
 export default async function PokemonPage({

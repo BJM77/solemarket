@@ -1,5 +1,6 @@
 
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getClubBySlug, getClubProducts } from '@/app/actions/clubs';
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `${club.name} | Club Marketplace`,
     description: club.tagline || `Shop listings from ${club.name} on Benched.`,
-    alternates: { canonical: `/club/${club.slug}` },
+    alternates: pageAlternates(`/club/${club.slug}`),
   };
 }
 

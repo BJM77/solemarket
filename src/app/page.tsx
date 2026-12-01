@@ -13,15 +13,14 @@ import { PlayerCollections } from "@/components/home/PlayerCollections";
 import { Skeleton } from "@/components/ui/skeleton";
 import { brandConfig } from "@/config/brand";
 import type { Metadata } from 'next';
+import { pageAlternates } from '@/lib/seo/alternates';
 
 export const metadata: Metadata = {
   title: {
     absolute: brandConfig.seo.defaultTitle,
   },
   description: brandConfig.seo.defaultDescription,
-  alternates: {
-    canonical: '/',
-  },
+  alternates: pageAlternates('/'),
 };
 
 // Enable ISR with 60 second revalidation for fast homepage loading
