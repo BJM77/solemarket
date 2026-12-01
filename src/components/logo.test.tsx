@@ -7,13 +7,13 @@ vi.mock('@/providers/SiteConfigProvider', () => ({ useSiteConfig: () => ({ confi
 import { Logo } from './logo';
 
 describe('Logo', () => {
-  it('renders the default wordmark once (one download), recoloured for dark mode', () => {
+  it('renders the original orange wordmark once, without inverting it in dark mode', () => {
     branding = {};
     const { container } = render(<Logo priority />);
     const imgs = container.querySelectorAll('img');
     expect(imgs).toHaveLength(1);
-    expect(imgs[0].getAttribute('src')).toContain('benched-logo-black.png');
-    expect(imgs[0].className).toContain('dark:invert');
+    expect(imgs[0].getAttribute('src')).toContain('benchedlogo.png');
+    expect(imgs[0].className).not.toContain('dark:invert');
     // Priority images load eagerly (and are preloaded); others are lazy.
     expect(imgs[0].getAttribute('loading')).not.toBe('lazy');
   });

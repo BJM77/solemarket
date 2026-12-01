@@ -20,7 +20,7 @@ export function Logo({ className, priority = false }: { className?: string; prio
     return (
         <div className={cn("flex items-center", className)}>
             {plan.kind === 'single' ? (
-                // Black wordmark on light backgrounds; the same file inverted (white) on dark ones.
+                // Original orange wordmark; not inverted in dark mode.
                 <Image
                     src={plan.src}
                     alt={alt}
