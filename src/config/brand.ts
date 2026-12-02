@@ -144,7 +144,7 @@ export const brandConfig: BrandConfig = {
         abn: process.env.COMPANY_ABN,
         description: getEnv(
             'NEXT_PUBLIC_COMPANY_DESCRIPTION',
-            "Australia's marketplace for basketball sneakers and cards."
+            "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins."
         ),
         tagline: getEnv(
             'NEXT_PUBLIC_COMPANY_TAGLINE',
@@ -182,11 +182,11 @@ export const brandConfig: BrandConfig = {
         siteName: getEnv('NEXT_PUBLIC_SITE_NAME', 'Benched'),
         defaultTitle: getEnv(
             'NEXT_PUBLIC_DEFAULT_TITLE',
-            'Benched | Basketball Cards & Sneakers Australia'
+            'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia'
         ),
         defaultDescription: getEnv(
             'NEXT_PUBLIC_DEFAULT_DESCRIPTION',
-            "Australia's marketplace for basketball cards and sneakers. Buy and sell NBA cards, graded slabs and basketball shoes from Australian collectors."
+            "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash."
         ),
         keywords: [
             'basketball shoes Australia',

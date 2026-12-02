@@ -160,6 +160,7 @@ export default async function MultibuyPage({
         <BundleShowcase bundles={bundles} selected={selected?.bundle} products={selected?.products as any} />
         <BrowseProductGrid
             pageTitle={tier || sellerId ? pageTitle : "Multibuy Deals"}
+            titleAsH1
             pageDescription="Buy more, save more! Volume discounts apply automatically in your cart."
             initialFilterState={{
                 q: searchTerm,

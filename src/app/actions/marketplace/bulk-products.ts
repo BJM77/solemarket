@@ -7,6 +7,7 @@ import { verifyIdToken } from '@/lib/firebase/auth-admin';
 import type { Product, UserProfile } from '@/lib/types';
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
+import { listingPriceError } from '@/lib/listings/listing-price';
 
 type BulkCreateProductData = {
     title: string;
@@ -42,6 +43,11 @@ export async function bulkCreateProductsFromCSV(
         }
 
         const userProfile = userSnap.data() as UserProfile;
+
+        const unpriced = productsData.findIndex((p) => listingPriceError((p as any).price) !== null);
+        if (unpriced !== -1) {
+            return { success: false, error: `Row ${unpriced + 1}: ${listingPriceError(undefined)}` };
+        }
 
         if (userProfile.role !== 'superadmin' && userProfile.canSell !== true) {
             return { success: false, error: 'You do not have permission to list products.' };

@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import type { Product } from '@/lib/types';
 import { firestoreDb } from '@/lib/firebase/admin';
+import { isPricedListing } from '@/lib/listings/listing-price';
 import { matchLandingListings, matchBrandListings, type LandingMatchOptions } from '@/lib/seo/landing-listings';
 
 /** Upper bound on live listings scanned for landing pages. */
@@ -40,9 +41,11 @@ const loadLive = unstable_cache(
       const out: Record<string, any> = { id: doc.id };
       for (const k of Object.keys(data)) out[k] = plain(data[k]);
       return out as Product;
-    });
+    })
+      // $0 listings aren't for sale: keep them out of landing grids, sitemaps and feeds.
+      .filter((p: Product) => isPricedListing(p));
   },
-  ['landing-live-listings-v1'],
+  ['landing-live-listings-v2'],
   { revalidate: 600, tags: ['products'] }
 );
 

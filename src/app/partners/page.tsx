@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,9 @@ import { Metadata } from "next";
 import type { LucideIcon } from "lucide-react";
 
 export const metadata: Metadata = {
-    title: "Partner with Benched | Basketball Cards & Sneakers Australia",
+    alternates: pageAlternates('/partners'),
+    // Absolute: the layout's " | Benched" would name the brand twice.
+    title: { absolute: "Partner with Benched | Basketball Cards & Sneakers Australia" },
     description: "Five ways to partner with Benched, Australia's basketball card and sneaker marketplace: shops, breakers, clubs, creators and card shows.",
     robots: {
         index: false, // Keep hidden / unindexed until publicly announced

@@ -30,7 +30,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const q = (await searchParams).q;
   const term = typeof q === 'string' ? q : '';
-  const title = term ? `Pokémon & trading cards: "${term}"` : 'Buy Pokémon & trading cards in Australia | Benched';
+  const title = term ? `Pokémon & trading cards: "${term}"` : 'Buy Pokémon & trading cards in Australia';
   const description = browsePokemonDescription(term);
   return { title, description, alternates: pageAlternates('/pokemon'), openGraph: pageOpenGraph({ title, description, path: '/pokemon' }) };
 }

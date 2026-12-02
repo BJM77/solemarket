@@ -94,6 +94,11 @@ const nextConfig = {
       { source: '/dealsafe', destination: '/help#how-payment-works', permanent: true },
       { source: '/sell/guide', destination: '/sell', permanent: true },
       { source: '/profile/settings', destination: '/profile', permanent: false },
+      // There is no separate cart page: the header bag opens the cart drawer and
+      // /checkout lists the cart items. Typed or old /cart links land there.
+      { source: '/cart', destination: '/checkout', permanent: false },
+      // Old duplicate sign-in page.
+      { source: '/log', destination: '/sign-in', permanent: true },
       { source: '/search', has: [{ type: 'query', key: 'q' }], destination: '/browse', permanent: true },
       { source: '/search', destination: '/browse', permanent: true },
       // One main address per section on the basketball site.

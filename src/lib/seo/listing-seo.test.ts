@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listingSeoTitle, listingSeoDescription, schemaBrand, schemaSeller, LISTING_TITLE_MAX } from './listing-seo';
+import { listingSeoTitle, listingSeoDescription, listingShareTitle, schemaBrand, schemaSeller, LISTING_TITLE_MAX } from './listing-seo';
 
 describe('listingSeoTitle', () => {
   it('drops specs the title already says and raw condition words', () => {
@@ -31,7 +31,46 @@ describe('listingSeoTitle', () => {
   });
 });
 
+describe('unique listing titles', () => {
+  it('uses the product line so two same-player cards get different titles', () => {
+    const hoops = listingSeoTitle({ title: 'Chet Holmgren', category: 'Collector Cards', brand: 'Panini', model: 'Panini NBA Hoops', condition: 'Near Mint' } as any);
+    const mosaic = listingSeoTitle({ title: 'Chet Holmgren', category: 'Collector Cards', brand: 'Panini', model: 'Panini Mosaic - Introductions', condition: 'Near Mint' } as any);
+    expect(hoops).toBe('Chet Holmgren – Panini NBA Hoops');
+    expect(mosaic).toBe('Chet Holmgren – Panini Mosaic Introductions');
+    expect(hoops).not.toBe(mosaic);
+  });
+  it('falls back to the maker when the model adds nothing', () => {
+    expect(listingSeoTitle({ title: 'Colin Sexton', category: 'Collector Cards', brand: 'Panini', model: 'Panini ' } as any)).toBe('Colin Sexton – Panini');
+  });
+  it('adds the condition to a short raw-card title with no other details', () => {
+    expect(listingSeoTitle({ title: 'Trading Card', category: 'Collector Cards', condition: 'Near Mint' } as any)).toBe('Trading Card – Near Mint');
+  });
+});
+
+describe('listingShareTitle', () => {
+  it('is the full product name, never cut short', () => {
+    const title = 'Nike GT Cut Academy White Teal Nebula Laser Fuchsia Basketball Shoes Mens';
+    const product = { title, category: 'Sneakers', size: '10', price: 100 } as any;
+    expect(listingSeoTitle(product)).toContain('…');
+    expect(listingShareTitle(product)).toBe(title);
+  });
+});
+
 describe('listingSeoDescription', () => {
+  it('ends on a whole sentence for long titles instead of an ellipsis', () => {
+    const desc = listingSeoDescription({
+      title: 'Antique Sail Fossil',
+      category: 'Collector Cards',
+      brand: 'The Pokemon Company',
+      condition: 'Near Mint',
+      price: 5,
+      status: 'available',
+    } as any);
+    expect(desc.length).toBeLessThanOrEqual(160);
+    expect(desc).not.toContain('…');
+    expect(desc.endsWith('.')).toBe(true);
+  });
+
   it('includes size, condition, price, and seller location for sneakers', () => {
     const desc = listingSeoDescription(
       {
@@ -86,6 +125,16 @@ describe('listingSeoDescription', () => {
     expect(sold).toContain('has sold');
     expect(sold).toContain('$2 AUD');
     expect(sold).not.toMatch(/Buy /);
+  });
+});
+
+describe('schemaBrand (model)', () => {
+  it('reads the maker from the model when brand and set are missing', () => {
+    expect(schemaBrand({ title: 'Isiah Harwell', model: 'Bowman Chrome University Basketball' } as any)).toBe('Bowman');
+    expect(schemaBrand({ title: 'Tari Eason' } as any)).toBeNull();
+  });
+  it('drops placeholder seller names', () => {
+    expect(schemaSeller({ displayName: 'User' }, 'https://benched.au', 'u1')).toBeNull();
   });
 });
 

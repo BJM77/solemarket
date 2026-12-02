@@ -12,6 +12,7 @@ import { logActivity } from "@/services/activity-logs";
 import { rejectAllBidsForProduct } from "../marketplace/bidding";
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
 import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
+import { listingPriceError } from '@/lib/listings/listing-price';
 
 /**
  * Helper to get the authenticated user's ID from the session cookie.
@@ -231,6 +232,14 @@ export async function updateListing(idToken: string, productId: string, data: an
             return { success: false, error: 'You do not have permission to update this listing.' };
         }
 
+        // A live listing can't be repriced to $0 (drafts and reverse-bid listings can).
+        const nextStatus = data.status ?? productData.status;
+        const nextIsDraft = data.isDraft ?? (productData as any).isDraft;
+        if (data.price !== undefined && nextStatus === 'available' && nextIsDraft !== true) {
+            const priceError = listingPriceError(data.price, { isReverseBidding: (data.isReverseBidding ?? productData.isReverseBidding) === true });
+            if (priceError) return { success: false, error: priceError };
+        }
+
         const isPriceDropped = data.price !== undefined && Number(data.price) < Number(productData.price);
 
         const updatePayload: any = {
@@ -347,6 +356,8 @@ export async function republishListing(idToken: string, productId: string) {
         if (!(await isAuthorized(decodedToken, productData))) {
             return { success: false, error: 'You do not have permission to republish this listing.' };
         }
+        const republishPriceError = listingPriceError(productData.price, { isReverseBidding: productData.isReverseBidding === true });
+        if (republishPriceError) return { success: false, error: republishPriceError };
 
         try {
             await assertNewListingsAllowed(userId, (decodedToken as any).role);

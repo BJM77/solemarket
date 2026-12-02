@@ -5,6 +5,7 @@ import { toSitemapDate } from '@/lib/seo/sitemap';
 import { latestListingDate } from '@/lib/seo/landing-listings';
 import { coinsPublicUrl } from '@/lib/storefront-routing';
 import { buildCoinsSitemapXml, type CoinsSitemapEntry } from '@/lib/coins/sitemap';
+import { isListingIndexable } from '@/lib/seo/listing-status';
 
 /**
  * Benched Coins sitemap: /coins/sitemap.xml (coins.benched.au/sitemap.xml once
@@ -15,7 +16,7 @@ export const revalidate = 3600;
 export async function GET() {
   let coins: Awaited<ReturnType<typeof getLiveListings>> = [];
   try {
-    coins = onlyCoins(await getLiveListings());
+    coins = onlyCoins(await getLiveListings()).filter((p) => isListingIndexable(p as any));
   } catch (err) {
     console.error('Coins sitemap: failed to load listings', err);
   }

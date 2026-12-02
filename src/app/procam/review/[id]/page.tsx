@@ -1,5 +1,6 @@
 "use client";
 
+import { listingPriceError } from '@/lib/listings/listing-price';
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Image from "next/image";
@@ -57,6 +58,12 @@ export default function ProReviewDetailPage() {
     }
     setSaveLoading(true);
     try {
+      // Never put a $0 listing live (it shows as free/InStock to search engines).
+      const priceError = listingPriceError(item.price);
+      if (priceError) {
+        toast({ variant: "destructive", title: "Add a price", description: priceError });
+        return;
+      }
       await addDoc(collection(db, "products"), {
         title: item.title || 'Other Collectible Product',
         price: item.price || 0,

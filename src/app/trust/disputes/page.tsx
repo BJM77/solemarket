@@ -1,9 +1,11 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Scale, CheckCircle2, Clock, AlertTriangle, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
+    alternates: pageAlternates('/trust/disputes'),
     title: 'Dispute Resolution Statistics',
     description: 'How Benched handles disputes between buyers and sellers, including our 48-hour review target and the decision process we publish for transparency.',
 };

@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
 import GuidePageTemplate from '@/components/guides/GuidePageTemplate';
 import { getActiveProducts } from '@/app/actions/marketplace/products';
@@ -33,6 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const description = fitMetaDescription(`A Benched collecting guide to ${content.title} for buyers and sellers in Australia, covering what to look for before you buy or sell.`);
     return {
         title: `${content.title} | Ultimate Collector's Guide`,
+        alternates: pageAlternates(`/guide/${slug}`),
         description,
         openGraph: {
             title: `${content.title} - Collector's Guide`,

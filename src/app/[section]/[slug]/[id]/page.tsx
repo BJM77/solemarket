@@ -8,9 +8,9 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 import { getProductUrl } from "@/lib/utils/url";
 import { sectionPathForCategory } from "@/lib/seo/text";
-import { listingSeoState } from "@/lib/seo/listing-status";
+import { isListingIndexable } from "@/lib/seo/listing-status";
 import { isPokemonListing } from "@/lib/pokemon-listings";
-import { listingSeoTitle, listingSeoDescription, schemaSeller } from "@/lib/seo/listing-seo";
+import { listingSeoTitle, listingSeoDescription, listingShareTitle, schemaSeller } from "@/lib/seo/listing-seo";
 import { pageAlternates } from "@/lib/seo/alternates";
 import { getPublicSellerInfo } from "@/app/actions/seller/public-seller";
 import ScrollListingToTop from "@/components/navigation/scroll-listing-to-top";
@@ -42,6 +42,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   // The seller's title plus only details it doesn't already say; the layout adds " | Benched".
   const enrichedTitle = listingSeoTitle(product);
+  // Share cards show the full product name (the search title is shortened to fit results).
+  const shareTitle = listingShareTitle(product);
   const description = listingSeoDescription(product, sellerInfo as Record<string, any> | null);
   const canonicalUrl = `https://benched.au${getProductUrl({
     id,
@@ -85,11 +87,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: enrichedTitle,
     description,
     keywords,
-    // Sold/draft pages stay reachable for buyers and links but drop out of search.
-    ...((!listingSeoState(product.status, product.quantity).indexable || (product as any).isDraft === true) && { robots: { index: false, follow: true } }),
+    // Sold, draft and $0 listings stay reachable for buyers and links but drop out of search.
+    ...(!isListingIndexable(product as any) && { robots: { index: false, follow: true } }),
     alternates: pageAlternates(canonicalUrl),
     openGraph: {
-      title: enrichedTitle,
+      title: shareTitle,
       description,
       url: canonicalUrl,
       // og:type "product" is rendered by the page (Next's openGraph.type has no product value).
@@ -102,7 +104,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     },
     twitter: {
       card: 'summary_large_image',
-      title: enrichedTitle,
+      title: shareTitle,
       description,
       images: [proxyUrl],
     }

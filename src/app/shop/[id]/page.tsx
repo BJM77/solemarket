@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import React from 'react';
 import { notFound } from 'next/navigation';
 import { getSellerProfile } from '@/app/actions/seller/seller';
@@ -26,6 +27,7 @@ export async function generateMetadata({ params }: ShopPageProps): Promise<Metad
     const name = profile.storeName || profile.displayName;
     return {
         title: `${name}'s Storefront`,
+        alternates: pageAlternates(`/shop/${profile.shopSlug || id}`),
         description: profile.storeDescription ? fitMetaDescription(profile.storeDescription) : shopFallbackDescription(name),
         openGraph: {
             images: profile.bannerUrl ? [profile.bannerUrl] : [],

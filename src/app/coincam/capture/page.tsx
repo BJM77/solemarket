@@ -1,5 +1,6 @@
 "use client";
 
+import { listingPriceError } from '@/lib/listings/listing-price';
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, RefreshCw, Send, Layers, BadgeCheck, Gem } from "lucide-react";
@@ -94,6 +95,12 @@ export default function CoinPhotoBooth() {
     setSaving(true);
     try {
       // 1. Promote to products database
+      // Never put a $0 listing live (it shows as free/InStock to search engines).
+      const priceError = listingPriceError(reviewData.price);
+      if (priceError) {
+        toast({ variant: "destructive", title: "Add a price", description: priceError });
+        return;
+      }
       await addDoc(collection(db, "products"), {
         title: reviewData.coinName || 'Collectible Coin',
         price: reviewData.price || 0,

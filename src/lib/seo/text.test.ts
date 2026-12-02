@@ -12,6 +12,7 @@ describe('metaDescription', () => {
   it('never cuts mid-word', () => {
     const d = metaDescription('word '.repeat(60) + 'supercalifragilistic');
     expect(d.length).toBeLessThanOrEqual(160);
-    expect(d.endsWith('word…')).toBe(true);
+    expect(d.endsWith('word')).toBe(true);
+    expect(d).not.toContain('…');
   });
 });

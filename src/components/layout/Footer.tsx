@@ -48,7 +48,7 @@ export default function Footer({ config = DEFAULT_SITE_CONFIG.footer }: { config
       </div>
       <div className="max-w-[1440px] mx-auto mt-12 pt-8 border-t border-border flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
         <div className="flex flex-col gap-3 max-w-3xl">
-          <Link href="/log" className="cursor-default hover:text-slate-500 transition-colors">
+          <Link href="/sign-in" className="cursor-default hover:text-slate-500 transition-colors">
             © {new Date().getFullYear()} {config.copyright || `${brandConfig.company.legalName}. All rights reserved.`}
           </Link>
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{AFFILIATION_DISCLAIMER}</p>

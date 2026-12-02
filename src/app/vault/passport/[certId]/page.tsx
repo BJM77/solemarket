@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import React from 'react';
 import { notFound } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,6 +17,7 @@ export async function generateMetadata(
     const params = await props.params;
     return {
         title: `Vault Passport ${params.certId}`,
+        alternates: pageAlternates(`/vault/passport/${encodeURIComponent(params.certId)}`),
         description: `Cryptographic proof of authenticity for Benched Vault item ${params.certId}.`,
     };
 }

@@ -17,6 +17,7 @@ import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { browseAllDescription } from '@/lib/seo/page-descriptions';
+import { siteWideSearchScope } from '@/lib/search/scope';
 
 
 export async function generateMetadata({
@@ -78,6 +79,9 @@ export default async function BrowsePage({
   // Initial Server Fetch
   let initialProductsData;
   const targetCategory = typeof resolvedParams.category === 'string' ? resolvedParams.category : undefined;
+  // A plain keyword search covers the whole site: Pokémon/TCG and coin listings are left out of
+  // the main browse grid, so "pikachu" or "sovereign" found nothing here before.
+  const searchEverything = siteWideSearchScope(searchTerm, targetCategory, subCategoryParam);
 
   try {
     initialProductsData = await getCachedProducts({
@@ -91,6 +95,7 @@ export default async function BrowsePage({
       priceRange: priceRangeParam,
       manufacturer: manufacturerParam,
       sort: sortParam,
+      ...searchEverything,
       page: 1,
       limit: 24
     });
@@ -133,7 +138,8 @@ export default async function BrowsePage({
             verifiedOnly: verifiedOnlyParam,
             priceRange: priceRangeParam,
             manufacturer: manufacturerParam,
-            sort: sortParam
+            sort: sortParam,
+            ...searchEverything,
           }}
           initialData={initialProductsData} // Pass initial data
           titleAsH1={true}

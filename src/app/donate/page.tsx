@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -5,6 +6,7 @@ import { Heart, Camera, Trophy, Footprints, Library, ArrowRight } from "lucide-r
 import Image from "next/image";
 
 export const metadata = {
+    alternates: pageAlternates('/donate'),
     title: 'Donate | The Second Half Mission',
     description: 'Donate basketball shoes or cards to athletes who need them. Benched helps get your gear back in action with collectors and players in Australia.',
 };
