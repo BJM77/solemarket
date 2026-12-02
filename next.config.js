@@ -1,3 +1,4 @@
+const edgeRouting = require('./src/config/edge-routing.js');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -83,9 +84,15 @@ const nextConfig = {
       },
     ],
   },
+  // Storefront hosts on the pages middleware skips (src/config/edge-routing.js).
+  async rewrites() {
+    return { beforeFiles: edgeRouting.storefrontHostRewrites(), afterFiles: [], fallback: [] };
+  },
   // Sitemap index lives at src/app/sitemap.xml/route.ts.
   async redirects() {
     return [
+      // www -> benched.au and basketball pages on the coins/Pokémon hosts (src/config/edge-routing.js).
+      ...edgeRouting.storefrontHostRedirects(),
       // Routes that previously fell through to the generic category template.
       // Retired scanner tools (consolidated into Fast Bulk / Autofast).
       { source: '/scan', destination: '/sell/fast-bulk', permanent: true },
@@ -121,10 +128,22 @@ const nextConfig = {
     ];
   },
   async headers() {
+    const isDev = process.env.NODE_ENV === 'development';
+    // Pages middleware skips (src/config/edge-routing.js) get the security headers it would
+    // have added; middleware still sets the same values on every other page.
+    const securityHeaders = [
+      { key: 'Content-Security-Policy', value: edgeRouting.contentSecurityPolicy(isDev) },
+      { key: 'X-XSS-Protection', value: '1; mode=block' },
+      ...(isDev ? [] : [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]),
+    ];
     return [
+      ...edgeRouting.publicCacheHeaderRules(),
+      ...edgeRouting.privateNoStoreHeaderRules(),
+      ...edgeRouting.filterNoindexHeaderRules(),
       {
         source: '/(.*)',
         headers: [
+          ...securityHeaders,
           {
             key: 'X-Frame-Options',
             value: 'DENY',

@@ -1,0 +1,165 @@
+/**
+ * Public, cacheable pages that are served WITHOUT middleware (CommonJS so next.config.js can load it).
+ *
+ * Firebase App Hosting never caches a route that middleware matches: it sends those with
+ * `Cache-Control: no-store` (or `private`), so every visit was a full trip to Cloud Run and
+ * Cloudflare showed DYNAMIC. The homepage, the info pages and listing pages don't need
+ * middleware on benched.au (no sign-in check, no per-request headers), so src/middleware.ts
+ * skips them and the few things middleware did for them happen here instead:
+ *
+ * - security headers and the CSP (see next.config.js headers()),
+ * - www.benched.au -> benched.au,
+ * - the coins and Pokémon storefront hosts (coins.benched.au, pokemon.benched.au), whose
+ *   host routing in src/lib/storefront-routing.ts is mirrored by the rewrites/redirects below.
+ *
+ * Keep MIDDLEWARE_SKIP_SOURCE in src/middleware.ts in sync with these lists
+ * (src/config/edge-routing.test.ts checks both, and that the host rules match the middleware).
+ */
+
+/** Info pages served the same on every host (SHARED_SEGMENTS in storefront-routing.ts). */
+const SHARED_INFO_PAGES = [
+  'help', 'terms', 'privacy', 'about', 'contact', 'dmca', 'report-infringement', 'prohibited-items', 'safety-tips',
+];
+
+/** Basketball-site info pages: on the coins/Pokémon hosts they send the visitor back to benched.au. */
+const MAIN_INFO_PAGES = ['authenticity', 'size-guide', 'how-it-works', 'drops', 'card-drops', 'guides', 'journal'];
+
+/** Cache-Control for public pages that are the same for every visitor. */
+const PUBLIC_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
+
+const MAIN_ORIGIN = 'https://benched.au';
+
+// Live hosts and their local test hosts (pokemon.localhost / coins.localhost). App Hosting passes
+// the visitor's host in x-forwarded-host, so each rule is written for both headers.
+const POKEMON_HOST = 'pokemon\\.(?:benched\\.au|localhost)';
+const COINS_HOST = 'coins\\.(?:benched\\.au|localhost)';
+const POKEMON_LIVE_HOST = 'pokemon\\.benched\\.au';
+const COINS_LIVE_HOST = 'coins\\.benched\\.au';
+
+// Matched as headers, not `type: 'host'`: a host match adds a `host` param that Next would
+// append to a rewrite's destination query (/pokemon?host=...).
+const HOST_HEADER_SUFFIX = '(?::\\d+)?\\.?(?:,.*)?';
+
+function hostConditions(hostRe) {
+  return [
+    [{ type: 'header', key: 'host', value: `${hostRe}${HOST_HEADER_SUFFIX}` }],
+    [{ type: 'header', key: 'x-forwarded-host', value: `${hostRe}${HOST_HEADER_SUFFIX}` }],
+  ];
+}
+
+/** One rule per host header variant. */
+function forHost(hostRe, rule) {
+  return hostConditions(hostRe).map((has) => ({ ...rule, has }));
+}
+
+const infoPagesSource = (pages) => `/:page(${pages.join('|')})/:rest*`;
+
+/** beforeFiles rewrites: storefront hosts on the paths middleware skips. */
+function storefrontHostRewrites() {
+  return [
+    // pokemon.benched.au: "/" is the Pokémon storefront; a card listing is served by /pokemon/{slug}/{id}.
+    ...forHost(POKEMON_HOST, { source: '/', destination: '/pokemon' }),
+    ...forHost(POKEMON_HOST, { source: '/cards/:slug((?!(?:page|sell)/)[^/]+)/:id', destination: '/pokemon/:slug/:id' }),
+    // coins.benched.au: "/" is the coins storefront.
+    ...forHost(COINS_HOST, { source: '/', destination: '/coins' }),
+  ];
+}
+
+/** Redirects: www -> apex, and basketball-site pages requested on the storefront hosts. */
+function storefrontHostRedirects() {
+  const toMain = (source, destination) => ({ source, destination: `${MAIN_ORIGIN}${destination}`, permanent: true });
+  return [
+    ...forHost('www\\.benched\\.au', toMain('/:path*', '/:path*')),
+    // Pokémon host: sneakers, topic pages, coins and basketball info pages live on benched.au.
+    ...forHost(POKEMON_LIVE_HOST, toMain('/shoes/:path+', '/shoes/:path+')),
+    ...forHost(POKEMON_LIVE_HOST, toMain('/cards/:slug((?!page$)[^/]+)', '/cards/:slug')),
+    ...forHost(POKEMON_LIVE_HOST, toMain('/coins/:path+', '/coins/:path+')),
+    ...forHost(POKEMON_LIVE_HOST, toMain(infoPagesSource(MAIN_INFO_PAGES), '/:page/:rest*')),
+    // Coins host: card and sneaker pages and basketball info pages live on benched.au.
+    ...forHost(COINS_LIVE_HOST, toMain('/cards/:path+', '/cards/:path+')),
+    ...forHost(COINS_LIVE_HOST, toMain('/shoes/:path+', '/shoes/:path+')),
+    ...forHost(COINS_LIVE_HOST, toMain(infoPagesSource(MAIN_INFO_PAGES), '/:page/:rest*')),
+  ];
+}
+
+/** Paths that get PUBLIC_CACHE_CONTROL (exactly the pages middleware skips). */
+function publicCacheSources() {
+  return [
+    '/',
+    infoPagesSource([...SHARED_INFO_PAGES, ...MAIN_INFO_PAGES]),
+    // Listing pages (/cards/{slug}/{id}, /shoes/..., /coins/...) and topic pages (/cards/{slug}, /shoes/{slug}).
+    '/:section(cards|shoes|coins)/:slug((?!(?:page|sell)/)[^/]+)/:id',
+    '/:section(cards|shoes)/:slug((?!page$)[^/]+)',
+  ];
+}
+
+/** Storefront hosts (either header): their "/" is a different page, so it isn't given the public cache header. */
+const STOREFRONT_HOST_MISSING = [
+  { type: 'header', key: 'host', value: `(?:${POKEMON_HOST}|${COINS_HOST})${HOST_HEADER_SUFFIX}` },
+  { type: 'header', key: 'x-forwarded-host', value: `(?:${POKEMON_HOST}|${COINS_HOST})${HOST_HEADER_SUFFIX}` },
+];
+
+/** next.config headers(): PUBLIC_CACHE_CONTROL on the pages middleware skips (benched.au only). */
+function publicCacheHeaderRules() {
+  return publicCacheSources().map((source) => ({
+    source,
+    missing: STOREFRONT_HOST_MISSING,
+    headers: [{ key: 'Cache-Control', value: PUBLIC_CACHE_CONTROL }],
+  }));
+}
+
+/**
+ * Signed-in and checkout pages: never stored by a CDN or the browser cache, whatever Next would
+ * send (a static /checkout shell otherwise gets s-maxage=3600), so a Cloudflare cache rule can't
+ * pick them up by mistake.
+ */
+const PRIVATE_PAGES = ['checkout', 'cart', 'profile', 'sell', 'admin', 'sign-in', 'sign-up', 'dashboard', 'messages', 'orders', 'order'];
+const PRIVATE_CACHE_CONTROL = 'private, no-cache, no-store, max-age=0, must-revalidate';
+function privateNoStoreHeaderRules() {
+  return [{
+    source: `/:page(${PRIVATE_PAGES.join('|')})/:rest*`,
+    headers: [{ key: 'Cache-Control', value: PRIVATE_CACHE_CONTROL }],
+  }];
+}
+
+/** Middleware sends X-Robots-Tag noindex for filtered URLs; same for the pages it skips. */
+const FILTER_PARAMS = ['price', 'size', 'condition', 'brand', 'model', 'sort', 'colorway'];
+function filterNoindexHeaderRules() {
+  return publicCacheSources().flatMap((source) => FILTER_PARAMS.map((key) => ({
+    source,
+    has: [{ type: 'query', key }],
+    headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+  })));
+}
+
+function contentSecurityPolicy(isDev) {
+  return `
+    default-src 'self';
+    script-src 'self' 'unsafe-inline' ${isDev ? "'unsafe-eval'" : ""} https://apis.google.com https://www.googletagmanager.com https://js.stripe.com https://m.stripe.network https://cdn.jsdelivr.net https://static.cloudflareinsights.com https://connect.facebook.net;
+    worker-src 'self' blob:;
+    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+    img-src 'self' data: blob: https: *.googleapis.com *.firebasestorage.app *.firebaseapp.com https://www.facebook.com *.unsplash.com;
+    font-src 'self' https://fonts.gstatic.com;
+    object-src 'none';
+    base-uri 'self';
+    form-action 'self' https://www.facebook.com;
+    frame-ancestors 'none';
+    frame-src https://js.stripe.com https://hooks.stripe.com https://*.firebaseapp.com https://www.facebook.com;
+    connect-src 'self' https://*.googleapis.com https://firebaseremoteconfig.googleapis.com https://*.firebasestorage.app https://*.firebaseapp.com https://www.googletagmanager.com https://www.google-analytics.com https://api.stripe.com https://maps.googleapis.com https://*.facebook.com blob: data:;
+    ${isDev ? '' : 'upgrade-insecure-requests;'}
+  `.replace(/\s{2,}/g, ' ').trim();
+}
+
+module.exports = {
+  SHARED_INFO_PAGES,
+  MAIN_INFO_PAGES,
+  PUBLIC_CACHE_CONTROL,
+  storefrontHostRewrites,
+  storefrontHostRedirects,
+  publicCacheSources,
+  publicCacheHeaderRules,
+  privateNoStoreHeaderRules,
+  PRIVATE_CACHE_CONTROL,
+  filterNoindexHeaderRules,
+  contentSecurityPolicy,
+};
