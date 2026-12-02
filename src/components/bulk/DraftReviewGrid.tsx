@@ -1,22 +1,32 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/firebase';
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
-import { getDraftListing, publishListing, saveDraftListing } from '@/app/actions/seller/sell';
+import { getDraftListing, saveDraftListing } from '@/app/actions/seller/sell';
 import { startBulkPublishJobAction, getBulkPublishJobAction } from '@/app/actions/seller/publish-jobs';
-
-const JOB_KEY = 'picksy:bulk-publish-job';
+import { batchUpdateDraftsAction, discardDraftsAction } from '@/app/actions/seller/draft-batch';
+import { getTierSettings } from '@/app/actions/marketplace/tier-actions';
 import { priceCheckAction } from '@/app/actions/marketplace/price-check';
 import { buildEbayAuSoldUrl, build130PointUrl } from '@/components/price-check/InlinePriceSuggestion';
 import { loadDraftIds, removeDraftIds } from '@/lib/bulk/draft-store';
 import { CONDITIONS } from '@/lib/listing-wizard/steps';
-import { TrendingUp, Loader2, Sparkles, ExternalLink } from 'lucide-react';
+import {
+  validateBatchPatch, describeBatchPatch, splitPublishable, applyPatchToRow, publishBlocker,
+  type BatchPatch, type BatchTier, type SkippedDraft,
+} from '@/lib/bulk/batch-edit';
+import BatchEditPanel, { formToRawPatch, type BatchForm } from './BatchEditPanel';
+import { TrendingUp, Loader2, Sparkles, ExternalLink, Trash2, X } from 'lucide-react';
 
+const JOB_KEY = 'picksy:bulk-publish-job';
 const CARD_CONDITIONS = CONDITIONS['Collector Cards'];
 
 interface Row {
@@ -25,8 +35,17 @@ interface Row {
   price: number;
   condition: string;
   image?: string;
+  imageCount: number;
   status: string;
+  subCategory?: string;
+  storefrontId?: string;
   multiCardTier?: string | null;
+  multibuyEnabled?: boolean;
+  isNegotiable?: boolean;
+  isReverseBidding?: boolean;
+  isDutchAuction?: boolean;
+  allowLocalPickup?: boolean;
+  brand?: string;
   dirty?: boolean;
   error?: string;
   busy?: boolean;
@@ -35,19 +54,49 @@ interface Row {
   checkingPrice?: boolean;
 }
 
-/** Review grid for Fast Bulk / Autofast drafts: inline edit, sold-comp price suggestions, batch defaults, background publish. */
+type Confirm =
+  | { kind: 'edit'; ids: string[]; patch: BatchPatch; lines: string[] }
+  | { kind: 'publish'; label: string; ready: Row[]; skipped: SkippedDraft[] }
+  | { kind: 'discard'; ids: string[] };
+
+interface Report { title: string; items: SkippedDraft[] }
+
+/** Review grid for Fast Bulk / Autofast drafts: inline edit, batch edit, sold-comp price suggestions, bulk publish and discard. */
 export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[] }) {
   const { toast } = useToast();
   const { user, isUserLoading } = useUser();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [batchPrice, setBatchPrice] = useState('');
-  const [batchCondition, setBatchCondition] = useState('');
-  const [batchTier, setBatchTier] = useState('');
+  const [scope, setScope] = useState<'selected' | 'all'>('all');
   const [publishing, setPublishing] = useState(false);
+  const [working, setWorking] = useState(false);
   const [checkingAllPrices, setCheckingAllPrices] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [tierText, setTierText] = useState<Record<string, string>>({});
   const idKey = extraIds.join(',');
+  const rowsRef = useRef<Row[]>(rows);
+  rowsRef.current = rows;
+  const titleOf = (id: string) => rowsRef.current.find((r) => r.id === id)?.title || id;
+
+  useEffect(() => {
+    let live = true;
+    getTierSettings().then((s) => {
+      if (!live || !s?.cards) return;
+      const out: Record<string, string> = {};
+      (['bronze', 'silver', 'gold'] as const).forEach((t) => {
+        const r = s.cards[t];
+        if (r?.quantity && r?.price) out[t] = `${r.quantity} for $${r.price}`;
+      });
+      setTierText(out);
+    }).catch(() => { /* labels fall back to the tier name */ });
+    return () => { live = false; };
+  }, []);
+  const tierLabel = useCallback((t: BatchTier) => {
+    const name = t.charAt(0).toUpperCase() + t.slice(1);
+    return tierText[t] ? `${name} (${tierText[t]})` : name;
+  }, [tierText]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,15 +107,25 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
     const loaded = await Promise.all(ids.map(async (id): Promise<Row | null> => {
       try {
         const d = await getDraftListing(id, token);
-        if (!d || !d.isDraft) { gone.push(id); return null; }
+        if (!d || !d.isDraft || d.status === 'deleted') { gone.push(id); return null; }
+        const images = Array.isArray(d.imageUrls) ? d.imageUrls.filter(Boolean) : [];
         return {
           id,
           title: d.title || '',
           price: Number(d.price) || 0,
           condition: d.condition || '',
-          image: d.imageUrls?.[0],
+          image: images[0],
+          imageCount: images.length,
           status: d.status,
-          multiCardTier: (d as any).multiCardTier || null,
+          subCategory: d.subCategory || undefined,
+          storefrontId: d.storefrontId || undefined,
+          multiCardTier: d.multiCardTier || null,
+          multibuyEnabled: !!d.multibuyEnabled,
+          isNegotiable: !!d.isNegotiable,
+          isReverseBidding: !!d.isReverseBidding,
+          isDutchAuction: !!d.isDutchAuction,
+          allowLocalPickup: !!d.allowLocalPickup,
+          brand: d.brand || undefined,
         };
       } catch (e: any) { if (/not found/i.test(e?.message || '')) gone.push(id); return null; }
     }));
@@ -77,9 +136,18 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
 
   useEffect(() => { if (!isUserLoading) void load(); }, [load, isUserLoading]);
 
+  // Batch scope follows the selection: selected when something is ticked, else all.
+  useEffect(() => { setScope(selected.size ? 'selected' : 'all'); }, [selected.size]);
+
   const patch = (id: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allSelected = rows.length > 0 && selected.size === rows.length;
+  const selectedRows = useMemo(() => rows.filter((r) => selected.has(r.id)), [rows, selected]);
+  const dropRows = (ids: string[]) => {
+    const gone = new Set(ids);
+    setRows((rs) => rs.filter((r) => !gone.has(r.id)));
+    setSelected((s) => { const next = new Set(s); ids.forEach((id) => next.delete(id)); return next; });
+  };
 
   const suggestPriceForRow = async (r: Row): Promise<{ ok: boolean; rateLimited?: boolean }> => {
     if (!r.title || r.title.trim().length < 3) return { ok: true };
@@ -109,7 +177,7 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
 
   const suggestAllPrices = async () => {
     setCheckingAllPrices(true);
-    const targets = selected.size ? rows.filter((r) => selected.has(r.id)) : rows;
+    const targets = selected.size ? selectedRows : rows;
     let hitRateLimit = false;
 
     // Process with a small delay between calls so we don't burst the price check rate limit
@@ -136,15 +204,47 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
     }
   };
 
-  const applyBatch = () => {
-    const price = parseFloat(batchPrice);
-    const target = selected.size ? selected : new Set(rows.map((r) => r.id));
-    setRows((rs) => rs.map((r) => target.has(r.id) ? {
-      ...r, dirty: true,
-      ...(price > 0 ? { price } : {}),
-      ...(batchCondition ? { condition: batchCondition } : {}),
-      ...(batchTier !== '' ? { multiCardTier: batchTier === 'none' ? null : batchTier } : {}),
-    } : r));
+  // ---- Batch edit: validate → confirm → write on the server → reflect results ----
+  const reviewBatch = (form: BatchForm) => {
+    const ids = (scope === 'selected' ? selectedRows : rows).map((r) => r.id);
+    if (!ids.length) return;
+    let valid: BatchPatch;
+    try {
+      valid = validateBatchPatch(formToRawPatch(form), CARD_CONDITIONS);
+    } catch (e: any) {
+      toast({ title: 'Check the batch fields', description: e?.message || 'Nothing to change.', variant: 'destructive' });
+      return;
+    }
+    setConfirm({ kind: 'edit', ids, patch: valid, lines: describeBatchPatch(valid, tierLabel) });
+  };
+
+  const applyBatchEdit = async (ids: string[], p: BatchPatch) => {
+    setWorking(true);
+    try {
+      const token = (await getCurrentUserIdToken()) ?? '';
+      const res = await batchUpdateDraftsAction(ids, p, token);
+      const done = new Set(res.done);
+      setRows((rs) => rs.map((r) => {
+        if (done.has(r.id)) return { ...applyPatchToRow(r, p), error: undefined };
+        if (res.errors[r.id]) return { ...r, error: `Batch edit not applied: ${res.errors[r.id]}` };
+        return r;
+      }));
+      const failed = Object.keys(res.errors);
+      if (failed.length) {
+        setReport({
+          title: `Batch edit: ${res.done.length} of ${ids.length} updated, ${failed.length} not changed`,
+          items: failed.map((id) => ({ id, title: titleOf(id), reason: res.errors[id] })),
+        });
+      }
+      toast({
+        title: `Updated ${res.done.length} of ${ids.length} draft${ids.length === 1 ? '' : 's'}`,
+        ...(failed.length ? { description: `${failed.length} not changed, see the list above the grid.`, variant: 'destructive' as const } : {}),
+      });
+    } catch (e: any) {
+      toast({ title: 'Batch edit failed', description: e?.message || 'Nothing was changed.', variant: 'destructive' });
+    } finally {
+      setWorking(false);
+    }
   };
 
   const saveRow = async (r: Row, token: string) => {
@@ -153,6 +253,9 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
       price: r.price,
       condition: r.condition,
       category: 'Collector Cards',
+      // Keep the draft's storefront and sub-category so saving never moves it.
+      ...(r.subCategory ? { subCategory: r.subCategory } : {}),
+      ...(r.storefrontId ? { storefrontId: r.storefrontId } : {}),
       multiCardTier: r.multiCardTier ?? null,
     } as any, r.id);
     patch(r.id, { dirty: false });
@@ -161,11 +264,28 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
   const saveAll = async () => {
     const token = (await getCurrentUserIdToken()) ?? '';
     const dirty = rows.filter((r) => r.dirty);
-    await Promise.all(dirty.map((r) => saveRow(r, token).catch((e) => patch(r.id, { error: e?.message }))));
-    toast({ title: `Saved ${dirty.length} draft${dirty.length === 1 ? '' : 's'}` });
+    let failed = 0;
+    await Promise.all(dirty.map((r) => saveRow(r, token).catch((e) => { failed++; patch(r.id, { error: e?.message }); })));
+    toast({
+      title: `Saved ${dirty.length - failed} of ${dirty.length} draft${dirty.length === 1 ? '' : 's'}`,
+      ...(failed ? { description: `${failed} failed, see red notes.`, variant: 'destructive' as const } : {}),
+    });
   };
 
-  const publishBatch = async (targetRows: Row[]) => {
+  // ---- Bulk publish: skip drafts that aren't ready, report them, publish the rest in the background ----
+  const reviewPublish = (label: string, targets: Row[]) => {
+    if (!targets.length) return;
+    const { ready, skipped } = splitPublishable(targets);
+    setConfirm({ kind: 'publish', label, ready, skipped });
+  };
+
+  const publishBatch = async (targetRows: Row[], skipped: SkippedDraft[] = []) => {
+    if (skipped.length) {
+      setReport({ title: `${skipped.length} draft${skipped.length === 1 ? '' : 's'} skipped (not ready to publish)`, items: skipped });
+      skipped.forEach((s) => patch(s.id, { error: `Not published: ${s.reason}` }));
+    } else {
+      setReport(null);
+    }
     if (!targetRows.length) return;
     setPublishing(true);
     const token = (await getCurrentUserIdToken()) ?? '';
@@ -199,6 +319,41 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
     setJobId(jobId);
   };
 
+  // ---- Discard (soft delete) drafts ----
+  const discard = async (ids: string[]) => {
+    setWorking(true);
+    try {
+      const token = (await getCurrentUserIdToken()) ?? '';
+      const res = await discardDraftsAction(ids, token);
+      if (res.done.length) { removeDraftIds(res.done); dropRows(res.done); }
+      const failed = Object.keys(res.errors);
+      failed.forEach((id) => patch(id, { error: `Not discarded: ${res.errors[id]}` }));
+      if (failed.length) {
+        setReport({
+          title: `Discard: ${res.done.length} of ${ids.length} removed, ${failed.length} kept`,
+          items: failed.map((id) => ({ id, title: titleOf(id), reason: res.errors[id] })),
+        });
+      }
+      toast({
+        title: `Discarded ${res.done.length} of ${ids.length} draft${ids.length === 1 ? '' : 's'}`,
+        ...(failed.length ? { description: `${failed.length} could not be discarded.`, variant: 'destructive' as const } : {}),
+      });
+    } catch (e: any) {
+      toast({ title: 'Discard failed', description: e?.message || 'Nothing was removed.', variant: 'destructive' });
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const runConfirm = () => {
+    const c = confirm;
+    setConfirm(null);
+    if (!c) return;
+    if (c.kind === 'edit') void applyBatchEdit(c.ids, c.patch);
+    else if (c.kind === 'publish') void publishBatch(c.ready, c.skipped);
+    else void discard(c.ids);
+  };
+
   // Poll the background job and reflect progress in the grid.
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobProgress, setJobProgress] = useState<{ processed: number; total: number } | null>(null);
@@ -222,17 +377,25 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
         fresh.forEach((id) => seen.add(id));
         if (fresh.length) {
           removeDraftIds(fresh);
-          setRows((rs) => rs.filter((r) => !fresh.includes(r.id)));
-          setSelected((s) => { const next = new Set(s); fresh.forEach((id) => next.delete(id)); return next; });
+          dropRows(fresh);
         }
         Object.entries(job.errors).forEach(([id, msg]) => patch(id, { busy: false, error: msg }));
         if (job.status === 'done' || job.status === 'failed') {
           try { localStorage.removeItem(JOB_KEY); } catch { /* ignore */ }
           setJobId(null); setJobProgress(null); setPublishing(false);
-          const failed = Object.keys(job.errors).length;
+          const failedIds = Object.keys(job.errors);
+          if (failedIds.length) {
+            setReport((prev) => ({
+              title: `Published ${job.published.length} of ${job.total}. ${failedIds.length} not published`,
+              items: [
+                ...(prev?.items || []).filter((s) => !job.errors[s.id]),
+                ...failedIds.map((id) => ({ id, title: titleOf(id), reason: job.errors[id] })),
+              ],
+            }));
+          }
           toast({
             title: `Published ${job.published.length} of ${job.total}`,
-            description: failed ? 'Some need fixing (e.g. price > $0), see red notes.' : 'All selected cards are now live!',
+            description: failedIds.length ? 'Some need fixing, see the list above the grid.' : 'All selected cards are now live!',
           });
           return;
         }
@@ -248,6 +411,10 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
   if (loading) return <p className="text-sm text-muted-foreground">Loading drafts…</p>;
   if (!rows.length) return <p className="text-sm text-muted-foreground">No Fast Bulk or Autofast drafts on this device yet.</p>;
 
+  const readyCount = rows.filter((r) => !publishBlocker(r)).length;
+  const missingPrice = rows.filter((r) => !r.isReverseBidding && !(r.price > 0));
+  const busy = publishing || working;
+
   return (
     <div className="space-y-4" data-testid="draft-review-grid">
       {jobProgress && (
@@ -255,82 +422,134 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
           Publishing in the background: {jobProgress.processed} of {jobProgress.total} done. You can leave this page.
         </div>
       )}
-      <div className="rounded-xl border border-border bg-white p-3 space-y-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-xs font-medium">Batch Price (AUD)
-            <Input className="w-24 h-9" inputMode="decimal" value={batchPrice} onChange={(e) => setBatchPrice(e.target.value)} placeholder="e.g. 5" />
-          </label>
-          <label className="text-xs font-medium">Condition
-            <select className="block h-9 rounded-md border border-input bg-white px-2 text-sm" value={batchCondition} onChange={(e) => setBatchCondition(e.target.value)}>
-              <option value="">Keep current</option>
-              {CARD_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </label>
-          <label className="text-xs font-medium">Multi-card Deal
-            <select className="block h-9 rounded-md border border-input bg-white px-2 text-sm" value={batchTier} onChange={(e) => setBatchTier(e.target.value)}>
-              <option value="">Keep current</option>
-              <option value="none">None (Sell singly)</option>
-              <option value="bronze">Bronze (4 for $15 / $5 ea)</option>
-              <option value="silver">Silver (3 for $25 / $10 ea)</option>
-              <option value="gold">Gold (3 for $50 / $20 ea)</option>
-              <option value="platinum">Platinum (2 for $70 / $40 ea)</option>
-            </select>
-          </label>
-          <Button variant="outline" size="sm" onClick={applyBatch} className="h-9">Apply to {selected.size ? 'selected' : 'all'}</Button>
-          <Button variant="outline" size="sm" onClick={suggestAllPrices} disabled={checkingAllPrices} data-testid="suggest-sold-prices-btn" className="h-9">
-            {checkingAllPrices ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <TrendingUp className="h-3.5 w-3.5 mr-1.5 text-primary" />}
-            Suggest prices from sold comps
-          </Button>
-          <span className="text-xs text-muted-foreground ml-auto self-center">Category: Collector Cards</span>
+      {report && (
+        <div role="status" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-slate-800" data-testid="batch-report">
+          <div className="flex items-start gap-2">
+            <p className="font-semibold flex-1">{report.title}</p>
+            <button type="button" aria-label="Dismiss" onClick={() => setReport(null)} className="text-slate-500 hover:text-slate-800"><X className="h-4 w-4" /></button>
+          </div>
+          <ul className="mt-1 list-disc pl-5 text-xs space-y-0.5">
+            {report.items.map((s) => <li key={s.id}><span className="font-medium">{s.title}</span>: {s.reason}</li>)}
+          </ul>
         </div>
-        <div className="flex items-center gap-2 pt-1 text-xs">
-          <span className="text-muted-foreground text-[11px]">Quick batch presets:</span>
-          <button
-            type="button"
-            onClick={() => { setBatchPrice('5'); setBatchTier('bronze'); }}
-            className="rounded bg-slate-50 border border-slate-200 px-2 py-0.5 text-[11px] hover:border-primary font-medium"
-          >
-            $5 + Bronze Deal
-          </button>
-          <button
-            type="button"
-            onClick={() => { setBatchPrice('5'); setBatchTier('none'); }}
-            className="rounded bg-slate-50 border border-slate-200 px-2 py-0.5 text-[11px] hover:border-primary font-medium"
-          >
-            $5 Flat (Single)
-          </button>
-          <button
-            type="button"
-            onClick={() => { setBatchTier('none'); }}
-            className="rounded bg-slate-50 border border-slate-200 px-2 py-0.5 text-[11px] hover:border-primary font-medium"
-          >
-            Remove Deals
-          </button>
-        </div>
+      )}
+      <BatchEditPanel
+        conditions={CARD_CONDITIONS}
+        tierLabel={tierLabel}
+        selectedCount={selected.size}
+        totalCount={rows.length}
+        scope={scope}
+        onScope={setScope}
+        onReview={reviewBatch}
+        busy={busy}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))} data-testid="select-all-btn">{allSelected ? 'Clear selection' : 'Select all'}</Button>
+        {selected.size > 0 && !allSelected && (
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
+        )}
+        {missingPrice.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setSelected(new Set(missingPrice.map((r) => r.id)))}>Select missing price ({missingPrice.length})</Button>
+        )}
+        <span className="text-xs text-muted-foreground" data-testid="selected-count">{selected.size} of {rows.length} selected</span>
+        <Button variant="outline" size="sm" onClick={saveAll} disabled={!rows.some((r) => r.dirty)}>Save changes</Button>
+        <Button variant="outline" size="sm" onClick={suggestAllPrices} disabled={checkingAllPrices} data-testid="suggest-sold-prices-btn">
+          {checkingAllPrices ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <TrendingUp className="h-3.5 w-3.5 mr-1.5 text-primary" />}
+          Suggest prices from sold comps
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}>{allSelected ? 'Clear selection' : 'Select all'}</Button>
-        <Button variant="outline" size="sm" onClick={saveAll} disabled={!rows.some((r) => r.dirty)}>Save changes</Button>
         {selected.size > 0 && (
-          <Button size="sm" variant="secondary" className="font-semibold" onClick={() => publishBatch(rows.filter((r) => selected.has(r.id)))} disabled={publishing}>
+          <Button size="sm" variant="secondary" className="font-semibold" onClick={() => reviewPublish('selected', selectedRows)} disabled={busy} data-testid="publish-selected-btn">
             {publishing ? 'Publishing…' : `Publish selected (${selected.size})`}
           </Button>
         )}
         <Button
           size="sm"
           className="bg-primary hover:bg-orange-700 text-primary-foreground font-bold"
-          onClick={() => publishBatch(rows)}
-          disabled={publishing || !rows.length}
+          onClick={() => reviewPublish('all ready', rows)}
+          disabled={busy || !rows.length}
           data-testid="publish-all-background-btn"
         >
           <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-          {publishing ? 'Publishing…' : `Publish All (${rows.length})`}
+          {publishing ? 'Publishing…' : `Publish all ready (${readyCount} of ${rows.length})`}
         </Button>
-        <span className="text-xs text-muted-foreground">{rows.length} draft{rows.length === 1 ? '' : 's'}</span>
+        {selected.size > 0 && (
+          <Button size="sm" variant="outline" className="text-red-700 border-red-200 hover:bg-red-50" onClick={() => setConfirm({ kind: 'discard', ids: [...selected] })} disabled={busy} data-testid="discard-selected-btn">
+            <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Discard selected ({selected.size})
+          </Button>
+        )}
+        {working && <span className="text-xs text-muted-foreground inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Saving…</span>}
       </div>
+
+      <AlertDialog open={!!confirm} onOpenChange={(o) => { if (!o) setConfirm(null); }}>
+        <AlertDialogContent data-testid="batch-confirm">
+          {confirm?.kind === 'edit' && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Change {confirm.ids.length} listing{confirm.ids.length === 1 ? '' : 's'}?</AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-2 text-sm">
+                    <p>This will change {confirm.ids.length} draft{confirm.ids.length === 1 ? '' : 's'}:</p>
+                    <ul className="list-disc pl-5">{confirm.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+                    <p className="text-xs">Everything else stays as it is. Drafts stay unpublished.</p>
+                  </div>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={runConfirm} data-testid="batch-confirm-apply">Apply to {confirm.ids.length}</AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+          {confirm?.kind === 'publish' && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {confirm.ready.length ? `Publish ${confirm.ready.length} listing${confirm.ready.length === 1 ? '' : 's'}?` : 'Nothing is ready to publish'}
+                </AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-2 text-sm">
+                    {confirm.ready.length > 0 && <p>{confirm.ready.length} draft{confirm.ready.length === 1 ? '' : 's'} will go live and show on the site.</p>}
+                    {confirm.skipped.length > 0 && (
+                      <>
+                        <p>{confirm.skipped.length} will be skipped until fixed:</p>
+                        <ul className="list-disc pl-5 max-h-40 overflow-y-auto text-xs">{confirm.skipped.map((s) => <li key={s.id}>{s.title}: {s.reason}</li>)}</ul>
+                      </>
+                    )}
+                  </div>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={runConfirm} data-testid="batch-confirm-apply">
+                  {confirm.ready.length ? `Publish ${confirm.ready.length}` : 'Show skipped list'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+          {confirm?.kind === 'discard' && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Discard {confirm.ids.length} draft{confirm.ids.length === 1 ? '' : 's'}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  They will be removed from this review list and from your drafts, and won&apos;t be published. This can&apos;t be undone from here.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep them</AlertDialogCancel>
+                <AlertDialogAction onClick={runConfirm} className="bg-red-600 hover:bg-red-700" data-testid="batch-confirm-apply">
+                  Discard {confirm.ids.length}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((r) => (
-          <li key={r.id} className={`rounded-xl border bg-white p-2.5 flex gap-2.5 ${selected.has(r.id) ? 'border-primary ring-1 ring-primary' : 'border-border'}`}>
+          <li key={r.id} data-testid={`draft-row-${r.id}`} className={`rounded-xl border bg-white p-2.5 flex gap-2.5 ${selected.has(r.id) ? 'border-primary ring-1 ring-primary' : 'border-border'}`}>
             <div className="flex flex-col items-center gap-1">
               <input type="checkbox" aria-label="Select" checked={selected.has(r.id)} onChange={() => toggle(r.id)} className="h-4 w-4 accent-[#f26c0d]" />
               {r.image
@@ -356,7 +575,7 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
                   <option value="bronze">Bronze</option>
                   <option value="silver">Silver</option>
                   <option value="gold">Gold</option>
-                  <option value="platinum">Platinum</option>
+                  {r.multiCardTier === 'platinum' && <option value="platinum">Platinum (old)</option>}
                 </select>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -407,6 +626,16 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
                 {r.dirty && <span className="text-muted-foreground">unsaved</span>}
                 {r.busy && <span className="text-muted-foreground">publishing…</span>}
               </div>
+              {(r.isNegotiable || r.isReverseBidding || r.isDutchAuction || r.allowLocalPickup || (r.multibuyEnabled && !r.multiCardTier) || r.brand) && (
+                <div className="flex flex-wrap gap-1 text-[10px]" data-testid="row-flags">
+                  {r.brand && <span className="rounded bg-slate-100 px-1.5 py-0.5">{r.brand}</span>}
+                  {r.isNegotiable && <span className="rounded bg-sky-50 text-sky-800 px-1.5 py-0.5">Offers on</span>}
+                  {r.isReverseBidding && <span className="rounded bg-violet-50 text-violet-800 px-1.5 py-0.5">Reverse bidding</span>}
+                  {r.isDutchAuction && <span className="rounded bg-orange-50 text-orange-800 px-1.5 py-0.5">Price drop</span>}
+                  {r.multibuyEnabled && !r.multiCardTier && <span className="rounded bg-emerald-50 text-emerald-800 px-1.5 py-0.5">Multi-buy</span>}
+                  {r.allowLocalPickup && <span className="rounded bg-slate-100 px-1.5 py-0.5">Pickup</span>}
+                </div>
+              )}
               {r.error && <p className="text-xs text-red-600">{r.error}</p>}
             </div>
           </li>
