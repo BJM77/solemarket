@@ -43,6 +43,22 @@ export async function resetDrafts() {
   }
 }
 
+/** Fresh drafts for the batch edit flow (own ids so it never clashes with the publish flow). */
+export const BATCH_DRAFT_IDS = ['e2e-batch-1', 'e2e-batch-2', 'e2e-batch-3', 'e2e-batch-4'];
+export async function resetBatchDrafts() {
+  const { db, admin } = await emulatorDb();
+  const now = admin.firestore.FieldValue.serverTimestamp();
+  for (const [i, id] of BATCH_DRAFT_IDS.entries()) {
+    await db.doc(`products/${id}`).set({
+      sellerId: 'e2e-seller', sellerName: 'E2E Seller', category: 'Collector Cards', subCategory: 'Basketball Cards',
+      condition: 'Near Mint', quantity: 1, imageUrls: ['/placeholder.png'], description: 'Seeded for e2e batch edit.',
+      acceptsPayId: true, acceptsCash: true, createdAt: now, updatedAt: now,
+      // The last one has no price, so bulk publish must skip it.
+      title: `E2E Batch Card ${i + 1}`, price: i === BATCH_DRAFT_IDS.length - 1 ? 0 : 3 + i, status: 'draft', isDraft: true,
+    });
+  }
+}
+
 /** +61 E.164 for a test mobile like '0412 345 678' (guests give a name and mobile, no email). */
 export function e164(mobile: string): string {
   const d = mobile.replace(/[^\d]/g, '');

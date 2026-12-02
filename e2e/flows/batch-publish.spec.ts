@@ -21,6 +21,10 @@ test.describe('bulk draft review → background publish', () => {
     await expect(grid.locator('input[aria-label="Title"]')).toHaveCount(3, { timeout: 30_000 });
 
     await grid.getByTestId('publish-all-background-btn').click();
+    // Confirm step: all three are ready.
+    const dialog = page.getByTestId('batch-confirm');
+    await expect(dialog).toContainText('Publish 3 listings?');
+    await dialog.getByTestId('batch-confirm-apply').click();
 
     // Job finishes server-side and the grid empties.
     await expect(page.getByText(/No Fast Bulk or Autofast drafts/i)).toBeVisible({ timeout: 90_000 });
