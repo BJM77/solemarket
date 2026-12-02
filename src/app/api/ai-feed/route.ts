@@ -1,16 +1,46 @@
-import { getProductUrl } from "@/lib/utils/url";
 import { NextResponse } from 'next/server';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { SITE_NAME, SITE_URL } from '@/config/brand';
-import { isCoinListing } from '@/lib/coin-listings';
-import { isPokemonListing } from '@/lib/pokemon-listings';
+import {
+  MARKETPLACE_DESCRIPTION,
+  MARKETPLACE_SECTIONS,
+  buildAiFeedItem,
+  includeInAiFeed,
+  type FeedSeller,
+} from '@/lib/seo/ai-feed';
 
 export const revalidate = 1800; // 30 minutes cache
 
+const MAX_ITEMS = 500;
+
+/** Public seller fields for each seller id (read-only, Admin SDK; never private fields). */
+async function loadSellers(ids: string[]): Promise<Map<string, FeedSeller>> {
+  const out = new Map<string, FeedSeller>();
+  const valid = ids.filter((id) => id && typeof id === 'string' && !id.includes('/') && id.length <= 128);
+  if (!valid.length) return out;
+  try {
+    const snaps = await firestoreDb.getAll(...valid.map((id) => firestoreDb.collection('users').doc(id)));
+    for (const snap of snaps) {
+      if (!snap.exists) continue;
+      const d = snap.data() || {};
+      out.set(snap.id, {
+        storeName: d.storeName || null,
+        businessName: d.businessName || null,
+        displayName: d.displayName || null,
+        isVerified: d.isVerified === true,
+      });
+    }
+  } catch (e) {
+    console.error('AI Feed: seller lookup failed', (e as Error)?.message);
+  }
+  return out;
+}
+
 /**
  * AI Search & Agent Feed Endpoint
- * Provides structured JSON feed designed specifically for AI search engines
- * (ChatGPT, Perplexity, Claude, Gemini, Meta AI, Apple Intelligence)
+ * Structured JSON feed for AI search engines (ChatGPT, Perplexity, Claude, Gemini, Meta AI,
+ * Apple Intelligence): every live, priced listing on Benched (sneakers, basketball cards,
+ * Pokémon & trading cards, coins & bullion) with its canonical URL.
  */
 export async function GET() {
   const baseUrl = SITE_URL || 'https://benched.au';
@@ -18,44 +48,30 @@ export async function GET() {
   try {
     const productsSnap = await firestoreDb
       .collection('products')
-      .where('status', 'in', ['active', 'available'])
-      .limit(100)
+      .where('status', '==', 'available')
+      .limit(MAX_ITEMS)
       .get();
 
-    // Coins aren't part of benched.au; TCG listings belong on /pokemon, not this feed.
-    const items = productsSnap.docs.filter((doc: any) => {
-      const data = doc.data();
-      return !isCoinListing(data) && !isPokemonListing(data);
-    }).map((doc: any) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        name: data.title || '',
-        category: data.category || '',
-        brand: data.brand || '',
-        condition: data.condition || '',
-        price_aud: data.price || 0,
-        currency: 'AUD',
-        availability: (data.quantity || 0) > 0 ? 'InStock' : 'OutOfStock',
-        seller_name: data.sellerName || 'Verified Seller',
-        seller_verified: data.sellerVerified || false,
-        image_url: data.imageUrls?.[0] || '',
-        product_url: `${baseUrl}${getProductUrl({ id: doc.id, title: data.title || "", category: data.category, subCategory: data.subCategory, storefrontId: data.storefrontId, brand: data.brand, size: data.size != null ? String(data.size) : undefined })}`,
-        purchase_options: ['PayID (paid directly to the seller)', 'Cash on pickup'],
-      };
+    const docs = productsSnap.docs.filter((doc: any) => includeInAiFeed(doc.data() || {}));
+    const sellerIds = Array.from(new Set(docs.map((doc: any) => doc.data()?.sellerId).filter(Boolean))) as string[];
+    const sellers = await loadSellers(sellerIds);
+
+    const items = docs.map((doc: any) => {
+      const data = doc.data() || {};
+      return buildAiFeedItem(doc.id, data, data.sellerId ? sellers.get(data.sellerId) : null);
     });
 
     const aiManifest = {
       marketplace: SITE_NAME,
       url: baseUrl,
-      description: 'Benched.au is Australia\'s peer-to-peer marketplace for basketball cards and sneakers.',
+      description: MARKETPLACE_DESCRIPTION,
       location: 'Australia',
       accepted_currencies: ['AUD'],
       supported_payment_methods: [
         'PayID (paid directly to the seller)',
         'Cash on pickup'
       ],
-      categories: ['Basketball Cards', 'Sneakers'],
+      categories: [...MARKETPLACE_SECTIONS],
       total_active_listings: items.length,
       last_updated: new Date().toISOString(),
       items,

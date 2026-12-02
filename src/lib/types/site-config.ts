@@ -223,8 +223,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   },
   fonts: { body: 'Outfit', heading: 'Outfit' },
   seo: {
-    defaultTitle: 'Benched | Basketball Cards & Sneakers Australia',
-    defaultDescription: "Australia's marketplace for basketball cards and sneakers. Buy and sell NBA cards, graded slabs and basketball shoes from Australian collectors.",
+    defaultTitle: 'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia',
+    defaultDescription: "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash.",
     ogImageUrl: '',
   },
   categoryHeaders: {

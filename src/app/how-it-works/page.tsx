@@ -1,10 +1,12 @@
 
+import { pageAlternates } from '@/lib/seo/alternates';
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Search, ShoppingCart, Shield, Upload, DollarSign, Package } from "lucide-react";
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
+  alternates: pageAlternates('/how-it-works'),
   title: 'How It Works',
   description: 'How buying and selling works on Benched: send a request, then pay the seller directly by PayID or cash, with Perth pickup or Australia-wide shipping.',
 };

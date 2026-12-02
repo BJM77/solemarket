@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -42,6 +43,7 @@ const UPCOMING_DROPS = [
 ];
 
 export const metadata = {
+    alternates: pageAlternates('/card-drops'),
     title: 'Basketball Card Release Calendar',
     description: 'Upcoming NBA and basketball card releases in Australia, listed for collectors on Benched. See what is coming and shop live cards by PayID or cash.',
 };

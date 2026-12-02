@@ -10,6 +10,7 @@ import { isPokemonListing } from "@/lib/pokemon-listings";
 import { getLiveListings } from '@/lib/seo/landing-listings.server';
 import { latestListingDate, matchBrandListings, matchLandingListings } from '@/lib/seo/landing-listings';
 import { isCardCategory } from '@/lib/constants/marketplace';
+import { isListingIndexable } from '@/lib/seo/listing-status';
 
 /**
  * World-Class Sitemap Generation
@@ -164,7 +165,8 @@ export default async function sitemap({ id: rawId }: { id: number | string }): P
   try {
     const activeProducts = await getActiveProducts(PRODUCT_SITEMAP_SIZE, startOffset);
     productRoutes = activeProducts
-      .filter(p => !isCoinListing(p) && !isPokemonListing(p))
+      // Only pages that are indexable: no coins/TCG (own sitemaps), drafts, sold or $0 listings.
+      .filter(p => !isCoinListing(p) && !isPokemonListing(p) && isListingIndexable(p as any))
       .map(p => ({
         url: `${baseUrl}${getProductUrl(p)}`,
         lastModified: toSitemapDate(p.updatedAt, p.createdAt),

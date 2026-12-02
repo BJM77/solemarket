@@ -18,7 +18,7 @@ for (const [path, title] of [['/shoes', /Sneakers/], ['/help', /Help Centre/], [
 }
 
 test('auth pages and 404 are noindex', async ({ page }) => {
-  for (const p of ['/log', '/sign-up', '/this-page-does-not-exist']) {
+  for (const p of ['/sign-in', '/sign-up', '/this-page-does-not-exist']) {
     await page.goto(p, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('meta[name="robots"]').last()).toHaveAttribute('content', /noindex/);
   }
@@ -56,4 +56,26 @@ test('Google Merchant Center feed returns valid XML', async ({ request }) => {
   const text = await res.text();
   expect(text).toContain('<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">');
   expect(text).toContain('<title>Benched Australia Marketplace Feed</title>');
+});
+
+test('/log and /cart redirect to real pages', async ({ request }) => {
+  const log = await request.get('/log', { maxRedirects: 0 });
+  expect(log.status()).toBe(308);
+  expect(log.headers()['location']).toMatch(/\/sign-in$/);
+  const cart = await request.get('/cart', { maxRedirects: 0 });
+  expect([307, 308]).toContain(cart.status());
+  expect(cart.headers()['location']).toMatch(/\/checkout$/);
+});
+
+for (const path of ['/contact', '/how-it-works', '/wtb', '/drops', '/card-drops']) {
+  test(`${path} has a self canonical`, async ({ page }) => {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`${path}$`));
+  });
+}
+
+test('sitemap index lists the coins and Pokémon sitemaps', async ({ request }) => {
+  const xml = await (await request.get('/sitemap.xml')).text();
+  expect(xml).toContain('/coins/sitemap.xml');
+  expect(xml).toContain('/pokemon/sitemap.xml');
 });

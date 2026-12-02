@@ -1,5 +1,6 @@
 "use client";
 
+import { listingPriceError } from '@/lib/listings/listing-price';
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { 
@@ -57,6 +58,12 @@ export default function ReviewQueue() {
   const handleSubmit = async (item: CardImport) => {
     setActionId(item.id);
     try {
+      // Never put a $0 listing live (it shows as free/InStock to search engines).
+      const priceError = listingPriceError(item.price);
+      if (priceError) {
+        toast({ variant: "destructive", title: "Add a price", description: priceError });
+        return;
+      }
       await addDoc(collection(db, "products"), {
         title: item.cardName || 'Trading Card',
         price: item.price || 0,

@@ -1,5 +1,6 @@
 "use client";
 
+import { listingPriceError } from '@/lib/listings/listing-price';
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { 
@@ -629,6 +630,12 @@ export default function BenchedPhotoBooth() {
     setSaving(true);
     try {
       // 1. Promote to products
+      // Never put a $0 listing live (it shows as free/InStock to search engines).
+      const priceError = listingPriceError(reviewData.price);
+      if (priceError) {
+        toast({ variant: "destructive", title: "Add a price", description: priceError });
+        return;
+      }
       await addDoc(collection(db, "products"), {
         title: reviewData.cardName || 'Trading Card',
         price: reviewData.price || 0,

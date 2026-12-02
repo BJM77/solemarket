@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import React from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,6 +8,7 @@ import { DatasetSchema } from '@/components/seo/DatasetSchema';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
+    alternates: pageAlternates('/market-pulse'),
     title: 'Market Pulse (Preview)',
     description: 'A preview of the Benched Market Pulse price guide for popular sneakers and basketball cards in Australia. Figures shown are sample data for now.',
 };

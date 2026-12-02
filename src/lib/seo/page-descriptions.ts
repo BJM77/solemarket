@@ -32,8 +32,9 @@ export function fitMetaDescription(text: string | undefined | null): string {
   const slice = clean.slice(0, META_DESCRIPTION_MAX);
   const sentenceEnd = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
   if (sentenceEnd + 1 >= META_DESCRIPTION_MIN) return slice.slice(0, sentenceEnd + 1);
-  const word = slice.slice(0, META_DESCRIPTION_MAX - 1).replace(/\s+\S*$/, '').replace(/[\s,;:–-]+$/, '');
-  return `${word}…`;
+  // Cut on a whole word, no ellipsis (search engines and share cards add their own).
+  const whole = /\s/.test(clean.charAt(META_DESCRIPTION_MAX)) ? slice : slice.replace(/\s+\S*$/, '');
+  return whole.replace(/[\s,;:–(-]+$/, '');
 }
 
 export function browseCardsDescription(q?: string, category?: string): string {

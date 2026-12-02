@@ -44,9 +44,11 @@ export function ListingDetailsFallback({ product }: { product: Product }) {
           </div>
         </div>
         <div className="space-y-3">
-          <h1 className="text-2xl md:text-3xl font-black tracking-tight text-gray-900 dark:text-white">
+          {/* Not a heading: this placeholder stays in the server HTML beside the real
+              listing title (ProductHeaderInfo's h1), and pages must have exactly one h1. */}
+          <p className="text-2xl md:text-3xl font-black tracking-tight text-gray-900 dark:text-white" data-testid="listing-fallback-title">
             {product.title}
-          </h1>
+          </p>
           {Number(product.price) > 0 ? (
             <p className="text-2xl font-bold tabular-nums">${formatPrice(product.price)}</p>
           ) : null}

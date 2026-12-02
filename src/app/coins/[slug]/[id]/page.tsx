@@ -8,8 +8,8 @@ import ProductSchema from '@/components/seo/ProductSchema';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { getProductUrl } from '@/lib/utils/url';
 import { metaDescription } from '@/lib/seo/text';
-import { listingSeoState } from '@/lib/seo/listing-status';
-import { listingSeoTitle, schemaSeller } from '@/lib/seo/listing-seo';
+import { isListingIndexable } from '@/lib/seo/listing-status';
+import { listingSeoTitle, listingShareTitle, schemaSeller } from '@/lib/seo/listing-seo';
 import { getPublicSellerInfo } from '@/app/actions/seller/public-seller';
 import { isBullionListing, isCoinListing } from '@/lib/coin-listings';
 import { coinsPublicUrl } from '@/lib/storefront-routing';
@@ -46,6 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!product || !isCoinListing(product)) return { title: 'Listing not found', robots: { index: false } };
 
   const title = listingSeoTitle(product);
+  const shareTitle = listingShareTitle(product);
   const specBits = [product.year ? String(product.year) : null, (product as any).denomination || product.model || null, (product as any).metal || null, product.condition || null].filter(Boolean);
   const fallback = `Buy ${product.title}${specBits.length ? ` (${specBits.join(', ')})` : ''} on Benched Coins. Pay the seller directly by PayID or cash on pickup.`;
   const description = metaDescription(product.seoDescription || product.description) || fallback;
@@ -55,10 +56,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    ...((!listingSeoState(product.status).indexable || (product as any).isDraft === true) && { robots: { index: false, follow: true } }),
+    ...(!isListingIndexable(product as any) && { robots: { index: false, follow: true } }),
     alternates: pageAlternates(canonicalUrl),
     openGraph: {
-      title,
+      title: shareTitle,
       description,
       url: canonicalUrl,
       siteName: STOREFRONTS.coins.name,
@@ -68,7 +69,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       'product:price:amount': String(product.price ?? ''),
       'product:price:currency': 'AUD',
     },
-    twitter: { card: 'summary_large_image', title, description, images: [ogImage] },
+    twitter: { card: 'summary_large_image', title: shareTitle, description, images: [ogImage] },
   };
 }
 

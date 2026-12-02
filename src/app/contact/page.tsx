@@ -1,7 +1,9 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import type { Metadata } from 'next';
 import ContactForm from '@/components/contact/ContactForm';
 
 export const metadata: Metadata = {
+    alternates: pageAlternates('/contact'),
     title: 'Contact Us',
     description: 'Get in touch with the Benched team in Perth about buying, selling, listings or account questions. We help collectors and sellers across Australia.',
 };

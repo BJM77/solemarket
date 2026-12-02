@@ -31,7 +31,7 @@ const MAIN_SITE_SEGMENTS = new Set([
   'cards', 'shoes', 'pokemon', 'category', 'shop', 'shop-at', 'market', 'market-pulse', 'deals', 'drops',
   'card-drops', 'multibuy', 'multilisting-deals', 'autocard', 'procam', 'shoecam', 'samcam', 'bidsy', 'vault',
   'wtb', 'consign', 'club', 'clubs', 'club-admin', 'club-fundraising', 'journal', 'guides', 'guide', 'vs',
-  'size-guide', 'top-stores', 'research', 'brand', 'partners', 'donate', 'authenticity', 'how-it-works', 'log',
+  'size-guide', 'top-stores', 'research', 'brand', 'partners', 'donate', 'authenticity', 'how-it-works',
 ]);
 
 export type StorefrontRoute =

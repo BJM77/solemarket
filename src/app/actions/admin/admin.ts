@@ -8,6 +8,7 @@ import { revalidateTag, revalidatePath } from 'next/cache';
 import { logActivity } from '@/services/activity-logs';
 import { rejectAllBidsForProduct } from '../marketplace/bidding';
 import { ensureActionAuth } from '@/lib/action-utils';
+import { listingPriceError } from '@/lib/listings/listing-price';
 
 // import { notifySellerOfRemoval } from '@/ai/flows/notify-seller-of-removal';
 
@@ -188,6 +189,8 @@ export async function approveProductByAdmin(
         if (!productSnap.exists) {
             return { success: false, error: 'Product not found.' };
         }
+        const approvePriceError = listingPriceError(productSnap.data()?.price, { isReverseBidding: productSnap.data()?.isReverseBidding === true });
+        if (approvePriceError) return { success: false, error: approvePriceError };
 
         const admin = require('firebase-admin');
         const now = admin.firestore.Timestamp.now();

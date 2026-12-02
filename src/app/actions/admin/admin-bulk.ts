@@ -3,11 +3,14 @@
 import { firestoreDb as db, auth as adminAuth, storageAdmin } from '@/lib/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { ensureActionAuth } from '@/lib/action-utils';
+import { listingPriceError } from '@/lib/listings/listing-price';
 
 export async function quickSaveAndPublish(idToken: string, data: any, imageDataUris: string[] = []) {
     console.log('🚀 Starting quickSaveAndPublish', { imageDataCount: imageDataUris.length });
     try {
         const { uid: userId } = await ensureActionAuth(idToken, ['admin', 'superadmin']);
+        const priceError = listingPriceError(data?.price, { isReverseBidding: data?.isReverseBidding === true });
+        if (priceError) return { success: false, error: priceError };
         console.log('✅ Action authorized for admin:', userId);
 
         // Fetch remaining user details for metadata

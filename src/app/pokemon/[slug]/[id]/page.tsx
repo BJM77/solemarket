@@ -7,8 +7,8 @@ import ProductDetailsModern from '@/components/products/ProductDetailsModern';
 import ProductSchema from '@/components/seo/ProductSchema';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { getProductUrl } from '@/lib/utils/url';
-import { listingSeoState } from '@/lib/seo/listing-status';
-import { listingSeoTitle, listingSeoDescription, schemaSeller } from '@/lib/seo/listing-seo';
+import { isListingIndexable } from '@/lib/seo/listing-status';
+import { listingSeoTitle, listingSeoDescription, listingShareTitle, schemaSeller } from '@/lib/seo/listing-seo';
 import { getPublicSellerInfo } from '@/app/actions/seller/public-seller';
 import { determineProductStorefrontId, STOREFRONTS } from '@/config/storefronts';
 import { pokemonPublicUrl } from '@/lib/storefront-routing';
@@ -58,16 +58,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const sellerInfo = product.sellerId ? await getPublicSellerInfo(product.sellerId).catch(() => null) : null;
   const title = listingSeoTitle(product);
+  const shareTitle = listingShareTitle(product);
   const description = listingSeoDescription(product, sellerInfo as Record<string, any> | null);
   const canonicalUrl = canonicalUrlFor(getProductUrl(urlFields(id, product as any)));
   const ogImage = `${STOREFRONTS.basketball.origin}/og-image/${id}`;
   return {
     title,
     description,
-    ...((!listingSeoState(product.status).indexable || (product as any).isDraft === true) && { robots: { index: false, follow: true } }),
+    ...(!isListingIndexable(product as any) && { robots: { index: false, follow: true } }),
     alternates: pageAlternates(canonicalUrl),
     openGraph: {
-      title,
+      title: shareTitle,
       description,
       url: canonicalUrl,
       images: [{ url: ogImage, width: 1200, height: 630, alt: product.title }],
@@ -76,7 +77,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       'product:price:amount': String(product.price ?? ''),
       'product:price:currency': 'AUD',
     },
-    twitter: { card: 'summary_large_image', title, description, images: [ogImage] },
+    twitter: { card: 'summary_large_image', title: shareTitle, description, images: [ogImage] },
   };
 }
 

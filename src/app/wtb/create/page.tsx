@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { WTBForm } from '@/components/wtb/WTBForm';
@@ -7,6 +8,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
+    alternates: pageAlternates('/wtb/create'),
     title: 'Create WTB Listing',
     description: 'Post a Want to Buy request for basketball cards, sneakers or other collectibles you are looking for on Benched, for sellers across Australia.',
 };

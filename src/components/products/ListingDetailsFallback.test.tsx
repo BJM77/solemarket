@@ -15,7 +15,9 @@ describe('ListingDetailsFallback', () => {
         } as any}
       />,
     );
-    expect(screen.getByRole('heading', { name: /Jordan Air Jordan 1 Retro High OG/i })).toBeInTheDocument();
+    expect(screen.getByTestId('listing-fallback-title')).toHaveTextContent(/Jordan Air Jordan 1 Retro High OG/i);
+    // The real listing title is the page's only h1; the placeholder must not add a second one.
+    expect(document.querySelector('h1')).toBeNull();
     const img = screen.getByRole('img', { name: /Jordan Air Jordan 1 Retro High OG/i });
     expect(img.getAttribute('src') || '').toContain('jordan-1.jpg');
     const blur = document.querySelector('.listing-photo-blur');

@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -50,6 +51,7 @@ const UPCOMING_DROPS = [
 ];
 
 export const metadata = {
+    alternates: pageAlternates('/drops'),
     title: 'Release Calendar',
     description: 'Upcoming performance basketball shoe releases and collector card drops in Australia, listed for buyers on Benched. Stay ahead of the next release.',
 };

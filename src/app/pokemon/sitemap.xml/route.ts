@@ -4,6 +4,7 @@ import { getProductUrl } from '@/lib/utils/url';
 import { toSitemapDate } from '@/lib/seo/sitemap';
 import { latestListingDate } from '@/lib/seo/landing-listings';
 import { STOREFRONTS } from '@/config/storefronts';
+import { isListingIndexable } from '@/lib/seo/listing-status';
 
 export const revalidate = 3600;
 
@@ -24,7 +25,7 @@ export async function GET() {
   let pokemonListings: Awaited<ReturnType<typeof getLiveListings>> = [];
   try {
     const live = await getLiveListings();
-    pokemonListings = live.filter(isPokemonListing);
+    pokemonListings = live.filter((p) => isPokemonListing(p) && isListingIndexable(p as any));
   } catch (err) {
     console.error('Pokemon sitemap: failed to load listings', err);
   }

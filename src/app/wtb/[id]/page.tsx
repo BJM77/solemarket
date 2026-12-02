@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getWTBListingById } from '@/app/actions/marketplace/wtb';
@@ -18,11 +19,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (!listing) {
         return {
             title: 'Listing Not Found',
+            robots: { index: false },
         };
     }
 
     return {
         title: `WTB: ${listing.title}`,
+        alternates: pageAlternates(`/wtb/${id}`),
         description: wtbListingDescription(listing),
     };
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { firestoreDb, authAdmin, storageAdmin } from '@/lib/firebase/admin';
 import type { Product } from '@/lib/types';
 import { FieldValue } from 'firebase-admin/firestore';
+import { listingPriceError } from '@/lib/listings/listing-price';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -57,6 +58,10 @@ export async function POST(request: Request) {
 
     if (!title || !price || !category) {
       return NextResponse.json({ error: 'Missing required fields: title, price, category' }, { status: 400, headers: corsHeaders });
+    }
+    const priceError = listingPriceError(price);
+    if (priceError) {
+      return NextResponse.json({ error: priceError }, { status: 400, headers: corsHeaders });
     }
 
     let imageUrls: string[] = [];

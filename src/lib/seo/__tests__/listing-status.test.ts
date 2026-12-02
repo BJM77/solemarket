@@ -24,3 +24,14 @@ describe('listingSeoState', () => {
     expect(listingSeoState('removed').indexable).toBe(false);
   });
 });
+
+describe('isListingIndexable', () => {
+  it('drops $0 listings, drafts and sold listings from search', async () => {
+    const { isListingIndexable } = await import('../listing-status');
+    expect(isListingIndexable({ status: 'available', price: 25 })).toBe(true);
+    expect(isListingIndexable({ status: 'available', price: 0 })).toBe(false);
+    expect(isListingIndexable({ status: 'available', price: '0' })).toBe(false);
+    expect(isListingIndexable({ status: 'available', price: 25, isDraft: true })).toBe(false);
+    expect(isListingIndexable({ status: 'sold', price: 25 })).toBe(false);
+  });
+});

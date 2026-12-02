@@ -1,7 +1,8 @@
 import type { Product } from '@/lib/types';
 import { isSneakerCategory } from '@/lib/constants/marketplace';
 import { listingSeoState } from './listing-status';
-import { fitMetaDescription } from './page-descriptions';
+import { isPlaceholderSellerName } from '@/lib/utils/seller-name';
+import { fitMetaDescription, META_DESCRIPTION_MAX } from './page-descriptions';
 
 /** Target <title> length before the site-wide " | Benched" suffix. */
 export const LISTING_TITLE_MAX = 65;
@@ -78,14 +79,23 @@ export function listingSeoTitle(product: Pick<Product, 'title'> & Partial<Produc
   if (year && !alreadyIn(title, year)) extras.push(year);
   const set = clean((product as any).set);
   // Short, generic titles ("Chet Holmgren", "Trading Card") benefit from the set/brand.
-  const setLike = set || clean(product.brand || product.manufacturer);
+  // The product line ("Panini NBA Hoops", "Panini Mosaic - Introductions") tells two
+  // same-player listings apart better than the bare maker ("Panini"), so prefer it.
+  const brandOrMaker = clean(product.brand || product.manufacturer);
+  const model = clean(product.model).replace(/\s+-\s+/g, ' ');
+  const modelAddsDetail = Boolean(model) && !alreadyIn(brandOrMaker, model);
+  const setLike = set || (modelAddsDetail ? model : '') || brandOrMaker;
   if (setLike && title.length < 30 && !alreadyIn(title, setLike)) extras.push(setLike);
   const num = clean(product.cardNumber).replace(/^#/, '');
   if (num && !alreadyIn(title, num)) extras.push(`#${num}`);
-  if (product.gradingCompany && product.gradingCompany !== 'Raw') {
+  const graded = product.gradingCompany && product.gradingCompany !== 'Raw';
+  if (graded) {
     const grade = clean(`${product.gradingCompany} ${product.grade || ''}`);
     if (!alreadyIn(title, grade)) extras.push(grade);
   }
+  // Nothing else to say about a short raw-card title: the condition at least adds a detail.
+  const condition = clean(product.condition);
+  if (!extras.length && !graded && condition && title.length < 30 && !alreadyIn(title, condition)) extras.push(condition);
   const extra = extras.join(' ');
   if (!extra) return trimWords(title, LISTING_TITLE_MAX);
   const full = `${title} – ${extra}`;
@@ -93,6 +103,14 @@ export function listingSeoTitle(product: Pick<Product, 'title'> & Partial<Produc
   // Keep the extras when the title can give up a little room; otherwise the title wins.
   const room = LISTING_TITLE_MAX - extra.length - 3;
   return room >= 25 ? `${trimWords(title, room)} – ${extra}` : trimWords(title, LISTING_TITLE_MAX);
+}
+
+/**
+ * Share title (og:title / twitter:title) for a listing: the full product name,
+ * never cut short. Search <title> stays the shorter listingSeoTitle.
+ */
+export function listingShareTitle(product: Pick<Product, 'title'> & Partial<Product>): string {
+  return clean(product.title) || listingSeoTitle(product);
 }
 
 /**
@@ -126,6 +144,9 @@ export function listingSeoDescription(
   const priceBare = priceText.replace(/^\s+[–-]\s+/, '');
 
   const closeLive = ` on Benched (${delivery}). Pay the seller by PayID or cash, in Perth or Australia-wide.`;
+  // Shorter endings for long titles, so the description ends on a full sentence instead of "…".
+  const closeLiveShort = ` on Benched (${delivery}). Pay the seller by PayID or cash.`;
+  const closeLiveShortest = ` on Benched. Pay the seller by PayID or cash.`;
   const closeSold = ` was listed${priceBare ? ` at ${priceBare}` : ''} on Benched (${delivery}). This listing has sold.`;
   const closeOos = `${priceText} on Benched (${delivery}). This listing is currently out of stock.`;
 
@@ -134,7 +155,11 @@ export function listingSeoDescription(
     if (availability === 'https://schema.org/OutOfStock' || availability === 'https://schema.org/Discontinued') {
       return `${titleAndSpecs}${closeOos}`;
     }
-    return `Buy ${titleAndSpecs}${priceText}${closeLive}`;
+    for (const close of [closeLive, closeLiveShort]) {
+      const s = `Buy ${titleAndSpecs}${priceText}${close}`;
+      if (s.length <= META_DESCRIPTION_MAX) return s;
+    }
+    return `Buy ${titleAndSpecs}${priceText}${closeLiveShortest}`;
   };
 
   if (isShoe) {
@@ -202,7 +227,7 @@ function makerOf(value: unknown): string | null {
  * "Panini Prizm Deep Space". Unknown makers are omitted rather than guessed.
  */
 export function schemaBrand(product: Partial<Product>): string | null {
-  return makerOf(product.manufacturer) || makerOf(product.brand) || makerOf((product as any).set) || makerOf(product.title);
+  return makerOf(product.manufacturer) || makerOf(product.brand) || makerOf((product as any).set) || makerOf(product.model) || makerOf(product.title);
 }
 
 export type SchemaSeller = { '@type': 'Organization' | 'Person'; name: string; url?: string };
@@ -212,7 +237,7 @@ export function schemaSeller(seller: Record<string, any> | null | undefined, sit
   if (!seller) return null;
   const store = clean(seller.storeName || seller.businessName);
   const name = store || clean(seller.displayName);
-  if (!name || /^(unknown seller|anonymous|admin)$/i.test(name)) return null;
+  if (!name || isPlaceholderSellerName(name)) return null;
   return {
     '@type': store || seller.isBusiness || seller.accountType === 'business' ? 'Organization' : 'Person',
     name,

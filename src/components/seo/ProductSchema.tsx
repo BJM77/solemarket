@@ -3,6 +3,7 @@ import { getProductUrl } from "@/lib/utils/url";
 import { listingSeoState } from '@/lib/seo/listing-status';
 import { schemaItemCondition } from "@/lib/seo/item-condition";
 import { schemaBrand, type SchemaSeller } from '@/lib/seo/listing-seo';
+import { hasListingPrice } from '@/lib/listings/listing-price';
 
 type Props = {
   product: Product
@@ -10,6 +11,8 @@ type Props = {
   /** The actual seller (store or person); the offer omits seller when unknown. */
   seller?: SchemaSeller | null
 }
+
+const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 
 export default function ProductSchema({ product, siteUrl = 'https://benched.au', seller = null }: Props) {
   const brand = schemaBrand(product);
@@ -24,7 +27,7 @@ export default function ProductSchema({ product, siteUrl = 'https://benched.au',
     product.gradingCompany ? { '@type': 'PropertyValue', name: 'Grading Company', value: String(product.gradingCompany) } : null,
     product.grade ? { '@type': 'PropertyValue', name: 'Grade', value: String(product.grade) } : null,
     product.condition ? { '@type': 'PropertyValue', name: 'Condition', value: String(product.condition) } : null,
-    product.model ? { '@type': 'PropertyValue', name: 'Model', value: String(product.model) } : null,
+    clean(product.model) ? { '@type': 'PropertyValue', name: 'Model', value: clean(product.model) } : null,
     sizeVal ? { '@type': 'PropertyValue', name: 'Size (US)', value: String(sizeVal) } : null,
     colorVal ? { '@type': 'PropertyValue', name: 'Colorway', value: String(colorVal) } : null,
   ].filter(Boolean);
@@ -39,12 +42,13 @@ export default function ProductSchema({ product, siteUrl = 'https://benched.au',
     category: product.category,
     // mpn is the manufacturer's part number (e.g. a sneaker style code); never our listing ID or card number.
     ...(product.styleCode && { mpn: String(product.styleCode) }),
-    ...(product.model && { model: String(product.model) }),
+    ...(clean(product.model) && { model: clean(product.model) }),
     ...(sizeVal && { size: String(sizeVal) }),
     ...(colorVal && { color: String(colorVal) }),
     ...(brand && { brand: { '@type': 'Brand', name: brand } }),
     ...(additionalProperty.length > 0 && { additionalProperty }),
-    offers: {
+    // No Offer for a $0 listing: it isn't really for sale at that price (the page is noindex too).
+    ...(hasListingPrice(product.price) && { offers: {
       '@type': 'Offer',
       priceCurrency: 'AUD',
       price: product.price,
@@ -88,7 +92,7 @@ export default function ProductSchema({ product, siteUrl = 'https://benched.au',
         returnFees: 'https://schema.org/ReturnFeesCustomerResponsibility',
       },
       ...(seller && { seller }),
-    },
+    } }),
   };
 
   return (

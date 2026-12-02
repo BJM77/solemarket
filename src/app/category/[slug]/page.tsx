@@ -1,3 +1,4 @@
+import { pageAlternates } from '@/lib/seo/alternates';
 import { Suspense } from 'react';
 import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getProducts } from '@/services/product-service';
@@ -69,6 +70,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     return {
         title: config.title,
         description: config.description,
+        alternates: pageAlternates(`/category/${slug}`),
         openGraph: {
             title: config.title,
             description: config.description,
