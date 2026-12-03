@@ -8,6 +8,8 @@ const PRIVATE_SELLER_SECTIONS = new Set(['agreement', 'analytics', 'bundles', 'd
 export function isSellerAreaProtected(pathname: string): boolean {
     const p = (pathname || '/').replace(/\/+$/, '') || '/';
     if (p === '/sell') return false;
+    // My Collection is private to the signed-in owner.
+    if (p === '/collection' || p.startsWith('/collection/')) return true;
     // Coins storefront sell form (benched.au/coins/sell, coins.benched.au/sell).
     if (p === '/coins/sell' || p.startsWith('/coins/sell/')) return true;
     // Pokémon storefront sell form (benched.au/pokemon/sell, pokemon.benched.au/sell).

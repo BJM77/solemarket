@@ -7,6 +7,12 @@ describe('isSellerAreaProtected', () => {
             expect(isSellerAreaProtected(p)).toBe(true);
         }
     });
+    it('keeps My Collection behind sign-in', () => {
+        for (const p of ['/collection', '/collection/', '/collection/add', '/collection/abc123']) {
+            expect(isSellerAreaProtected(p)).toBe(true);
+        }
+        expect(isSellerAreaProtected('/collections')).toBe(false);
+    });
     it('leaves buyer-facing pages public', () => {
         for (const p of ['/sell', '/sell/', '/sellers', '/seller/abc123XYZ', '/seller/abc123XYZ/', '/shoes', '/cards/x/y']) {
             expect(isSellerAreaProtected(p)).toBe(false);

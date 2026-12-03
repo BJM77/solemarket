@@ -60,6 +60,8 @@ import { syncService, SyncResult } from "@/samcam/lib/sync-service";
 import { audioSynth } from "@/samcam/lib/audio-effects";
 import { collection, addDoc, doc, updateDoc } from "firebase/firestore";
 import { useAuth } from "@/app/samcam/auth-provider";
+import { saveCollectionItemAction } from "@/app/actions/collection/collection";
+import { samcamToCollectionFields } from "@/lib/collection/item";
 import { coverRectToVideo, openRearCamera } from "@/samcam/lib/camera-view";
 
 // ─── Types ────────────────────────────────────────────────────────────
@@ -155,6 +157,11 @@ export default function BenchedPhotoBooth() {
   const [boothStep, setBoothStep] = useState<BoothStep>('CAPTURE');
   const [reviewData, setReviewData] = useState<ReviewData | null>(null);
   const [saving, setSaving] = useState(false);
+  /** ?dest=collection: the main action saves to My Collection instead of listing. */
+  const [destCollection, setDestCollection] = useState(false);
+  useEffect(() => {
+    try { setDestCollection(new URLSearchParams(window.location.search).get('dest') === 'collection'); } catch { /* ignore */ }
+  }, []);
   const [aiScanning, setAiScanning] = useState(false);
   /** Plain reason the last AI auto-fill / AI Check failed (shown with a Retry button). */
   const [aiError, setAiError] = useState<string | null>(null);
@@ -716,6 +723,35 @@ export default function BenchedPhotoBooth() {
     } catch (err: any) {
       console.error("Submit failed", err);
       toast({ variant: "destructive", title: "Submit Failed", description: err.message || "Failed to list product." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ─── Save to My Collection (private record, not a listing) ──────
+  const handleSaveToCollection = async () => {
+    if (!reviewData) return;
+    if (!user) {
+      toast({ variant: "destructive", title: "Sign in needed", description: "Sign in to save cards to My Collection." });
+      return;
+    }
+    if (!reviewData.frontUrl) {
+      toast({ variant: "destructive", title: "Photos still uploading", description: "Wait for the upload to finish, then save." });
+      return;
+    }
+    setSaving(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await saveCollectionItemAction(token, samcamToCollectionFields(reviewData), undefined, 'samcam');
+      if (!res.success) {
+        toast({ variant: "destructive", title: "Could not save to My Collection", description: res.error });
+        return;
+      }
+      audioSynth.playChime();
+      toast({ title: "✓ Saved to My Collection", description: "Only you can see it. Open My Collection to check its value or list it later." });
+      resetBooth();
+    } catch (err: any) {
+      toast({ variant: "destructive", title: "Could not save to My Collection", description: err?.message || "Please try again." });
     } finally {
       setSaving(false);
     }
@@ -1432,14 +1468,38 @@ export default function BenchedPhotoBooth() {
 
                       {/* Action Buttons */}
                       <div className="pt-6 space-y-3">
+                        {destCollection && (
+                          <Button
+                            className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-black uppercase tracking-wider py-6 text-sm"
+                            onClick={handleSaveToCollection}
+                            disabled={saving || aiScanning}
+                            data-testid="samcam-save-collection"
+                          >
+                            {saving ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Save className="w-5 h-5 mr-2" />}
+                            Save to My Collection
+                          </Button>
+                        )}
                         <Button 
-                          className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-black uppercase tracking-wider py-6 text-sm"
+                          variant={destCollection ? "outline" : "default"}
+                          className={destCollection ? "w-full border-border text-foreground/80 hover:bg-muted font-black uppercase tracking-wider py-5 text-xs" : "w-full bg-primary text-primary-foreground hover:bg-primary/90 font-black uppercase tracking-wider py-6 text-sm"}
                           onClick={handleSubmitToBench}
                           disabled={saving || aiScanning}
                         >
                           {saving ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Send className="w-5 h-5 mr-2" />}
                           Submit to Bench
                         </Button>
+                        {!destCollection && (
+                          <Button
+                            variant="outline"
+                            className="w-full border-border text-foreground/80 hover:bg-muted font-black uppercase tracking-wider py-5 text-xs"
+                            onClick={handleSaveToCollection}
+                            disabled={saving || aiScanning}
+                            data-testid="samcam-save-collection"
+                          >
+                            <Save className="w-4 h-4 mr-2" />
+                            Save to My Collection instead
+                          </Button>
+                        )}
 
                         <Button 
                           variant="outline"
