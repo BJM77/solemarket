@@ -81,6 +81,26 @@ service cloud.firestore {
              isValidFocalPoints(productData);
     }
 
+    // A listing that is live for sale ('available') must have a price above $0.
+    // Drafts, sold, held and deleted listings are not affected.
+    function isLiveWithoutPrice(d) {
+      return d.get('status', '') == 'available' && !(d.get('price', 0) > 0);
+    }
+
+    // On create: a live listing needs a positive price.
+    function isLivePriceOkOnCreate(d) {
+      return !isLiveWithoutPrice(d);
+    }
+
+    // On update: block publishing at $0 or setting a live listing to $0, but let
+    // an existing $0 listing keep working (holds, views, sold status, edits that
+    // don't touch the price) so old data can't get stuck.
+    function isLivePriceOkOnUpdate(newData, oldData) {
+      return !isLiveWithoutPrice(newData) ||
+             (newData.get('price', 0) == oldData.get('price', 0) &&
+              oldData.get('status', '') in ['available', 'on_hold', 'reserved']);
+    }
+
     // Users
     match /users/{userId} {
       // Public can read seller profiles only (seller page / product pages read sellerId docs).
@@ -122,12 +142,14 @@ service cloud.firestore {
       
       allow create: if isAuthenticated() && 
                      request.resource.data.sellerId == request.auth.uid &&
-                     isValidProduct(request.resource.data);
+                     isValidProduct(request.resource.data) &&
+                     isLivePriceOkOnCreate(request.resource.data);
       
       allow update: if isAuthenticated() && 
                      (resource.data.sellerId == request.auth.uid || isAdmin()) &&
                      (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['sellerId'])) &&
-                     isValidProduct(request.resource.data);
+                     isValidProduct(request.resource.data) &&
+                     isLivePriceOkOnUpdate(request.resource.data, resource.data);
 
       // Explicitly DENY permanent delete through client SDK for safety.
       // All deletions must be "soft deletes" performed via update.
