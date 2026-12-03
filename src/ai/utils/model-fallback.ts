@@ -25,7 +25,9 @@ export function isTransientAIError(error: any): boolean {
     msg.includes('timed out') || msg.includes('timeout') || msg.includes('resource_exhausted') ||
     msg.includes('fetch failed') || msg.includes('econnreset') || msg.includes('socket hang up') ||
     // Bad / empty structured output from one model is worth trying on another.
-    msg.includes('schema validation') || msg.includes('failed to return') || msg.includes('no output');
+    msg.includes('schema validation') || msg.includes('failed to return') || msg.includes('no output') ||
+    // A retired / renamed model (404 NOT_FOUND) should fall through to the next model, not kill the call.
+    status === 'NOT_FOUND' || /\b404\b/.test(msg) || msg.includes('not found for api version') || msg.includes('is not found') || msg.includes('not supported for generatecontent');
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {

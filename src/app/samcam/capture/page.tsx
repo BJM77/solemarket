@@ -34,7 +34,8 @@ import {
   SkipForward,
   Send,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  AlertTriangle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -153,6 +154,8 @@ export default function BenchedPhotoBooth() {
   const [reviewData, setReviewData] = useState<ReviewData | null>(null);
   const [saving, setSaving] = useState(false);
   const [aiScanning, setAiScanning] = useState(false);
+  /** Plain reason the last AI auto-fill / AI Check failed (shown with a Retry button). */
+  const [aiError, setAiError] = useState<string | null>(null);
   const [cameraCollapsed, setCameraCollapsed] = useState(false);
 
   // Capture state
@@ -354,6 +357,7 @@ export default function BenchedPhotoBooth() {
           // If this is the card we're actively watching, populate review form
           if (activeUploadRef.current === activeItem.id && result.aiResult) {
             const ai = result.aiResult;
+            setAiError(result.aiError ?? null);
             setReviewData({
               docId: result.docId || activeItem.id,
               frontUrl: result.frontUrl || '',
@@ -391,7 +395,8 @@ export default function BenchedPhotoBooth() {
           if (activeUploadRef.current === activeItem.id) {
             setBoothStep('REVIEW');
             setAiScanning(false);
-            toast({ variant: "destructive", title: "AI Identification Failed", description: "You can fill in the details manually or run AI Check again." });
+            setAiError("The photos didn't upload, so the AI couldn't run. Check your connection; the card stays in the queue and retries.");
+            toast({ variant: "destructive", title: "Upload failed", description: "The card is still in the queue and will retry. You can fill in the details meanwhile." });
           }
         }
       } catch (error) {
@@ -503,6 +508,7 @@ export default function BenchedPhotoBooth() {
           // Set this as the active upload we're watching for AI results
           setActiveUploadId(id);
           activeUploadRef.current = id;
+          setAiError(null);
           setAiScanning(true);
           setLabStatus("AI SCANNING...");
           setCameraCollapsed(true);
@@ -587,10 +593,17 @@ export default function BenchedPhotoBooth() {
       return;
     }
     setAiScanning(true);
+    setAiError(null);
     try {
-      const { deepScanCard } = await import('@/ai/flows/deep-scan-card');
+      const { deepScanCardSafe } = await import('@/ai/flows/deep-scan-card');
       // Send both front AND back to get maximum data extraction
-      const aiResult = await deepScanCard(reviewData.frontUrl, reviewData.backUrl || undefined);
+      const r = await deepScanCardSafe(reviewData.frontUrl, reviewData.backUrl || undefined);
+      if (!r.ok) {
+        setAiError(r.error);
+        toast({ variant: "destructive", title: "AI auto-fill failed", description: r.error });
+        return;
+      }
+      const aiResult = r.data;
       
       setReviewData(prev => {
         if (!prev) return prev;
@@ -614,7 +627,9 @@ export default function BenchedPhotoBooth() {
       toast({ title: "AI Check Complete", description: "Successfully extracted additional card details." });
     } catch (err: any) {
       console.error(err);
-      toast({ variant: "destructive", title: "AI Check Failed", description: err.message || "Could not analyze the card image." });
+      const msg = /failed to fetch|network/i.test(err?.message ?? '') ? 'No connection to the AI. Check your signal and tap Retry.' : 'AI auto-fill failed. Tap Retry, or fill in the details yourself.';
+      setAiError(msg);
+      toast({ variant: "destructive", title: "AI auto-fill failed", description: msg });
     } finally {
       setAiScanning(false);
     }
@@ -1165,6 +1180,18 @@ export default function BenchedPhotoBooth() {
               Show Camera
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
+          )}
+
+          {/* AI failure: say why and offer Retry */}
+          {aiError && !aiScanning && (
+            <div role="alert" data-testid="samcam-ai-error" className="mx-4 mt-4 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-xs font-bold text-red-700">AI auto-fill didn&apos;t work</p>
+                <p className="text-xs text-red-700/90 mt-0.5">{aiError}</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={handleAiCheck} disabled={!reviewData?.frontUrl} data-testid="samcam-ai-retry" className="shrink-0 h-8">Retry</Button>
+            </div>
           )}
 
           {/* AI Scanning Indicator */}

@@ -127,9 +127,11 @@ export default function ReviewDetailPage() {
     if (!item?.frontImagePath) return;
     setScanningAi(true);
     try {
-      const { deepScanCard } = await import('@/ai/flows/deep-scan-card');
+      const { deepScanCardSafe } = await import('@/ai/flows/deep-scan-card');
       // Send both front AND back images for maximum data extraction
-      const aiResult = await deepScanCard(item.frontImagePath, item.backImagePath || undefined);
+      const r = await deepScanCardSafe(item.frontImagePath, item.backImagePath || undefined);
+      if (!r.ok) throw new Error(r.error);
+      const aiResult = r.data;
       
       setItem(prev => {
         if (!prev) return prev;
