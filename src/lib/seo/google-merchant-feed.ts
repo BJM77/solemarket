@@ -169,7 +169,7 @@ export function buildMerchantFeedXml(
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n` +
     `  <channel>\n` +
-    `    <title>Benched</title>\n` +
+    `    <title>Benched Australia Marketplace Feed</title>\n` +
     `    <link>${escapeXml(siteUrl)}</link>\n` +
     `    <description>Live listings from Australian sellers on Benched: sneakers, collector cards and coins.</description>\n` +
     items.join('') +
