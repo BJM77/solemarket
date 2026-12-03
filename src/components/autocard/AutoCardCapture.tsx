@@ -33,6 +33,7 @@ import { GUIDE_PROMPT, guideQuads, guideRoi, guideState } from '@/lib/autocard/g
 import { detectCardInRoi } from '@/lib/autocard/frame-analysis';
 import { CORNER_BLUR_MESSAGE, cornerSharpness } from '@/lib/autocard/corner-sharpness';
 import { cardSharpness, manualShotIssue, MANUAL_OVERRIDE_MS } from '@/lib/autocard/quality';
+import { armCaption, armKey, CaptureArming, DEFAULT_CAPTURE_SETTINGS, loadCaptureSettings, saveCaptureSettings, SETTLE_OPTIONS_MS, type ArmState, type CaptureMode, type CaptureSettings } from '@/lib/autocard/arming';
 import { FLASH_MS, loadMuted, saveMuted, ShutterSound, tapToFocus, vibrate } from '@/lib/autocard/capture-feedback';
 import { applyZoom, loadZoom, saveZoom, ZOOM_HINT, zoomSupport, type ZoomLevel, type ZoomRange } from '@/lib/autocard/camera-zoom';
 
@@ -171,6 +172,12 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const glareRef = useRef(new GlareHint());
   const [glareHint, setGlareHint] = useState(false);
   const [sleeve, setSleeveState] = useState<Sleeve>('none');
+  // Pacing: Auto / Manual mode, pause between shots, Pause / Resume (see arming.ts).
+  const [captureSettings, setCaptureSettings] = useState<CaptureSettings>(DEFAULT_CAPTURE_SETTINGS);
+  const [paused, setPaused] = useState(false);
+  const [showPacing, setShowPacing] = useState(false);
+  const [arm, setArm] = useState<ArmState>({ armed: true });
+  const armingRef = useRef(new CaptureArming());
   const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>(1);
   const [guidance, setGuidance] = useState<Guidance | null>(null);
@@ -322,6 +329,19 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   };
 
   const setSleeve = (s: Sleeve) => { setSleeveState(s); saveSleeve(window.localStorage, s); };
+
+  useEffect(() => { setCaptureSettings(loadCaptureSettings(window.localStorage)); }, []);
+  useEffect(() => {
+    armingRef.current.mode = captureSettings.mode;
+    armingRef.current.settleMs = captureSettings.settleMs;
+  }, [captureSettings]);
+  useEffect(() => { armingRef.current.paused = paused; if (!paused) gateRef.current.resetAll(); }, [paused]);
+  const updateCaptureSettings = (patch: Partial<CaptureSettings>) => setCaptureSettings((cur) => {
+    const next = { ...cur, ...patch };
+    saveCaptureSettings(window.localStorage, next);
+    return next;
+  });
+  const setMode = (mode: CaptureMode) => { updateCaptureSettings({ mode }); if (mode === 'auto') armingRef.current.reset(); gateRef.current.resetAll(); };
 
   const chooseZoom = useCallback(async (level: ZoomLevel) => {
     if (!zoomRange) return;
@@ -485,6 +505,8 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         ? { title: 'Front saved ✓', description: 'Now flip the card over to capture the back.' + lowResTip }
         : { title: 'Back saved ✓', description: 'Both sides captured.' + lowResTip });
       setSide((cur) => (cur === 'front' ? 'back' : cur));
+      // Pause before the next auto shot (flip time), and after a whole card wait for it to be lifted.
+      armingRef.current.afterCapture(performance.now(), side === 'back');
       gateRef.current.resetAll();
       guideRef.current.reset();
       smoothRef.current.reset();
@@ -530,6 +552,11 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         const sq = smoothRef.current.update(d.quad, aw, ah);
         const cfg = gateConfigFor(sleeve);
         const st = gateRef.current.update({ ...d, quad: sq }, sharp, t, light, { motion, cornerBlurry });
+        // Held back (paused, settling after a shot, waiting for the card to be lifted, or Manual
+        // mode): keep the outline, arrows and quality score live but never count toward a shot.
+        const a = armingRef.current.update(t, !!d.quad);
+        setArm((prev) => (armKey(prev) === armKey(a) ? prev : a));
+        if (!a.armed) gateRef.current.resetAll();
         lastQuadRef.current = d.quad;
         // Keep the frame on screen through a brief missed detection while the gate is in grace.
         const shown = sq ?? (gateRef.current.isTracking ? gateRef.current.heldQuad : null);
@@ -537,7 +564,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         setGuidance(guideRef.current.update(shown, aw, ah));
         setGlareHint(glareRef.current.update(light, cfg.maxGlare, cfg.maxEdgeGlare));
         setGate(st);
-        if (st.ok) void capture(d.quad, aw, ah);
+        if (st.ok && a.armed) void capture(d.quad, aw, ah);
       }, () => { inFlight = false; });
     };
     raf = requestAnimationFrame(tick);
@@ -548,6 +575,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     setCornerWarn(null);
     setShots((cur) => { if (cur[s]) URL.revokeObjectURL(cur[s]!.url); const n = { ...cur }; delete n[s]; return n; });
     setSide(s);
+    armingRef.current.reset();
     gateRef.current.resetAll();
     guideRef.current.reset();
     smoothRef.current.reset();
@@ -660,7 +688,8 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const guide = guideQuads(dims.w, dims.h, sleeve);
   const gState = guideState(quad, dims.w, dims.h, sleeve);
   const showGuide = !cameraError && !processing && (gState === 'idle' || (gState === 'matched' && !holding));
-  const caption = cameraError ? `Camera unavailable: ${cameraError}` : cameraStalled ? 'Camera paused. Tap Restart camera.' : noCardLong && !quad ? NO_CARD_HINT : tiltText ?? (gState === 'idle' && gate && !gate.ok && (gate.reason === 'no_card' || gate.reason === 'not_portrait') ? GUIDE_PROMPT : gate?.message) ?? 'Starting camera…';
+  const armText = armCaption(arm);
+  const caption = cameraError ? `Camera unavailable: ${cameraError}` : cameraStalled ? 'Camera paused. Tap Restart camera.' : armText ? armText : noCardLong && !quad ? NO_CARD_HINT : tiltText ?? (gState === 'idle' && gate && !gate.ok && (gate.reason === 'no_card' || gate.reason === 'not_portrait') ? GUIDE_PROMPT : gate?.message) ?? 'Starting camera…';
 
   return (
     <div className="space-y-4" onPointerDownCapture={unlockAudio}>
@@ -677,10 +706,28 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
             <Button key={o.id} size="sm" variant={sleeve === o.id ? 'default' : 'outline'} onClick={() => setSleeve(o.id)} aria-pressed={sleeve === o.id} data-testid={`autocard-sleeve-${o.id}`}>{o.label}</Button>
           ))}
         </span>
+        <span className="ml-2 font-medium">Mode:</span>
+        <span className="contents" role="group" aria-label="Capture mode">
+          {(['auto', 'manual'] as CaptureMode[]).map((m) => (
+            <Button key={m} size="sm" variant={captureSettings.mode === m ? 'default' : 'outline'} onClick={() => setMode(m)} aria-pressed={captureSettings.mode === m} data-testid={`autocard-mode-${m}`}>{m === 'auto' ? 'Auto' : 'Manual'}</Button>
+          ))}
+        </span>
+        <Button size="sm" variant="ghost" onClick={() => setShowPacing((v) => !v)} aria-expanded={showPacing} aria-label="Capture settings" data-testid="autocard-settings">⚙</Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Unmute shutter sound' : 'Mute shutter sound'} data-testid="autocard-mute">
           {muted ? '🔇 Sound off' : '🔊 Sound on'}
         </Button>
       </div>
+
+      {showPacing && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm" data-testid="autocard-pacing">
+          <label htmlFor="autocard-settle" className="font-medium">Pause between shots:</label>
+          <select id="autocard-settle" className="h-8 rounded-md border bg-background px-2" value={captureSettings.settleMs}
+            onChange={(e) => updateCaptureSettings({ settleMs: Number(e.target.value) })} data-testid="autocard-settle">
+            {SETTLE_OPTIONS_MS.map((ms) => <option key={ms} value={ms}>{ms === 0 ? 'None' : `${ms / 1000} s`}</option>)}
+          </select>
+          <span className="text-xs text-muted-foreground">Time to flip the card before the next auto shot. After the back, Autofast also waits for you to lift the card.</span>
+        </div>
+      )}
 
       {zoomRange && !done && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Camera zoom" data-testid="autocard-zoom-chip">
@@ -734,9 +781,14 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
 
       {!done && (
         <div className="flex gap-2">
-          <Button onClick={manualShutter} variant="secondary" className="flex-1 h-12" disabled={!!cameraError || processing}>
-            {processing ? 'Processing…' : `Take photo manually (${side})`}
+          <Button onClick={manualShutter} variant={captureSettings.mode === 'manual' ? 'default' : 'secondary'} className="flex-1 h-12" disabled={!!cameraError || processing} data-testid="autocard-shutter">
+            {processing ? 'Processing…' : captureSettings.mode === 'manual' ? `Take photo (${side})` : `Take photo manually (${side})`}
           </Button>
+          {captureSettings.mode === 'auto' && (
+            <Button onClick={() => setPaused((p) => !p)} variant={paused ? 'default' : 'outline'} className="h-12" aria-pressed={paused} data-testid="autocard-pause">
+              {paused ? '▶ Resume' : '⏸ Pause'}
+            </Button>
+          )}
           {(cameraError || cameraStalled) && (
             <Button onClick={restartCamera} variant="outline" className="h-12" data-testid="autocard-restart-camera">Restart camera</Button>
           )}
