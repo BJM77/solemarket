@@ -29,6 +29,7 @@ async function resetCollection() {
 }
 
 test.describe('My Collection', () => {
+  test.use({ bypassCSP: true });
   test.skip(!flowsEnabled, 'needs E2E_EMULATORS=true and seeded emulators');
 
   test('signed-out visitors are sent to sign in', async ({ page }) => {

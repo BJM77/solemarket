@@ -65,4 +65,30 @@ test.describe('Autofast batch capture', () => {
     await expect(page.getByTestId('scanner-error')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+  test('Save to: Collection saves scanned cards to My Collection instead of drafts', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { default: admin } = await import('firebase-admin');
+    const projectId = process.env.GCLOUD_PROJECT || 'demo-benched';
+    if (!projectId.startsWith('demo-')) throw new Error('Refusing to touch a non-demo project');
+    process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
+    const app = admin.apps.find((a) => a?.name === 'e2e-autofast-col') || admin.initializeApp({ projectId }, 'e2e-autofast-col');
+    const col = app.firestore().collection('users/e2e-seller/collection');
+    await Promise.all((await col.get()).docs.map((d) => d.ref.delete()));
+
+    await page.addInitScript(fakeCamera);
+    await signIn(page, 'seller@e2e.test', '/sell/autofast?dest=collection');
+    await page.goto('/sell/autofast?dest=collection');
+    await expect(page.getByRole('heading', { name: 'Autofast' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('autofast-dest').locator('[data-dest="collection"]')).toHaveAttribute('aria-checked', 'true');
+
+    // One card scans and saves to the collection (AI may fail on the emulator; the record still saves).
+    await expect.poll(async () => (await col.where('source', '==', 'autofast').get()).size, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+    const doc = (await col.where('source', '==', 'autofast').limit(1).get()).docs[0].data();
+    expect(doc.frontImageUrl).toContain('collection');
+    expect(doc.backImageUrl).toBeTruthy();
+    expect(doc.status).toBe('owned');
+    await expect(page.getByRole('link', { name: /My Collection \(\d+\)/ })).toBeVisible({ timeout: 30_000 });
+  });
 });
+
