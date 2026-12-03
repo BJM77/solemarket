@@ -4,19 +4,16 @@ import type { Product } from '@/lib/types';
 import Image from 'next/image';
 import Link from 'next/link';
 import EmptyState from '../ui/EmptyState';
-import { Package, Eye, Trash2, Loader2, Edit, TrendingUp } from 'lucide-react';
+import { Package, Eye, TrendingUp } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '../ui/button';
 import { useViewedProducts } from '@/context/ViewedProductsContext';
 import { useUser } from '@/firebase';
-import { useState } from 'react';
-import { deleteProductByAdmin } from '@/app/actions/admin/admin';
-import { getCurrentUserIdToken } from '@/lib/firebase/auth';
-import { useToast } from '@/hooks/use-toast';
 import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { formatPrice } from "@/lib/utils/format";
 import { getProductUrl } from "@/lib/utils/url";
 import { productCoverStyle } from '@/lib/images/focal-point';
+import { ListingOwnerImageActions } from '@/components/products/ListingOwnerActions';
 
 export interface MontageGridProps {
   products: Product[];
@@ -29,43 +26,9 @@ export default function MontageGrid({ products, lastProductRef, isAdmin = false,
 
   const { viewedProductIds } = useViewedProducts();
   const { user } = useUser();
-  const { toast } = useToast();
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const isSuperAdmin = (user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email));
   const canManage = isAdmin || isSuperAdmin;
-
-  const handleDelete = async (e: React.MouseEvent, productId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (!confirm("Are you sure you want to delete this product?")) return;
-
-    setDeletingId(productId);
-    try {
-      const idToken = await getCurrentUserIdToken();
-      if (!idToken) throw new Error("Auth error");
-
-      const result = await deleteProductByAdmin(productId, idToken);
-
-      if (result.success) {
-        toast({ title: "Deleted", description: "Product removed." });
-        // Note: The list won't auto-refresh unless we invalidate router or use realtime. 
-        // Without router.refresh(), it stays until reload. 
-        // For now, I'll rely on user reloading or navigation.
-        // Actually, I can reload page: window.location.reload(); 
-        // Or just letting it be is fine for now.
-        window.location.reload();
-      } else {
-        toast({ title: "Error", description: result.error, variant: "destructive" });
-      }
-    } catch (err) {
-      console.error(err);
-      toast({ title: "Failed", variant: "destructive" });
-    } finally {
-      setDeletingId(null);
-    }
-  };
 
   if (!products || products.length === 0) {
     return <EmptyState
@@ -111,47 +74,32 @@ export default function MontageGrid({ products, lastProductRef, isAdmin = false,
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
 
             {hasViewed && (
-              <div className="absolute top-1 left-1 z-10 pointer-events-none">
+              <div className="absolute bottom-1 left-1 z-10 pointer-events-none">
                 <div className="bg-black/50 text-white p-1 rounded-full backdrop-blur-sm">
                   <Eye className="h-3 w-3" />
                 </div>
               </div>
             )}
 
-            {canManage && (
-              <div className="absolute top-1 right-1 z-20 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                {isSuperAdmin && onOpenPriceAssistant && (
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    className="h-6 w-6 p-0 bg-white/80 hover:bg-white text-orange-700"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onOpenPriceAssistant(product);
-                    }}
-                    title="Price Assistant"
-                  >
-                    <TrendingUp className="h-3.5 w-3.5" />
-                  </Button>
-                )}
+            <ListingOwnerImageActions
+              product={product}
+              onDeleted={() => { window.location.reload(); }}
+            />
+            {canManage && isSuperAdmin && onOpenPriceAssistant && (
+              <div className="absolute top-12 right-1 z-20 flex gap-1">
                 <Button
                   variant="secondary"
                   size="icon"
                   className="h-6 w-6 p-0 bg-white/80 hover:bg-white text-orange-700"
-                  asChild
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onOpenPriceAssistant(product);
+                  }}
+                  title="Price Assistant"
                 >
-                  <Link href={`/sell/create?edit=${product.id}`}>
-                    <Edit className="h-3.5 w-3.5" />
-                  </Link>
+                  <TrendingUp className="h-3.5 w-3.5" />
                 </Button>
-                <button
-                  onClick={(e) => handleDelete(e, product.id)}
-                  className="bg-red-600/80 hover:bg-red-700 text-white p-1 rounded-md"
-                  disabled={deletingId === product.id}
-                >
-                  {deletingId === product.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-                </button>
               </div>
             )}
 
