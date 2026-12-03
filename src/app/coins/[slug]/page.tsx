@@ -5,6 +5,8 @@ import { Suspense } from 'react';
 import CoinsBrowseGrid from '@/components/coins/CoinsBrowseGrid';
 import { loadCoinsCatalog } from '@/lib/coins/catalog';
 import TopicSchema from '@/components/seo/TopicSchema';
+import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import { coinsPublicUrl } from '@/lib/storefront-routing';
 import { coinsPageMetadata } from '@/lib/coins/seo';
 
 // Coin topic landing pages (e.g. /coins/1930-australian-penny).
@@ -46,6 +48,7 @@ export default async function CoinTopicPage({ params }: Props) {
     return (
         <div className="min-h-screen pb-20">
             <TopicSchema topic={topic} urlPath={`/coins/${topic.slug}`} />
+            <BreadcrumbSchema items={[{ name: 'Benched Coins', item: coinsPublicUrl('/') }, { name: topic.h1, item: coinsPublicUrl(`/coins/${topic.slug}`) }]} />
             <div className="bg-amber-950 text-amber-50 py-16 lg:py-24 mb-12">
                 <div className="container mx-auto px-4">
                     <div className="bg-amber-500/20 w-fit px-4 py-1 rounded-full text-amber-200 text-xs font-black uppercase tracking-widest mb-6">

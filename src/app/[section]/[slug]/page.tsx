@@ -8,6 +8,8 @@ import { getLandingListings } from '@/lib/seo/landing-listings.server';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { isCardCategory, normalizeCategory } from '@/lib/constants/marketplace';
 import { subcategoryLandingDescription } from '@/lib/seo/page-descriptions';
+import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import { sectionPathForCategory } from '@/lib/seo/text';
 
 export const revalidate = 600;
 
@@ -52,8 +54,11 @@ export default async function CategoryPage({ params }: Props) {
     const kind = isCardCategory(normalized) ? 'cards' : 'shoes';
     const products = await getLandingListings(titleName, kind);
 
+    const sectionName = kind === 'cards' ? 'Basketball Cards' : 'Sneakers';
+
     return (
         <div className="min-h-screen">
+            <BreadcrumbSchema items={[{ name: 'Home', item: '/' }, { name: sectionName, item: sectionPathForCategory(kind) }, { name: titleName, item: `/${section}/${slug}` }]} />
             <div className="container mx-auto px-4 py-8">
                 <PageHeader
                     title={titleName}

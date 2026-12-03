@@ -1,4 +1,5 @@
 import { brandConfig, SITE_NAME, SITE_URL } from '@/config/brand';
+import { buildReturnPolicy } from '@/lib/seo/product-jsonld';
 
 export function StructuredData() {
   const siteUrl = (SITE_URL || 'https://benched.au').replace(/\/$/, '');
@@ -21,8 +22,8 @@ export function StructuredData() {
             logo: {
               '@type': 'ImageObject',
               url: `${siteUrl}${brandConfig.branding.logoUrl}`,
-              width: '512',
-              height: '512'
+              width: '490',
+              height: '200'
             },
             ...(sameAs.length ? { sameAs } : {}),
             areaServed: {
@@ -33,10 +34,12 @@ export function StructuredData() {
               '@type': 'PostalAddress',
               addressLocality: brandConfig.contact.address.city,
               addressRegion: brandConfig.contact.address.state,
-              postalCode: brandConfig.contact.address.postcode,
+              // The postcode default is a placeholder; only publish one that was configured.
+              ...(process.env.COMPANY_ADDRESS_POSTCODE && { postalCode: process.env.COMPANY_ADDRESS_POSTCODE }),
               addressCountry: brandConfig.contact.address.country,
               ...(brandConfig.contact.address.street && { streetAddress: brandConfig.contact.address.street })
             },
+            hasMerchantReturnPolicy: buildReturnPolicy(siteUrl),
             contactPoint: {
               '@type': 'ContactPoint',
               ...(phone ? { telephone: phone } : {}),

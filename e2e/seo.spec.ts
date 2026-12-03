@@ -46,17 +46,27 @@ test('robots.txt disallows query parameters and allows Google Merchant feed', as
   expect(text).toContain('Disallow: /*?q=*');
   expect(text).toContain('Disallow: /*?sort=*');
   expect(text).toContain('Allow: /api/feeds/google-merchant');
+  expect(text).toContain('Allow: /feeds/google-merchant.xml');
   expect(text).toMatch(/^Sitemap: /m);
 });
 
-test('Google Merchant Center feed returns valid XML', async ({ request }) => {
-  const res = await request.get('/api/feeds/google-merchant');
-  expect(res.status()).toBe(200);
-  expect(res.headers()['content-type']).toContain('xml');
-  const text = await res.text();
-  expect(text).toContain('<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">');
-  expect(text).toContain('<title>Benched Australia Marketplace Feed</title>');
-});
+for (const feedPath of ['/feeds/google-merchant.xml', '/api/feeds/google-merchant']) {
+  test(`Google Merchant Center feed ${feedPath} returns valid XML`, async ({ request }) => {
+    const res = await request.get(feedPath);
+    // CI has no Firestore credentials: the feed then answers 503 (never cached) instead of an
+    // empty feed that would make Merchant Center drop every product.
+    if (res.status() === 503) {
+      expect(res.headers()['cache-control']).toContain('no-store');
+      return;
+    }
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('xml');
+    expect(res.headers()['cache-control']).toContain('public');
+    const text = await res.text();
+    expect(text).toContain('<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">');
+    expect(text).toContain('<title>Benched Australia Marketplace Feed</title>');
+  });
+}
 
 test('/log and /cart redirect to real pages', async ({ request }) => {
   const log = await request.get('/log', { maxRedirects: 0 });

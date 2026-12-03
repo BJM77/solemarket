@@ -21,6 +21,14 @@ describe('ProductSchema', () => {
     expect(ld.name).toBe('Colin Sexton');
   });
 
+  it('does not output shipping or returns that the site does not offer', () => {
+    const ld = schemaOf({ price: 40 });
+    expect(ld.offers.shippingDetails.shippingRate.value).toBe(12);
+    expect(ld.offers.hasMerchantReturnPolicy.returnPolicyCategory).toBe('https://schema.org/MerchantReturnNotPermitted');
+    expect(ld.offers).not.toHaveProperty('priceValidUntil');
+    expect(ld).not.toHaveProperty('aggregateRating');
+  });
+
   it('omits brand when the maker is unknown and trims the model', () => {
     const ld = schemaOf({ price: 25, title: 'Trading Card', model: 'Panini ' });
     expect(ld.brand).toEqual({ '@type': 'Brand', name: 'Panini' });
