@@ -52,6 +52,10 @@ await db.doc('products/e2e-live-1').set({
 await db.doc('products/e2e-guest-1').set({
   ...base, title: 'E2E Guest Checkout Card', price: 15, status: 'available', isDraft: false, isPrivate: false,
 });
+await db.doc('products/e2e-owner-actions-1').set({
+  ...base, title: 'E2E Owner Actions Card', price: 21, status: 'available', isDraft: false, isPrivate: false,
+  subCategory: 'Basketball Cards',
+});
 for (let i = 1; i <= 3; i++) {
   await db.doc(`products/e2e-draft-${i}`).set({
     ...base, title: `E2E Draft Card ${i}`, price: 5 + i, status: 'draft', isDraft: true,
