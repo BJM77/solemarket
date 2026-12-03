@@ -13,6 +13,43 @@ export interface SyncResult {
   frontUrl?: string;
   backUrl?: string;
   docId?: string;
+  /** Set when the photos uploaded but AI auto-fill failed: a plain reason to show with Retry. */
+  aiError?: string;
+}
+
+/** Longest side sent to the AI. The card text stays readable; the request stays small and fast. */
+export const AI_MAX_SIDE = 1280;
+
+/** Browser only: shrink a photo to AI_MAX_SIDE as a JPEG data URI (falls back to the original). */
+export async function blobToAiDataUri(blob: Blob, maxSide = AI_MAX_SIDE): Promise<string> {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    const uri = c.toDataURL('image/jpeg', 0.85);
+    c.width = c.height = 0;
+    return uri;
+  } catch {
+    return blobToBase64(blob);
+  }
+}
+
+/** Turn the identify route's reply into fields or a plain error. */
+export async function readIdentifyResponse(res: Pick<Response, 'ok' | 'status' | 'json'>): Promise<{ ok: true; data: Record<string, any> } | { ok: false; error: string }> {
+  let body: any = null;
+  try { body = await res.json(); } catch { /* not JSON */ }
+  if (!res.ok || !body || body.identificationSource === 'ERROR') {
+    const msg = typeof body?.error === 'string' && body.error ? body.error
+      : res.status === 401 ? 'Sign-in check failed for the AI. Reload the page and tap Retry.'
+      : res.status === 413 ? 'The photo was too large for the AI. Retake it.'
+      : res.status >= 500 || res.status === 0 ? `The AI service did not answer (HTTP ${res.status}). Tap Retry.`
+      : 'The AI could not read this card. Tap Retry, or fill in the details yourself.';
+    return { ok: false, error: msg };
+  }
+  return { ok: true, data: body };
 }
 
 const INTERNAL_TOKEN = "benched_studio_v4_6_secure";
@@ -122,9 +159,10 @@ export class SyncService {
       await this.updateStep(status, 'ai_identify', 'processing', 'Converting image and running AI...', onStatusUpdate);
       
       let aiResult = {};
+      let aiError: string | undefined;
       try {
-        const frontImageBase64 = await blobToBase64(upload.frontBlob);
-        const backImageBase64 = upload.backBlob ? await blobToBase64(upload.backBlob) : null;
+        const frontImageBase64 = await blobToAiDataUri(upload.frontBlob);
+        const backImageBase64 = upload.backBlob ? await blobToAiDataUri(upload.backBlob) : null;
         const res = await fetch('/samcam/api/identify', {
           method: 'POST',
           headers: { 'X-Benched-Token': INTERNAL_TOKEN, 'Content-Type': 'application/json' },
@@ -135,14 +173,14 @@ export class SyncService {
             deviceProfile 
           })
         });
-        if (!res.ok) {
-          throw new Error(`API returned HTTP ${res.status}`);
-        }
-        aiResult = await res.json();
+        const parsed = await readIdentifyResponse(res);
+        if (!parsed.ok) throw new Error(parsed.error);
+        aiResult = parsed.data;
         await this.updateStep(status, 'ai_identify', 'success', 'Card identified successfully!', onStatusUpdate);
       } catch (aiErr: any) {
         console.error('AI Identification error:', aiErr);
-        await this.updateStep(status, 'ai_identify', 'error', `AI Failed: ${aiErr.message}. Storing card raw.`, onStatusUpdate);
+        aiError = /failed to fetch|network/i.test(aiErr?.message ?? '') ? 'No connection to the AI. Check your signal and tap Retry.' : (aiErr?.message || 'AI auto-fill failed. Tap Retry.');
+        await this.updateStep(status, 'ai_identify', 'error', `AI Failed: ${aiError} Photos saved.`, onStatusUpdate);
       }
       
       // Step 5: Save to Firestore
@@ -188,7 +226,7 @@ export class SyncService {
       await this.updateStep(status, 'complete', 'success', 'Sync complete!', onStatusUpdate);
       
       this.activeSyncs.delete(id);
-      return { success: true, aiResult: aiResult as Record<string, any>, frontUrl, backUrl, docId: id };
+      return { success: true, aiResult: aiResult as Record<string, any>, frontUrl, backUrl, docId: id, aiError };
       
     } catch (error: any) {
       console.error('[SyncService] Error:', error);

@@ -2,6 +2,7 @@
 import { assertRateLimit } from '@/lib/rate-limit-guard';
 
 import { ai } from '@/ai/genkit';
+import { runPromptWithFallback } from '@/ai/utils/model-fallback';
 import { z } from 'genkit';
 
 const DeepScanCardOutputSchema = z.object({
@@ -67,6 +68,44 @@ async function imageToBase64(imageUrlOrBase64: string): Promise<{ mediaUrl: stri
   return { mediaUrl: `data:${mimeType};base64,${base64Data}` };
 }
 
+/** Only our own storage buckets (and data URIs) are fetched server side. */
+export async function isAllowedImageUrl(u: string): Promise<boolean> {
+  if (u.startsWith('data:image/')) return true;
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' && (url.hostname === 'firebasestorage.googleapis.com' || url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.firebasestorage.app'));
+  } catch { return false; }
+}
+
+export type DeepScanResult = { ok: true; data: DeepScanCardOutput } | { ok: false; error: string };
+
+/**
+ * AI Check button: same as deepScanCard but never throws, so the phone gets the real reason
+ * (production hides thrown server-action messages behind a generic error).
+ */
+export async function deepScanCardSafe(frontImageUrlOrBase64: string, backImageUrlOrBase64?: string): Promise<DeepScanResult> {
+  try {
+    await assertRateLimit('ai', { limit: 60, windowSeconds: 600, persistent: true });
+  } catch {
+    return { ok: false, error: 'Too many AI requests. Wait a minute and tap Retry.' };
+  }
+  try {
+    if (!(await isAllowedImageUrl(frontImageUrlOrBase64)) || (backImageUrlOrBase64 && !(await isAllowedImageUrl(backImageUrlOrBase64)))) {
+      return { ok: false, error: 'That photo link cannot be scanned.' };
+    }
+    const { scanCardImages } = await import('./card-scan-core');
+    const front = (await imageToBase64(frontImageUrlOrBase64)).mediaUrl;
+    const back = backImageUrlOrBase64 ? (await imageToBase64(backImageUrlOrBase64)).mediaUrl : null;
+    const r = await scanCardImages(front, back);
+    if (!r.ok) return { ok: false, error: r.error };
+    const { confidence: _c, ...data } = r.data;
+    return { ok: true, data };
+  } catch (e: any) {
+    console.error('[AI] deepScanCardSafe failed:', String(e?.message ?? e).slice(0, 300));
+    return { ok: false, error: 'Could not load the photos for the AI. Tap Retry.' };
+  }
+}
+
 export async function deepScanCard(
   frontImageUrlOrBase64: string,
   backImageUrlOrBase64?: string,
@@ -96,19 +135,14 @@ export async function deepScanCard(
       });
     }
 
-    const result = await ai.generate({
-      model: 'googleai/gemini-3.6-flash',
-      prompt: promptParts,
-      output: {
-        schema: DeepScanCardOutputSchema
-      }
-    });
-
-    if (!result.output) {
-      throw new Error("No structured output returned from Gemini.");
-    }
-
-    return result.output;
+    // Same fallback chain as Autofast (one model being busy or retired no longer fails the scan).
+    const { output } = await runPromptWithFallback<null, DeepScanCardOutput>(
+      (_i, o) => ai.generate({ model: o?.model, prompt: promptParts, output: { schema: DeepScanCardOutputSchema } }) as any,
+      null,
+      { label: 'deepScanCard', timeoutMs: 25_000, budgetMs: 50_000, passes: 1 },
+    );
+    if (!output) throw new Error("No structured output returned from Gemini.");
+    return output;
   } catch (error: any) {
     console.error("[AI] Error in deepScanCard:", error);
     throw new Error(`AI Scan Failed: ${error.message}`);
