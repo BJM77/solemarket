@@ -54,7 +54,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/_next/image', '/api/og-proxy', '/api/ai-feed', '/api/feeds/google-merchant', '/llms.txt', '/llms-full.txt'],
+        allow: ['/', '/_next/image', '/api/og-proxy', '/api/ai-feed', '/api/feeds/google-merchant', '/feeds/google-merchant.xml', '/llms.txt', '/llms-full.txt'],
         disallow: privateAndAppRoutes,
       },
       {

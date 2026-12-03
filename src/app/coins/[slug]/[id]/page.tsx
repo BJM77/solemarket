@@ -5,6 +5,7 @@ import { pageAlternates } from '@/lib/seo/alternates';
 import { getProductById } from '@/lib/firebase/firestore';
 import ProductDetailsModern from '@/components/products/ProductDetailsModern';
 import ProductSchema from '@/components/seo/ProductSchema';
+import { getPublishedReviewsForSchema, getShippingSettingsForSchema } from '@/lib/seo/listing-schema-data.server';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { getProductUrl } from '@/lib/utils/url';
 import { metaDescription } from '@/lib/seo/text';
@@ -86,10 +87,12 @@ export default async function CoinListingPage({ params }: Props) {
   if (canonicalPath !== `/coins/${slug}/${id}`) permanentRedirect(canonicalPath);
 
   const { getSimilarProductsByCategory } = await import('@/app/actions/marketplace/products');
-  const [similarProducts, sellerInfo, navSeed] = await Promise.all([
+  const [similarProducts, sellerInfo, navSeed, shippingSettings, schemaReviews] = await Promise.all([
     getSimilarProductsByCategory(id, product.category, 6),
     product.sellerId ? getPublicSellerInfo(product.sellerId).catch(() => null) : Promise.resolve(null),
     seedDirectNeighborsFromProduct(product).catch(() => null),
+    getShippingSettingsForSchema(),
+    getPublishedReviewsForSchema(id),
   ]);
   const related = (similarProducts || []).filter((p: any) => isCoinListing(p));
 
@@ -100,6 +103,9 @@ export default async function CoinListingPage({ params }: Props) {
       <meta property="og:type" content="product" />
       <ProductSchema
         product={product}
+        url={coinsPublicUrl(canonicalPath)}
+        shipping={shippingSettings}
+        reviews={schemaReviews}
         seller={schemaSeller(sellerInfo as Record<string, any> | null, coinsPublicUrl('/'), product.sellerId)}
       />
       <BreadcrumbSchema
