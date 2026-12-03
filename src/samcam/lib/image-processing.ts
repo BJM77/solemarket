@@ -97,6 +97,28 @@ function estimateColorTemperature(r: number, g: number, b: number): number {
   return Math.round(6500 - (ratio * 3500));
 }
 
+const clamp01 = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
+
+/**
+ * Overall 0-100 photo quality from the raw metrics. Each metric is first mapped to its own
+ * 0-100 scale (the old formula mixed raw units, so a well-framed, in-focus card scored ~26%):
+ * - focus: Laplacian std-dev, 5 = mush, 30+ = crisp text
+ * - glare: share of blown-out low-saturation pixels, 0% = 100, 20%+ = 0
+ * - sharpness: mean gradient, 25+ = full marks
+ * - brightness: mean luma, anything 90-180 is ideal, 0 at 30 (dark) or 240 (washed out)
+ * - contrast: RMS around mid-grey, 50+ = full marks
+ */
+export function scoreQuality(m: { blurScore: number; brightnessScore: number; contrastScore: number; sharpnessScore: number; glarePercentage: number }): number {
+  const focus = clamp01((m.blurScore - 5) / 25);
+  const glare = clamp01(1 - m.glarePercentage / 20);
+  const sharp = clamp01(m.sharpnessScore / 25);
+  const b = m.brightnessScore;
+  const bright = b < 90 ? clamp01((b - 30) / 60) : b > 180 ? clamp01((240 - b) / 60) : 1;
+  const contrast = clamp01(m.contrastScore / 50);
+  const score = 100 * (focus * 0.35 + glare * 0.25 + sharp * 0.15 + bright * 0.15 + contrast * 0.1);
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
 export interface QualityThresholds {
   minBlur?: number;
   minBrightness?: number;
@@ -166,20 +188,7 @@ export function analyzeImageQuality(canvas: HTMLCanvasElement, options?: Quality
   const avgB = bSum / sampleCount;
   const colorTemperature = estimateColorTemperature(avgR, avgG, avgB);
 
-  // Overall score (weighted combination)
-  const scores = {
-    focus: Math.min(blurScore / 20, 100),
-    brightness: Math.min(brightnessScore / 2.55, 100),
-    contrast: Math.min(contrastScore / 2, 100),
-    sharpness: sharpnessScore
-  };
-  
-  const overallScore = Math.round(
-    scores.focus * 0.3 + 
-    scores.brightness * 0.2 + 
-    scores.contrast * 0.25 + 
-    scores.sharpness * 0.25
-  );
+  const overallScore = scoreQuality({ blurScore, brightnessScore, contrastScore, sharpnessScore, glarePercentage });
 
   const minBlur = options?.minBlur ?? 10;
   const minBrightness = options?.minBrightness ?? 50;
