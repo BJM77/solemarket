@@ -58,6 +58,7 @@ import { isCoinListing } from '@/lib/coin-listings';
 import { coinTileBadge, coinTileTitle } from '@/lib/coins/display';
 import { formatBundleTierBadge } from '@/lib/tier-bundles';
 import { MultiDealSelectionModal } from '@/components/products/MultiDealSelectionModal';
+import { useListingOwnerActions, ListingOwnerEditButton, ListingOwnerDeleteButton, ListingOwnerDeleteDialog } from '@/components/products/ListingOwnerActions';
 import { getSellerMultibuyEligibleItems } from '@/app/actions/marketplace/multibuy-items';
 
 
@@ -99,6 +100,7 @@ export default function ProductCard({
   const { user } = useUser();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleted, setIsDeleted] = useState(false);
+  const ownerActions = useListingOwnerActions(product, () => setIsDeleted(true));
   const [isRenewing, setIsRenewing] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isMultiDealModalOpen, setIsMultiDealModalOpen] = useState(false);
@@ -580,6 +582,7 @@ export default function ProductCard({
 
   if (viewMode === 'compact') {
     return (
+      <>
       <div className="group relative flex items-center justify-between border-b border-gray-100 dark:border-white/5 py-2 px-3 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
         {!selectable && (
           <Link
@@ -654,6 +657,15 @@ export default function ProductCard({
                 </Button>
               </div>
             )}
+            {ownerActions.show && !isAdmin && (
+              <div className="flex items-center gap-1 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+                <ListingOwnerEditButton href={ownerActions.editHref} />
+                <ListingOwnerDeleteButton
+                  onClick={() => ownerActions.setConfirmOpen(true)}
+                  isDeleting={ownerActions.isDeleting}
+                />
+              </div>
+            )}
             {mounted && isSuperAdmin && (
               <div className="flex items-center gap-1.5 pointer-events-auto mr-2" onClick={(e) => e.stopPropagation()}>
                 <EbaySearchModal
@@ -698,11 +710,33 @@ export default function ProductCard({
           </div>
         </div>
       </div>
+      <ListingOwnerDeleteDialog
+        title={product.title}
+        open={ownerActions.confirmOpen}
+        onOpenChange={ownerActions.setConfirmOpen}
+        onConfirm={ownerActions.handleConfirmDelete}
+      />
+      <AlertDialog open={isDeleting} onOpenChange={setIsDeleting}>
+        <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this listing?</AlertDialogTitle>
+            <AlertDialogDescription>
+              &ldquo;{product.title}&rdquo; will be removed from the site. An admin can still recover it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={(e) => { e.stopPropagation(); setIsDeleting(false); }}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-red-600">Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
     );
   }
 
   if (viewMode === 'list') {
     return (
+      <>
       <div className="group relative flex flex-col sm:flex-row gap-4 rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden transition-all hover:shadow-md">
         <div className={cn("relative w-full sm:w-48 flex-shrink-0 bg-white dark:bg-neutral-900", imageAspectRatio)}>
           {selectable && (
@@ -733,7 +767,12 @@ export default function ProductCard({
             </div>
           ) : null}
 
-          <div className="absolute top-2 left-2 z-10 flex flex-col gap-1 pointer-events-none">
+          {ownerActions.show && (
+            <div className="absolute top-2 left-2 z-30" onClick={(e) => e.stopPropagation()}>
+              <ListingOwnerEditButton href={ownerActions.editHref} />
+            </div>
+          )}
+          <div className={cn("absolute top-2 z-10 flex flex-col gap-1 pointer-events-none", ownerActions.show ? "left-12" : "left-2")}>
             {mounted && hasViewed && (
               <Badge variant="secondary" className="inline-flex items-center justify-center h-6 w-6 bg-black/50 text-white rounded-full backdrop-blur-sm p-0">
                 <Eye className="h-3 w-3" />
@@ -757,6 +796,12 @@ export default function ProductCard({
             </div>
           )}
           <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5">
+            {ownerActions.show && (
+              <ListingOwnerDeleteButton
+                onClick={() => ownerActions.setConfirmOpen(true)}
+                isDeleting={ownerActions.isDeleting}
+              />
+            )}
             <Button
               variant="secondary"
               size="icon"
@@ -823,7 +868,7 @@ export default function ProductCard({
                 <AlertDialog open={isDeleting} onOpenChange={setIsDeleting}>
                   <AlertDialogContent onClick={(e) => e.stopPropagation()}>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>Delete Product?</AlertDialogTitle>
+                      <AlertDialogTitle>Delete this listing?</AlertDialogTitle>
                       <AlertDialogDescription>
                         Are you sure you want to delete "{product.title}"? This action cannot be undone.
                       </AlertDialogDescription>
@@ -906,56 +951,83 @@ export default function ProductCard({
             </div>
           )}
         </div>
-      </div >
+      </div>
+      <ListingOwnerDeleteDialog
+        title={product.title}
+        open={ownerActions.confirmOpen}
+        onOpenChange={ownerActions.setConfirmOpen}
+        onConfirm={ownerActions.handleConfirmDelete}
+      />
+    </>
     );
   }
 
   // Mobile-only minimal tile: uniform 3:4 image with title overlay, whole tile links to listing
   const mobileTile = !selectable ? (
-    <Link
-      href={getProductUrl(product)}
-      title={product.title}
+    <div
       className="md:hidden relative block w-full aspect-[3/4] overflow-hidden rounded-lg bg-white dark:bg-neutral-900"
-      data-testid="mobile-product-tile"
+      data-testid={`product-card-${product.id}`}
     >
-      {product.imageUrls?.[0] && (
-        <Image
-          src={product.imageUrls[0]}
-          alt={product.title}
-          fill
-          // Same sizes/quality as the desktop SmartImage below, so both variants resolve to one
-          // image URL: the browser downloads (and preloads) it once instead of twice.
-          sizes="(max-width: 767px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, (max-width: 1535px) 20vw, 17vw"
-          quality={50}
-          priority={priority}
-          fetchPriority={priority ? 'high' : undefined}
-          className="object-cover"
-          style={productCoverStyle(product, 0)}
-        />
+      <Link
+        href={getProductUrl(product)}
+        title={product.title}
+        className="absolute inset-0"
+        data-testid="mobile-product-tile"
+      >
+        {product.imageUrls?.[0] && (
+          <Image
+            src={product.imageUrls[0]}
+            alt={product.title}
+            fill
+            // Same sizes/quality as the desktop SmartImage below, so both variants resolve to one
+            // image URL: the browser downloads (and preloads) it once instead of twice.
+            sizes="(max-width: 767px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, (max-width: 1535px) 20vw, 17vw"
+            quality={50}
+            priority={priority}
+            fetchPriority={priority ? 'high' : undefined}
+            className="object-cover"
+            style={productCoverStyle(product, 0)}
+          />
+        )}
+        <div className={cn("absolute right-1.5 z-10 flex flex-col items-end gap-1", ownerActions.show ? "top-12" : "top-1.5")}>
+          {shoeSizeBadge && (
+            <span className="bg-black/70 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-tight">
+              {shoeSizeBadge}
+            </span>
+          )}
+          {bundleTierBadge && (
+            <span className="bg-black/70 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-tight">
+              {bundleTierBadge}
+            </span>
+          )}
+        </div>
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-2 pb-2 pt-8">
+          <p className="truncate text-xs font-semibold leading-tight text-white" aria-hidden="true" title={product.title}>{tileTitle}</p>
+        </div>
+      </Link>
+      {ownerActions.show && (
+        <>
+          <div className="absolute top-1.5 left-1.5 z-40" onClick={(e) => e.stopPropagation()}>
+            <ListingOwnerEditButton href={ownerActions.editHref} />
+          </div>
+          <div className="absolute top-1.5 right-1.5 z-40" onClick={(e) => e.stopPropagation()}>
+            <ListingOwnerDeleteButton
+              onClick={() => ownerActions.setConfirmOpen(true)}
+              isDeleting={ownerActions.isDeleting}
+            />
+          </div>
+        </>
       )}
-      <div className="absolute top-1.5 right-1.5 z-10 flex flex-col items-end gap-1">
-        {shoeSizeBadge && (
-          <span className="bg-black/70 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-tight">
-            {shoeSizeBadge}
-          </span>
-        )}
-        {bundleTierBadge && (
-          <span className="bg-black/70 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-tight">
-            {bundleTierBadge}
-          </span>
-        )}
-      </div>
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-2 pb-2 pt-8">
-        <p className="truncate text-xs font-semibold leading-tight text-white" aria-hidden="true" title={product.title}>{tileTitle}</p>
-      </div>
-    </Link>
+    </div>
   ) : null;
 
   // Grid View (default) - new style
   return (
     <>
     {mobileTile}
-    <div className={cn(
+    <div
+      data-testid={`product-card-${product.id}`}
+      className={cn(
       "group relative flex flex-col dark:bg-card rounded-2xl overflow-hidden border border-border/50 transition-all duration-500 h-full hover-lift max-w-full w-full",
       !selectable && "hidden md:flex",
       selectable && selected ? "border-primary ring-2 ring-primary ring-offset-2" : "hover:border-primary/30"
@@ -969,6 +1041,11 @@ export default function ProductCard({
         )}
 
         <div className="absolute top-2 sm:top-3 left-2 sm:left-3 z-30 flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-none origin-top-left">
+          {ownerActions.show && (
+            <div className="pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+              <ListingOwnerEditButton href={ownerActions.editHref} />
+            </div>
+          )}
           <Button
             variant="secondary"
             size="icon"
@@ -1001,6 +1078,14 @@ export default function ProductCard({
         </div>
 
         <div className="absolute top-2 sm:top-3 right-2 sm:right-3 z-30 scale-90 sm:scale-100 origin-top-right flex flex-col items-center gap-1.5 sm:gap-2">
+          {ownerActions.show && (
+            <div className="pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+              <ListingOwnerDeleteButton
+                onClick={() => ownerActions.setConfirmOpen(true)}
+                isDeleting={ownerActions.isDeleting}
+              />
+            </div>
+          )}
           {shoeSizeBadge && (
             <PhotoCornerBadge text={shoeSizeBadge} />
           )}
@@ -1099,7 +1184,7 @@ export default function ProductCard({
               <AlertDialog open={isDeleting} onOpenChange={setIsDeleting}>
                 <AlertDialogContent onClick={(e) => e.stopPropagation()}>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Product?</AlertDialogTitle>
+                    <AlertDialogTitle>Delete this listing?</AlertDialogTitle>
                     <AlertDialogDescription>
                       Are you sure you want to delete "{product.title}"? This action cannot be undone.
                     </AlertDialogDescription>
@@ -1238,6 +1323,12 @@ export default function ProductCard({
         />
       )}
     </div>
+    <ListingOwnerDeleteDialog
+      title={product.title}
+      open={ownerActions.confirmOpen}
+      onOpenChange={ownerActions.setConfirmOpen}
+      onConfirm={ownerActions.handleConfirmDelete}
+    />
     </>
   );
 }

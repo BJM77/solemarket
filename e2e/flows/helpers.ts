@@ -205,3 +205,16 @@ export async function seedTierListings() {
     createdAt: at(9), updatedAt: at(0),
   });
 }
+
+/** A live listing used only by the owner-actions grid test (emulator only). */
+export async function resetOwnerActionsListing(id = 'e2e-owner-actions-1') {
+  const { db, admin } = await emulatorDb();
+  const now = admin.firestore.FieldValue.serverTimestamp();
+  await db.doc(`products/${id}`).set({
+    sellerId: 'e2e-seller', sellerName: 'E2E Seller', category: 'Collector Cards', subCategory: 'Basketball Cards',
+    condition: 'Near Mint', quantity: 1, imageUrls: ['/placeholder.png'], description: 'Seeded for owner-action e2e.',
+    acceptsPayId: true, acceptsCash: true, createdAt: now, updatedAt: now,
+    title: 'E2E Owner Actions Card', price: 21, status: 'available', isDraft: false, isPrivate: false,
+  });
+  return id;
+}
