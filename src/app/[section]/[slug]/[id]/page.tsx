@@ -17,6 +17,7 @@ import ScrollListingToTop from "@/components/navigation/scroll-listing-to-top";
 import { ListingDetailsFallback } from "@/components/products/ListingDetailsFallback";
 import { PrimeListingNav } from "@/components/products/PrimeListingNav";
 import { seedDirectNeighborsFromProduct } from "@/lib/listing-nav/fetch-page";
+import { getPublishedReviewsForSchema, getShippingSettingsForSchema } from "@/lib/seo/listing-schema-data.server";
 
 // ISR: product pages are cached for 5 minutes instead of rendered on every
 // visit. Price/status stay live because ProductDetailsModern subscribes to the
@@ -153,10 +154,12 @@ export default async function ProductPage({ params }: Props) {
   if (requestedPath !== canonicalPath && requestedPath !== titleOnlyPath) permanentRedirect(canonicalPath);
 
   const { getSimilarProductsByCategory } = await import('@/app/actions/marketplace/products');
-  const [similarProducts, sellerInfo, navSeed] = await Promise.all([
+  const [similarProducts, sellerInfo, navSeed, shippingSettings, schemaReviews] = await Promise.all([
     getSimilarProductsByCategory(id, product.category, 6),
     product.sellerId ? getPublicSellerInfo(product.sellerId).catch(() => null) : Promise.resolve(null),
     seedDirectNeighborsFromProduct(product).catch(() => null),
+    getShippingSettingsForSchema(),
+    getPublishedReviewsForSchema(id),
   ]);
 
   return (
@@ -166,6 +169,9 @@ export default async function ProductPage({ params }: Props) {
       <meta property="og:type" content="product" />
       <ProductSchema
         product={product}
+        url={`https://benched.au${canonicalPath}`}
+        shipping={shippingSettings}
+        reviews={schemaReviews}
         seller={schemaSeller(sellerInfo as Record<string, any> | null, 'https://benched.au', product.sellerId)}
       />
       <BreadcrumbSchema

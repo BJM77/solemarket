@@ -6,6 +6,7 @@ import { brandHasListings } from '@/lib/seo/brand-exists';
 import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getBrandListings } from '@/lib/seo/landing-listings.server';
 import { pageOpenGraph } from '@/lib/seo/og';
+import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { brandLandingDescription } from '@/lib/seo/page-descriptions';
 
 // The grid reads search params, so render per request (listings come from a cached read).
@@ -58,6 +59,7 @@ export default async function BrandPage({ params }: Props) {
   // standard sort control, filter panel, chips and counts on top.
   return (
     <div className="pt-4">
+      <BreadcrumbSchema items={[{ name: 'Home', item: '/' }, { name: 'Browse', item: '/browse' }, { name: displayBrand, item: `/brand/${brand.toLowerCase()}` }]} />
       <BrowseProductGrid
         pageTitle={displayBrand}
         pageDescription={`${displayBrand} listings from Australian sellers on Benched.`}

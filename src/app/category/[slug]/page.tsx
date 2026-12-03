@@ -4,6 +4,7 @@ import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getProducts } from '@/services/product-service';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 
 interface CategoryConfig {
     title: string;
@@ -96,6 +97,7 @@ export default async function CategorySEOPage({ params }: { params: Promise<{ sl
 
     return (
         <div className="min-h-screen">
+            <BreadcrumbSchema items={[{ name: 'Home', item: '/' }, { name: 'Browse', item: '/browse' }, { name: config.h1, item: `/category/${slug}` }]} />
             <div className="bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 py-12 md:py-20">
                 <div className="container mx-auto px-4 text-center">
                     <h1 className="text-4xl md:text-6xl font-black text-gray-900 dark:text-white tracking-tight mb-6">
