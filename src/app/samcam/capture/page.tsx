@@ -2,6 +2,7 @@
 
 import { listingPriceError } from '@/lib/listings/listing-price';
 import { useState, useRef, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
   ArrowLeft, 
@@ -13,6 +14,7 @@ import {
   Loader2, 
   RefreshCw, 
   Layers, 
+  Rocket,
   Trash2, 
   Smartphone, 
   Contrast, 
@@ -207,7 +209,15 @@ export default function BenchedPhotoBooth() {
   });
   const [showHUD, setShowHUD] = useState(true);
   const [hudPosition, setHudPosition] = useState<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'>('top-right');
-  const [isHudCollapsed, setIsHudCollapsed] = useState(false);
+  // Collapsed by default so the quality panel never covers the card; remembered per device.
+  const [isHudCollapsed, setIsHudCollapsedState] = useState(true);
+  useEffect(() => {
+    try { if (window.localStorage.getItem('samcam.hudExpanded') === '1') setIsHudCollapsedState(false); } catch { /* private mode */ }
+  }, []);
+  const setIsHudCollapsed = (collapsed: boolean) => {
+    setIsHudCollapsedState(collapsed);
+    try { window.localStorage.setItem('samcam.hudExpanded', collapsed ? '0' : '1'); } catch { /* private mode */ }
+  };
   const [qualityHistory, setQualityHistory] = useState<QualityMetrics[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -826,6 +836,16 @@ export default function BenchedPhotoBooth() {
                 {showHUD ? <EyeOff className="w-4 h-4 text-muted-foreground" /> : <Eye className="w-4 h-4 text-muted-foreground" />}
               </button>
 
+              <Link
+                href="/sell/autofast"
+                className="p-2 rounded-lg bg-muted hover:bg-secondary transition"
+                title="Try Autofast: auto or manual photos with AI auto-fill"
+                aria-label="Open Autofast (auto or manual photos with AI auto-fill)"
+                data-testid="samcam-autofast-link"
+              >
+                <Rocket className="w-4 h-4 text-muted-foreground" />
+              </Link>
+
               <button 
                 onClick={toggleTorch}
                 className={cn(
@@ -1012,13 +1032,15 @@ export default function BenchedPhotoBooth() {
                   hudPosition === 'top-right' && "top-4 right-4",
                   hudPosition === 'bottom-left' && "bottom-24 left-4",
                   hudPosition === 'bottom-right' && "bottom-24 right-4",
-                  isHudCollapsed ? "w-20" : "w-48"
-                )}>
+                  isHudCollapsed ? "p-1.5 px-2.5 rounded-full w-auto" : "w-48"
+                )}
+                data-testid="samcam-hud"
+                aria-label={isHudCollapsed ? `Photo quality ${lastQuality.overallScore}%. Tap for details` : 'Hide quality details'}>
                 
                 {isHudCollapsed ? (
-                  <div className="flex flex-col items-center justify-center gap-1 opacity-80">
-                    <Gauge className="w-5 h-5 text-emerald-700" />
-                    <span className="font-bold text-[10px] tracking-widest uppercase text-foreground/90">HUD</span>
+                  <div className="flex items-center gap-1.5" data-testid="samcam-hud-pill">
+                    <Gauge className={cn("w-3.5 h-3.5", lastQuality.overallScore > 80 ? "text-green-500" : lastQuality.overallScore > 60 ? "text-yellow-400" : "text-red-400")} />
+                    <span className="font-black text-[11px] text-white">{lastQuality.overallScore}%</span>
                   </div>
                 ) : (
                   <>
@@ -1118,21 +1140,23 @@ export default function BenchedPhotoBooth() {
                 lastQuality && lastQuality.overallScore > 80 && "border-solid border-primary shadow-[0_0_25px_rgba(37, 99, 235,0.4)] animate-pulse",
                 lastQuality && lastQuality.overallScore <= 80 && "border-solid border-yellow-500 shadow-[0_0_25px_rgba(234,179,8,0.25)]"
               )}>
-                <div className="text-center px-4">
-                   <Badge className="bg-card/90 px-6 py-2 uppercase tracking-[0.3em] font-black text-[10px] border border-border mb-4">{labStatus}</Badge>
-                   {currentSide === 'BACK' && <Layers className="w-12 h-12 mx-auto text-orange-700 animate-bounce" />}
-                   
-                   {/* Micro Tip Box */}
-                   <div className="mt-4 p-2 bg-black/60 border border-border rounded-lg text-[8px] font-bold uppercase tracking-wider text-muted-foreground flex gap-1.5 items-start text-left">
-                     <Info className="w-3.5 h-3.5 text-orange-700 shrink-0" />
-                     <span>{getDeviceTips(deviceProfile)}</span>
-                   </div>
+                {/* Status sits at the top edge of the frame so the card itself stays visible. */}
+                <div className="absolute top-2 inset-x-0 flex flex-col items-center gap-1 px-2 pointer-events-none text-center">
+                   <Badge className="bg-card/90 px-4 py-1 uppercase tracking-[0.2em] font-black text-[10px] border border-border">{labStatus}</Badge>
+                   {currentSide === 'BACK' && <Layers className="w-6 h-6 text-orange-700 animate-bounce" />}
+                   {/* Device tips only with the details panel open */}
+                   {!isHudCollapsed && (
+                     <div className="p-2 bg-black/60 border border-border rounded-lg text-[8px] font-bold uppercase tracking-wider text-muted-foreground flex gap-1.5 items-start text-left">
+                       <Info className="w-3.5 h-3.5 text-orange-700 shrink-0" />
+                       <span>{getDeviceTips(deviceProfile)}</span>
+                     </div>
+                   )}
                 </div>
               </div>
             </div>
 
             {/* Quality Trend sparkline */}
-            {showHUD && qualityHistory.length > 0 && (
+            {showHUD && !isHudCollapsed && qualityHistory.length > 0 && (
               <div className="absolute bottom-32 right-4 bg-black/60 backdrop-blur-md p-2.5 rounded-xl border border-border w-44">
                 <div className="flex items-center justify-between mb-1 text-[7px] font-bold text-muted-foreground uppercase tracking-widest">
                   <span>Trend</span>
