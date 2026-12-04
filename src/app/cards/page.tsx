@@ -11,6 +11,7 @@ import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import ItemListSchema from '@/components/seo/ItemListSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
+import HubEntityLinks from '@/components/seo/HubEntityLinks';
 import { browseCardsDescription } from '@/lib/seo/page-descriptions';
 
 const CARD_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Collector Cards');
@@ -128,6 +129,11 @@ export default async function CardsBrowsePage({
           ))}
         </ul>
       </nav>
+      {Object.keys(resolvedParams).every((k) => k === 'view') && (
+        <Suspense fallback={null}>
+          <HubEntityLinks />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -51,12 +51,13 @@ const SKIPPED = [
   '/safety-tips', '/authenticity', '/size-guide', '/how-it-works', '/drops', '/card-drops', '/guides',
   '/guides/how-to-spot-fakes', '/journal', '/journal/some-post', '/cards/chet-holmgren-panini/AbC123',
   '/shoes/nike-dunk-low/XyZ789', '/coins/2023-coin/jfg1MNbwSkdLTzGvFMMv', '/cards/wembanyama-rookie', '/shoes/jordan-1',
+  '/players', '/players/victor-wembanyama', '/sets', '/sets/2023-24-panini-prizm-basketball',
 ];
 const KEPT = [
   '/cards', '/shoes', '/coins', '/pokemon', '/pokemon/x/y', '/browse', '/multibuy', '/cards/page/2', '/shoes/page/3',
   '/cards/page', '/coins/browse', '/coins/sell', '/coins/sell/x', '/admin', '/admin/x', '/sell', '/sell/dashboard',
   '/seller/abc', '/sign-in', '/checkout', '/cart', '/profile', '/product/abc', '/sitemap.xml', '/robots.txt',
-  '/helpers', '/about-us', '/cards/a/b/c', '/messages', '/orders', '/wtb', '/monitoring', '/collection', '/collection/abc', '/collection/sets', '/collection/sets/2023-24-panini-prizm', '/wants',
+  '/helpers', '/about-us', '/playersx', '/settings', '/sets-and-more', '/cards/a/b/c', '/messages', '/orders', '/wtb', '/monitoring', '/collection', '/collection/abc', '/collection/sets', '/collection/sets/2023-24-panini-prizm', '/wants',
 ];
 
 describe('middleware matcher', () => {
