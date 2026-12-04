@@ -86,5 +86,14 @@ await db.doc('products/e2e-bronze-other').set({
   createdAt: at(9), updatedAt: at(0),
 });
 
+// Set tracker: a live listing for a card the collector is missing (seeded before the server
+// starts, because the tracker's listing read is cached for 10 minutes).
+await db.doc('products/e2e-sets-listing').set({
+  title: '2018-19 Panini Prizm Trae Young #78', price: 45, status: 'available', isDraft: false, isPrivate: false,
+  category: 'Collector Cards', subCategory: 'Basketball Cards', brand: 'Panini', model: 'Prizm', year: 2018, cardNumber: '78',
+  sellerId: 'e2e-sets-seller', sellerName: 'E2E Sets Seller', condition: 'Near Mint', quantity: 1, imageUrls: ['/placeholder.png'],
+  description: 'Seeded for set tracker e2e.', createdAt: now, updatedAt: now,
+});
+
 console.log('Seeded emulators for', projectId);
 process.exit(0);

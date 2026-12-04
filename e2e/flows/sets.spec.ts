@@ -28,13 +28,7 @@ async function seed() {
   };
   await db.doc(`users/${UID}/collection/sets-luka`).set({ ...card, title: '2018 Panini Prizm Luka Doncic #280', player: 'Luka Doncic', cardNumber: '280' });
   await db.doc(`users/${UID}/collection/sets-nonum`).set({ ...card, title: '2018 Panini Prizm Mystery card', player: 'Mystery', cardNumber: '' });
-  // A live Benched listing for a card the collector is missing.
-  await db.doc(`products/${LISTING_ID}`).set({
-    title: '2018-19 Panini Prizm Trae Young #78', price: 45, status: 'available', isDraft: false, isPrivate: false,
-    category: 'Collector Cards', subCategory: 'Basketball Cards', brand: 'Panini', model: 'Prizm', year: 2018, cardNumber: '78',
-    sellerId: 'e2e-sets-seller', sellerName: 'E2E Sets Seller', condition: 'Near Mint', quantity: 1, imageUrls: ['/placeholder.png'],
-    createdAt: now, updatedAt: now,
-  });
+  // products/e2e-sets-listing (Trae Young #78, live, $45) comes from seed.mjs.
 }
 
 test.describe('Set tracker', () => {
@@ -49,52 +43,47 @@ test.describe('Set tracker', () => {
   test('track a set from the collection, see missing cards for sale, paste a checklist', async ({ page }) => {
     test.setTimeout(150_000);
     await seed();
-    try {
-      await signIn(page, 'cashseller@e2e.test', '/collection/sets');
-      await page.goto('/collection/sets');
-      await expect(page.getByTestId('sets-page')).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await signIn(page, 'cashseller@e2e.test', '/collection/sets');
+    await page.goto('/collection/sets');
+    await expect(page.getByTestId('sets-page')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 
-      // Suggested from the two Prizm cards in the collection.
-      await page.getByTestId('set-suggestions').getByRole('button', { name: /2018 Panini Prizm/ }).click();
-      await expect(page).toHaveURL(/\/collection\/sets\/2018-panini-prizm$/, { timeout: 30_000 });
-      await expect(page.getByTestId('set-detail')).toBeVisible({ timeout: 30_000 });
+    // Suggested from the two Prizm cards in the collection.
+    await page.getByTestId('set-suggestions').getByRole('button', { name: /2018 Panini Prizm/ }).click();
+    await expect(page).toHaveURL(/\/collection\/sets\/2018-panini-prizm$/, { timeout: 30_000 });
+    await expect(page.getByTestId('set-detail')).toBeVisible({ timeout: 30_000 });
 
-      // Community checklist: Luka (owned) + Trae Young (seen on Benched, for sale). Labelled partial.
-      await expect(page.getByTestId('set-progress-sentence')).toHaveText('You own 1/2 of 2018 Panini Prizm Basketball (cards known so far)');
-      await expect(page.getByTestId('checklist-source')).toContainText('Partial checklist');
-      await expect(page.getByTestId('set-row')).toHaveCount(2);
-      const forSale = page.getByTestId('set-row-for-sale');
-      await expect(forSale).toHaveCount(1);
-      await expect(forSale).toContainText('$45');
-      await expect(forSale).toHaveAttribute('href', new RegExp(`/cards/.+/${LISTING_ID}$`));
-      await expect(page.getByText(/no card number/)).toBeVisible();
+    // Community checklist: Luka (owned) + Trae Young (seen on Benched, for sale). Labelled partial.
+    await expect(page.getByTestId('set-progress-sentence')).toHaveText('You own 1/2 of 2018 Panini Prizm Basketball (cards known so far)');
+    await expect(page.getByTestId('checklist-source')).toContainText('Partial checklist');
+    await expect(page.getByTestId('set-row')).toHaveCount(2);
+    const forSale = page.getByTestId('set-row-for-sale');
+    await expect(forSale).toHaveCount(1);
+    await expect(forSale).toContainText('$45');
+    await expect(forSale).toHaveAttribute('href', new RegExp(`/cards/.+/${LISTING_ID}$`));
+    await expect(page.getByText(/no card number/)).toBeVisible();
 
-      // Paste the full checklist.
-      await page.getByTestId('paste-checklist-btn').click();
-      await page.getByTestId('checklist-text').fill('1 LeBron James - Lakers\n78 Trae Young - Hawks RC\n280 Luka Doncic - Mavericks RC');
-      await page.getByTestId('checklist-complete').click();
-      await page.getByTestId('save-checklist').click();
-      await expect(page.getByTestId('set-progress-sentence')).toHaveText('You own 1/3 of 2018 Panini Prizm Basketball', { timeout: 30_000 });
-      await expect(page.getByTestId('checklist-source')).toContainText('Full checklist');
-      await page.getByTestId('set-filter-missing').click();
-      await expect(page.getByTestId('set-row')).toHaveCount(2);
-      await page.getByTestId('set-filter-owned').click();
-      await expect(page.getByTestId('set-row')).toHaveCount(1);
-      await expect(page.getByTestId('set-row')).toContainText('Luka Doncic');
+    // Paste the full checklist.
+    await page.getByTestId('paste-checklist-btn').click();
+    await page.getByTestId('checklist-text').fill('1 LeBron James - Lakers\n78 Trae Young - Hawks RC\n280 Luka Doncic - Mavericks RC');
+    await page.getByTestId('checklist-complete').click();
+    await page.getByTestId('save-checklist').click();
+    await expect(page.getByTestId('set-progress-sentence')).toHaveText('You own 1/3 of 2018 Panini Prizm Basketball', { timeout: 30_000 });
+    await expect(page.getByTestId('checklist-source')).toContainText('Full checklist');
+    await page.getByTestId('set-filter-missing').click();
+    await expect(page.getByTestId('set-row')).toHaveCount(2);
+    await page.getByTestId('set-filter-owned').click();
+    await expect(page.getByTestId('set-row')).toHaveCount(1);
+    await expect(page.getByTestId('set-row')).toContainText('Luka Doncic');
 
-      // Stored privately under the owner, written by the server.
-      const { db } = await emulatorDb();
-      const doc = (await db.doc(`users/${UID}/tracked_sets/2018-panini-prizm`).get()).data();
-      expect(doc).toMatchObject({ ownerId: UID, year: '2018', setName: 'Panini Prizm', checklistSource: 'import', checklistComplete: true });
-      expect(doc?.checklist).toHaveLength(3);
+    // Stored privately under the owner, written by the server.
+    const { db } = await emulatorDb();
+    const doc = (await db.doc(`users/${UID}/tracked_sets/2018-panini-prizm`).get()).data();
+    expect(doc).toMatchObject({ ownerId: UID, year: '2018', setName: 'Panini Prizm', checklistSource: 'import', checklistComplete: true });
+    expect(doc?.checklist).toHaveLength(3);
 
-      // The collection page shows the progress strip.
-      await page.goto('/collection');
-      await expect(page.getByTestId('collection-sets-strip')).toContainText('You own 1/3 of 2018 Panini Prizm Basketball', { timeout: 30_000 });
-    } finally {
-      const { db } = await emulatorDb();
-      await db.doc(`products/${LISTING_ID}`).delete();
-    }
+    // The collection page shows the progress strip.
+    await page.goto('/collection');
+    await expect(page.getByTestId('collection-sets-strip')).toContainText('You own 1/3 of 2018 Panini Prizm Basketball', { timeout: 30_000 });
   });
 });
