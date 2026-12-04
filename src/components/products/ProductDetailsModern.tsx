@@ -1,4 +1,5 @@
 'use client';
+import WatchPriceButton from '@/components/wants/WatchPriceButton';
 import { ListingSequenceNav } from './ListingSequenceNav';
 import { usePublicSeller } from '@/hooks/use-public-seller';
 import { isPokemonListing } from '@/lib/pokemon-listings';
@@ -869,6 +870,7 @@ export default function ProductDetailsModern({
             <Button variant="ghost" size="icon" onClick={toggleFavorite} aria-label={isFavorited ? "Remove from favourites" : "Add to favourites"} aria-pressed={isFavorited} className={cn("rounded-full hover:bg-red-50", isFavorited && "text-red-500 bg-red-50")}>
                 <Heart className={cn("h-6 w-6", isFavorited && "fill-current")} />
             </Button>
+            <WatchPriceButton productId={product.id} sellerId={product.sellerId} available={product.status === 'available' && (product as any).isDraft !== true} />
 
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>

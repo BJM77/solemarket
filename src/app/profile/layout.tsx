@@ -124,7 +124,7 @@ export default function ProfileLayout({
                 <Link href="/profile/favorites"><Heart className="w-4 h-4 mr-1.5" />Favorites</Link>
               </TabsTrigger>
               <TabsTrigger value="saved-searches" asChild>
-                <Link href="/profile/saved-searches"><Bell className="w-4 h-4 mr-1.5" />Saved searches</Link>
+                <Link href="/wants"><Bell className="w-4 h-4 mr-1.5" />My Wants</Link>
               </TabsTrigger>
             </TabsList>
             {/* The active page content will be rendered here */}
