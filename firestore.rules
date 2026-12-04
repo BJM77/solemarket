@@ -141,6 +141,14 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
         allow create, update: if false;
       }
+
+      // Set tracker: sets a customer tracks (checklist, source). Private like My Collection:
+      // owner (and admin for support) can read, owner can delete; writes go through server actions.
+      match /tracked_sets/{setId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow delete: if isOwner(userId);
+        allow create, update: if false;
+      }
     }
 
     // Products
