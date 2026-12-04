@@ -1,4 +1,5 @@
-// Firestore rules tests for My Collection (users/{uid}/collection/{itemId}): private to the owner.
+// Firestore rules tests for My Collection (users/{uid}/collection/{itemId}) and the set tracker
+// (users/{uid}/tracked_sets/{setId}): private to the owner.
 // Runs against the local Firestore emulator only (demo project, no credentials):
 //   firebase emulators:exec --only firestore --project demo-benched-rules \
 //     "node --test e2e/rules/collection-rules-check.mjs"
@@ -11,6 +12,7 @@ let env;
 const OWNER = 'collector-1';
 const OTHER = 'collector-2';
 const item = { ownerId: OWNER, title: '2023 Prizm Wembanyama #136', status: 'owned', valueHistory: [] };
+const trackedSet = { ownerId: OWNER, year: '2023-24', setName: 'Panini Prizm', category: 'basketball', checklist: [], checklistSource: 'community', checklistComplete: false };
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -21,7 +23,10 @@ before(async () => {
 after(async () => { await env?.cleanup(); });
 beforeEach(async () => {
   await env.clearFirestore();
-  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'users', OWNER, 'collection', 'c1'), item));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users', OWNER, 'collection', 'c1'), item);
+    await setDoc(doc(ctx.firestore(), 'users', OWNER, 'tracked_sets', 's1'), trackedSet);
+  });
 });
 
 const ownerDb = () => env.authenticatedContext(OWNER).firestore();
@@ -57,4 +62,31 @@ test('client writes are refused (server actions validate and write)', async () =
   await assertFails(setDoc(ref(ownerDb(), 'c2'), item));
   await assertFails(updateDoc(ref(ownerDb()), { status: 'sold' }));
   await assertFails(setDoc(ref(otherDb(), 'x', OWNER), item));
+});
+
+// Set tracker
+const setRef = (db, id = 's1', uid = OWNER) => doc(db, 'users', uid, 'tracked_sets', id);
+const setList = (db, uid = OWNER) => getDocs(collection(db, 'users', uid, 'tracked_sets'));
+
+test('tracked sets: owner can read and list their own', async () => {
+  await assertSucceeds(getDoc(setRef(ownerDb())));
+  await assertSucceeds(setList(ownerDb()));
+});
+test('tracked sets: other users and signed-out visitors cannot read or list them', async () => {
+  await assertFails(getDoc(setRef(otherDb())));
+  await assertFails(setList(otherDb()));
+  await assertFails(getDoc(setRef(guestDb())));
+  await assertFails(setList(guestDb()));
+});
+test('tracked sets: admin can read (support)', async () => {
+  await assertSucceeds(getDoc(setRef(adminDb())));
+});
+test('tracked sets: only the owner can delete', async () => {
+  await assertFails(deleteDoc(setRef(otherDb())));
+  await assertSucceeds(deleteDoc(setRef(ownerDb())));
+});
+test('tracked sets: client writes are refused (server actions validate and write)', async () => {
+  await assertFails(setDoc(setRef(ownerDb(), 's2'), trackedSet));
+  await assertFails(updateDoc(setRef(ownerDb()), { checklistComplete: true }));
+  await assertFails(setDoc(setRef(otherDb(), 'x', OWNER), trackedSet));
 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Layers, Plus, Loader2, Search, RefreshCw, LayoutGrid, List as ListIcon, Tag, Camera, Zap } from 'lucide-react';
+import { Layers, Plus, Loader2, Search, RefreshCw, LayoutGrid, List as ListIcon, Tag, Camera, Zap, Grid3X3 } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,10 @@ import {
   listCollectionAction, markCollectionItemForSaleAction,
 } from '@/app/actions/collection/collection';
 import { collectionTotals, filterAndSortItems, type CollectionItem, type CollectionSort, type CollectionStatus } from '@/lib/collection/item';
+import { listTrackedSetsAction, type TrackedSetSummary } from '@/app/actions/collection/sets';
+import { progressSentence } from '@/lib/collection/sets';
 import ValueSparkline from './ValueSparkline';
+import SetProgressBar from './sets/SetProgressBar';
 import { money, STATUS_LABEL } from './format';
 
 export default function CollectionClient() {
@@ -33,6 +36,7 @@ export default function CollectionClient() {
   const [sort, setSort] = useState<CollectionSort>('newest');
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [busy, setBusy] = useState<string | null>(null);
+  const [sets, setSets] = useState<TrackedSetSummary[]>([]);
 
   useEffect(() => {
     if (!isUserLoading && !user) router.replace('/sign-in?redirect=/collection');
@@ -47,6 +51,15 @@ export default function CollectionClient() {
   }, []);
 
   useEffect(() => { if (user) load(); }, [user, load]);
+
+  // Set tracker progress (optional: the collection still works if this fails).
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      const res = await listTrackedSetsAction((await getCurrentUserIdToken()) ?? '');
+      if (res.success) setSets(res.sets);
+    })().catch(() => {});
+  }, [user]);
 
   const categories = useMemo(() => [...new Set((items || []).map((i) => i.subCategory || i.category).filter(Boolean))].sort(), [items]);
   const shown = useMemo(() => filterAndSortItems(items || [], { q, status, category, sort }), [items, q, status, category, sort]);
@@ -108,12 +121,32 @@ export default function CollectionClient() {
             <span className="text-lg font-black text-primary">{money(totals.estimatedValue)} AUD</span>
             {totals.costBasis > 0 && <span className="block text-[11px] text-muted-foreground">Paid {money(totals.costBasis)}</span>}
           </div>
+          <Button asChild variant="outline" data-testid="collection-sets-btn"><Link href="/collection/sets"><Grid3X3 className="h-4 w-4 mr-1.5" />Set tracker</Link></Button>
           <Button asChild data-testid="collection-add-btn"><Link href="/collection/add"><Plus className="h-4 w-4 mr-1.5" />Add card</Link></Button>
         </div>
       </div>
 
       {error && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="alert" data-testid="collection-error">{error}</div>
+      )}
+
+      {sets.length > 0 && (
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3" data-testid="collection-sets-strip">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold">Sets you&apos;re tracking</span>
+            <Link href="/collection/sets" className="text-xs font-semibold text-primary hover:underline">All sets</Link>
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {sets.slice(0, 3).map((s) => (
+              <li key={s.id}>
+                <Link href={`/collection/sets/${s.id}`} className="block space-y-1.5 hover:opacity-90">
+                  <p className="text-xs font-semibold leading-snug line-clamp-2">{progressSentence(s, s.progress)}</p>
+                  <SetProgressBar owned={s.progress.owned} total={s.progress.total} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {legacyCount > 0 && (

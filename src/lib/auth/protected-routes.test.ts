@@ -8,7 +8,7 @@ describe('isSellerAreaProtected', () => {
         }
     });
     it('keeps My Collection behind sign-in', () => {
-        for (const p of ['/collection', '/collection/', '/collection/add', '/collection/abc123']) {
+        for (const p of ['/collection', '/collection/', '/collection/add', '/collection/abc123', '/collection/sets', '/collection/sets/2023-24-panini-prizm']) {
             expect(isSellerAreaProtected(p)).toBe(true);
         }
         expect(isSellerAreaProtected('/collections')).toBe(false);
