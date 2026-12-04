@@ -11,6 +11,8 @@ import { getLiveListings } from '@/lib/seo/landing-listings.server';
 import { latestListingDate, matchBrandListings, matchLandingListings } from '@/lib/seo/landing-listings';
 import { isCardCategory } from '@/lib/constants/marketplace';
 import { isListingIndexable } from '@/lib/seo/listing-status';
+import { getEntityIndex } from '@/lib/seo/card-entities.server';
+import { entityLastModified, entityPath, qualifyingEntities } from '@/lib/seo/card-entities';
 
 /**
  * World-Class Sitemap Generation
@@ -108,6 +110,21 @@ export default async function sitemap({ id: rawId }: { id: number | string }): P
       }
     } catch (err) {
       console.error('Sitemap: Error loading SEO topics:', err);
+    }
+
+    // Player and set pages: only those with enough live + sold listings (thin ones are noindex), and their directories.
+    try {
+      const entityIndex = await getEntityIndex();
+      for (const [dir, map] of [['/players', entityIndex.players], ['/sets', entityIndex.sets]] as const) {
+        const entities = qualifyingEntities(map);
+        if (!entities.length) continue;
+        pageRoutes.push({ url: `${baseUrl}${dir}`, lastModified: entityLastModified(entities), changeFrequency: 'daily', priority: 0.7 });
+        for (const e of entities) {
+          pageRoutes.push({ url: `${baseUrl}${entityPath(e.kind, e.slug)}`, lastModified: entityLastModified([e]), changeFrequency: 'daily', priority: 0.7 });
+        }
+      }
+    } catch (err) {
+      console.error('Sitemap: Error loading player and set pages:', err);
     }
 
     pageRoutes.push(...await getGuideRoutes(baseUrl));

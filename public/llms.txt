@@ -21,6 +21,8 @@ Benched (https://benched.au) is a peer-to-peer marketplace based in Perth, Weste
 ## Key pages
 - Browse everything: https://benched.au/browse
 - Basketball cards: https://benched.au/cards
+- Basketball cards by player: https://benched.au/players (live listings and recent Benched sold prices per player)
+- Basketball cards by set: https://benched.au/sets
 - Sneakers: https://benched.au/shoes
 - Pokémon & trading cards: https://benched.au/pokemon
 - Rare coins & bullion: https://benched.au/coins

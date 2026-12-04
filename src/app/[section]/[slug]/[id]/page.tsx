@@ -17,6 +17,7 @@ import ScrollListingToTop from "@/components/navigation/scroll-listing-to-top";
 import { ListingDetailsFallback } from "@/components/products/ListingDetailsFallback";
 import { PrimeListingNav } from "@/components/products/PrimeListingNav";
 import { seedDirectNeighborsFromProduct } from "@/lib/listing-nav/fetch-page";
+import ListingEntityLinks from "@/components/seo/ListingEntityLinks";
 import { getPublishedReviewsForSchema, getShippingSettingsForSchema } from "@/lib/seo/listing-schema-data.server";
 
 // ISR: product pages are cached for 5 minutes instead of rendered on every
@@ -190,6 +191,9 @@ export default async function ProductPage({ params }: Props) {
           initialSeller={sellerInfo as any}
           initialRelatedProducts={similarProducts}
         />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ListingEntityLinks product={product} />
       </Suspense>
     </>
   );
