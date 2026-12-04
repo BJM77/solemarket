@@ -477,6 +477,10 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                     <CreditCard className="mr-3 h-4 w-4 text-primary" /> My Purchases
                                 </Button>
 
+                                <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/collection')}>
+                                    <Layers className="mr-3 h-4 w-4 text-primary" /> My Collection
+                                </Button>
+
                                 {canSell && (
                                     <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/profile/listings')}>
                                         <Tag className="mr-3 h-4 w-4 text-primary" /> My Listings

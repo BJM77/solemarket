@@ -101,8 +101,9 @@ jobs:
             sleep 2
           done
           cat emulators.log; exit 1
-      - name: Firestore rules tests (live listings need a price above $0)
-        run: node --test e2e/rules/products-price-rules-check.mjs
+      - name: Firestore rules tests (live listings need a price above $0; My Collection is owner-only)
+        # One file at a time: each clears the shared emulator between tests.
+        run: node --test e2e/rules/products-price-rules-check.mjs && node --test e2e/rules/collection-rules-check.mjs
       - name: Seed emulators
         run: node e2e/flows/seed.mjs
       - name: Build (emulator config)

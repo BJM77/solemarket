@@ -254,6 +254,13 @@ export function UserNav() {
             </Link>
           </DropdownMenuItem>
 
+          <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg mb-1", isActive('/collection') && "bg-accent text-accent-foreground")}>
+            <Link href="/collection" className="flex items-center" data-testid="nav-my-collection">
+              <Layers className="mr-3 h-4 w-4 text-muted-foreground" />
+              <span className="font-medium">My Collection</span>
+            </Link>
+          </DropdownMenuItem>
+
           {canSell && (
             <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg", isActive('/profile/listings') && "bg-accent text-accent-foreground")}>
               <Link href="/profile/listings" className="flex items-center">

@@ -115,7 +115,7 @@ export default function ProfileLayout({
                 <Link href="/profile/listings"><ShoppingBag className="w-4 h-4 mr-1.5" />My Listings</Link>
               </TabsTrigger>
               <TabsTrigger value="collection" asChild>
-                <Link href="/profile/collection"><ShoppingBag className="w-4 h-4 mr-1.5" />My Collection</Link>
+                <Link href="/collection"><ShoppingBag className="w-4 h-4 mr-1.5" />My Collection</Link>
               </TabsTrigger>
               <TabsTrigger value="offers" asChild>
                 <Link href="/profile/offers"><DollarSign className="w-4 h-4 mr-1.5" />Offers</Link>
