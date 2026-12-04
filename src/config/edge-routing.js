@@ -22,7 +22,7 @@ const SHARED_INFO_PAGES = [
 ];
 
 /** Basketball-site info pages: on the coins/Pokémon hosts they send the visitor back to benched.au. */
-const MAIN_INFO_PAGES = ['authenticity', 'size-guide', 'how-it-works', 'drops', 'card-drops', 'guides', 'journal'];
+const MAIN_INFO_PAGES = ['authenticity', 'size-guide', 'how-it-works', 'drops', 'card-drops', 'guides', 'journal', 'players', 'sets'];
 
 /** Cache-Control for public pages that are the same for every visitor. */
 const PUBLIC_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
