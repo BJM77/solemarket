@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BellPlus, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -53,7 +54,7 @@ export default function SaveSearchButton({ params }: { params: Record<string, an
       setOpen(false);
       toast({
         title: 'Alert created!',
-        description: "We'll alert you as soon as a matching listing goes live. Manage in Profile > Saved searches.",
+        description: "We'll alert you as soon as a matching listing goes live. Manage it in My Wants.",
       });
     } else {
       setState('idle');
@@ -108,6 +109,9 @@ export default function SaveSearchButton({ params }: { params: Record<string, an
                 onChange={(e) => setMaxPrice(e.target.value)}
               />
             </div>
+            <p className="text-xs text-muted-foreground">
+              Want a specific player, set, parallel or grade? Add it in <Link href="/wants" className="font-semibold underline">My Wants</Link>.
+            </p>
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

@@ -10,6 +10,8 @@ export function isSellerAreaProtected(pathname: string): boolean {
     if (p === '/sell') return false;
     // My Collection is private to the signed-in owner.
     if (p === '/collection' || p.startsWith('/collection/')) return true;
+    // My Wants (saved searches and watched listings) is private too.
+    if (p === '/wants' || p.startsWith('/wants/')) return true;
     // Coins storefront sell form (benched.au/coins/sell, coins.benched.au/sell).
     if (p === '/coins/sell' || p.startsWith('/coins/sell/')) return true;
     // Pokémon storefront sell form (benched.au/pokemon/sell, pokemon.benched.au/sell).

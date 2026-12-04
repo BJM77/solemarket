@@ -66,6 +66,13 @@ export async function runAutoRepricing(): Promise<{
         }
     }
     if (pending > 0) await batch.commit();
+    if (repricedProducts.length) {
+        // Buyers watching these listings get price-drop alerts (best effort).
+        try {
+            const { kickSavedSearchAlerts } = await import('@/lib/jobs/saved-search-alerts');
+            await kickSavedSearchAlerts();
+        } catch { /* the scheduled run picks it up */ }
+    }
 
     if (notices.length) {
         scheduleListingIndexNow(...notices.map((n) => {

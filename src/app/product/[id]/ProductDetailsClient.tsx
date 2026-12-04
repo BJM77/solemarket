@@ -1,4 +1,5 @@
 'use client';
+import WatchPriceButton from '@/components/wants/WatchPriceButton';
 import { usePublicSeller } from '@/hooks/use-public-seller';
 import { isPokemonListing } from '@/lib/pokemon-listings';
 import { isCoinListing } from '@/lib/coin-listings';
@@ -344,6 +345,7 @@ export default function ProductDetailsClient({
                                 <Button variant="ghost" size="icon" onClick={toggleFavorite} aria-label={isFavorited ? "Remove from favourites" : "Add to favourites"} className="h-9 w-9">
                                     <Heart className={cn("h-5 w-5", isFavorited && "fill-red-500 text-red-500")} />
                                 </Button>
+                                <WatchPriceButton className="h-9 w-9 [&_svg]:h-5 [&_svg]:w-5" productId={product.id} sellerId={product.sellerId} available={product.status === 'available' && (product as any).isDraft !== true} />
                                 <ProductStoryShare product={product} />
                                 {isSuperAdmin && (
                                     <div className="flex items-center gap-2 ml-2 pl-2 border-l">

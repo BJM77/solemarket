@@ -57,7 +57,7 @@ const KEPT = [
   '/cards', '/shoes', '/coins', '/pokemon', '/pokemon/x/y', '/browse', '/multibuy', '/cards/page/2', '/shoes/page/3',
   '/cards/page', '/coins/browse', '/coins/sell', '/coins/sell/x', '/admin', '/admin/x', '/sell', '/sell/dashboard',
   '/seller/abc', '/sign-in', '/checkout', '/cart', '/profile', '/product/abc', '/sitemap.xml', '/robots.txt',
-  '/helpers', '/about-us', '/playersx', '/settings', '/sets-and-more', '/cards/a/b/c', '/messages', '/orders', '/wtb', '/monitoring', '/collection', '/collection/abc',
+  '/helpers', '/about-us', '/playersx', '/settings', '/sets-and-more', '/cards/a/b/c', '/messages', '/orders', '/wtb', '/monitoring', '/collection', '/collection/abc', '/wants',
 ];
 
 describe('middleware matcher', () => {
@@ -76,7 +76,7 @@ describe('middleware matcher', () => {
   });
 
   it('marks signed-in and checkout pages no-store', () => {
-    for (const p of ['/checkout', '/cart', '/profile', '/profile/orders', '/collection', '/collection/abc', '/collection/add', '/sell', '/sell/dashboard', '/admin', '/admin/x', '/sign-in', '/messages']) {
+    for (const p of ['/checkout', '/cart', '/profile', '/profile/orders', '/collection', '/collection/abc', '/collection/add', '/wants', '/sell', '/sell/dashboard', '/admin', '/admin/x', '/sign-in', '/messages']) {
       const hit = firstRule(edge.privateNoStoreHeaderRules(), p, { host: 'benched.au' });
       expect(hit?.rule.headers?.[0].value, p).toBe('private, no-cache, no-store, max-age=0, must-revalidate');
     }

@@ -113,7 +113,7 @@ function publicCacheHeaderRules() {
  * send (a static /checkout shell otherwise gets s-maxage=3600), so a Cloudflare cache rule can't
  * pick them up by mistake.
  */
-const PRIVATE_PAGES = ['checkout', 'cart', 'profile', 'collection', 'sell', 'admin', 'sign-in', 'sign-up', 'dashboard', 'messages', 'orders', 'order'];
+const PRIVATE_PAGES = ['checkout', 'cart', 'profile', 'collection', 'wants', 'sell', 'admin', 'sign-in', 'sign-up', 'dashboard', 'messages', 'orders', 'order'];
 const PRIVATE_CACHE_CONTROL = 'private, no-cache, no-store, max-age=0, must-revalidate';
 function privateNoStoreHeaderRules() {
   return [{
