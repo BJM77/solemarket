@@ -13,6 +13,10 @@ describe('isSellerAreaProtected', () => {
         }
         expect(isSellerAreaProtected('/collections')).toBe(false);
     });
+    it('keeps My Wants behind sign-in', () => {
+        for (const p of ['/wants', '/wants/']) expect(isSellerAreaProtected(p)).toBe(true);
+        expect(isSellerAreaProtected('/wantsx')).toBe(false);
+    });
     it('leaves buyer-facing pages public', () => {
         for (const p of ['/sell', '/sell/', '/sellers', '/seller/abc123XYZ', '/seller/abc123XYZ/', '/shoes', '/cards/x/y']) {
             expect(isSellerAreaProtected(p)).toBe(false);

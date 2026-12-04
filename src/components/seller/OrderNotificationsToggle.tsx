@@ -16,7 +16,8 @@ type State = 'loading' | 'off' | 'on' | 'blocked' | PushSupport;
  * when someone sends a request or offer, accepts a counter-offer, or cancels. Shown in the seller dashboard
  * and the Seller Hub.
  */
-export function OrderNotificationsToggle({ compact = false }: { compact?: boolean }) {
+export function OrderNotificationsToggle({ compact = false, variant = 'orders' }: { compact?: boolean; variant?: 'orders' | 'wants' }) {
+    const wants = variant === 'wants';
     const { user } = useUser();
     const { toast } = useToast();
     const [state, setState] = useState<State>('loading');
@@ -50,7 +51,9 @@ export function OrderNotificationsToggle({ compact = false }: { compact?: boolea
             const m = await import('@/lib/firebase/messaging');
             await m.enableOrderNotifications();
             setState('on');
-            toast({ title: 'Order notifications are on', description: "We'll notify this device when you get an order." });
+            toast(wants
+                ? { title: 'Notifications are on', description: "We'll notify this device when a want is listed or a watched price drops." }
+                : { title: 'Order notifications are on', description: "We'll notify this device when you get an order." });
         } catch (e: any) {
             if (typeof Notification !== 'undefined' && Notification.permission === 'denied') setState('blocked');
             toast({ title: "Couldn't turn on notifications", description: e?.message || 'Please try again.', variant: 'destructive' });
@@ -89,14 +92,18 @@ export function OrderNotificationsToggle({ compact = false }: { compact?: boolea
     };
 
     return (
-        <div className={`rounded-2xl border border-border bg-card ${compact ? 'p-4' : 'p-5'}`} data-testid="order-notifications">
+        <div className={`rounded-2xl border border-border bg-card ${compact ? 'p-4' : 'p-5'}`} data-testid={wants ? 'want-notifications' : 'order-notifications'}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
                     {state === 'on' ? <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden /> : <Bell className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
                     <div>
-                        <p className="font-bold text-foreground">Order notifications on this device</p>
+                        <p className="font-bold text-foreground">{wants ? 'Want alerts on this device' : 'Order notifications on this device'}</p>
                         <p className="text-sm text-muted-foreground">
-                            {state === 'on'
+                            {wants
+                                ? (state === 'on'
+                                    ? "On. You'll also get a phone or computer notification when a want is listed or a watched price drops."
+                                    : 'Alerts always show in the bell. Turn this on to also get a free notification on this phone or computer.')
+                                : state === 'on'
                                 ? "On. You'll get a notification for new orders, buyer cancellations and holds that run out."
                                 : 'Get a notification on this phone or computer the moment someone sends a request or offer, so you can accept it quickly.'}
                         </p>
@@ -106,7 +113,7 @@ export function OrderNotificationsToggle({ compact = false }: { compact?: boolea
                     {state === 'loading' && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
                     {state === 'off' && (
                         <Button onClick={enable} disabled={busy} className="min-h-11 font-bold" data-testid="enable-order-notifications">
-                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />} Enable order notifications
+                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />} {wants ? 'Enable notifications' : 'Enable order notifications'}
                         </Button>
                     )}
                     {state === 'on' && (
@@ -129,10 +136,10 @@ export function OrderNotificationsToggle({ compact = false }: { compact?: boolea
                 </div>
             )}
             {state === 'ios-too-old' && (
-                <p className="mt-3 rounded-xl bg-muted p-3 text-sm text-foreground/80">Notifications need iOS 16.4 or later. Update your iPhone, or turn them on from your computer. New orders still show in your dashboard and the bell.</p>
+                <p className="mt-3 rounded-xl bg-muted p-3 text-sm text-foreground/80">Notifications need iOS 16.4 or later. Update your iPhone, or turn them on from your computer. {wants ? 'Alerts still show in the bell.' : 'New orders still show in your dashboard and the bell.'}</p>
             )}
             {state === 'unsupported' && (
-                <p className="mt-3 rounded-xl bg-muted p-3 text-sm text-foreground/80">This browser can&apos;t show notifications. Try Chrome, Edge or Firefox. New orders still show in your dashboard and the bell.</p>
+                <p className="mt-3 rounded-xl bg-muted p-3 text-sm text-foreground/80">This browser can&apos;t show notifications. Try Chrome, Edge or Firefox. {wants ? 'Alerts still show in the bell.' : 'New orders still show in your dashboard and the bell.'}</p>
             )}
             {state === 'blocked' && (
                 <p className="mt-3 rounded-xl bg-muted p-3 text-sm text-foreground/80">Notifications are blocked for benched.au. Allow them in your browser&apos;s site settings (the icon next to the address), then reload this page.</p>

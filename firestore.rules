@@ -210,6 +210,15 @@ service cloud.firestore {
        allow update: if isAdmin();
     }
 
+    // My Wants: watched listings (price-drop alerts), one doc per buyer+listing ({uid}_{productId}).
+    // Private to the buyer: the owner can read and delete their own; admins can read (support).
+    // Create/update go through server actions (Admin SDK): limits, baseline price and target price stay valid.
+    match /listing_watches/{watchId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create, update: if false;
+    }
+
     // Notifications
     match /notifications/{notificationId} {
       allow read: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
