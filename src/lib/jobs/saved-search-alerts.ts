@@ -162,7 +162,7 @@ function digestHtml(groups: { name: string; items: any[] }[]) {
         <h1 style="font-size:22px;margin:0 0 6px">New listings on Benched</h1>
         <p style="color:#333;margin:0">Cards matching your saved searches were just listed.</p>
         ${rows}
-        <p style="color:#555;font-size:12px;margin-top:28px">Manage or pause these alerts at <a href="${base}/profile/saved-searches" style="color:#c2410c">${base.replace(/^https?:\/\//, '')}/profile/saved-searches</a>.</p>
+        <p style="color:#555;font-size:12px;margin-top:28px">Manage or pause these alerts at <a href="${base}/wants" style="color:#c2410c">${base.replace(/^https?:\/\//, '')}/wants</a>.</p>
     </div>`;
 }
 

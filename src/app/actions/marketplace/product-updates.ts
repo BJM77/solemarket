@@ -12,6 +12,14 @@ import { assertNewListingsAllowed } from '@/lib/super-seller/server';
 import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 
 
+/** Nudge the want-list alerts worker (watched-listing price drops). Best effort, never throws. */
+async function kickWantAlerts() {
+    try {
+        const { kickSavedSearchAlerts } = await import('@/lib/jobs/saved-search-alerts');
+        await kickSavedSearchAlerts();
+    } catch { /* the scheduled run picks it up */ }
+}
+
 export async function updateProductPrice(productId: string, newPrice: number, idToken: string) {
     if (!productId || typeof newPrice !== 'number' || !idToken) {
         return { success: false, error: 'Invalid input' };
@@ -56,6 +64,7 @@ export async function updateProductPrice(productId: string, newPrice: number, id
                 .get();
 
             console.log(`Price drop: Notifying ${favoritesSnap.size} interested users.`);
+            await kickWantAlerts();
         }
 
         revalidateTag('products-featured');
@@ -86,6 +95,7 @@ export async function bulkUpdateProductPrice(productIds: string[], newPrice: num
         });
 
         await batch.commit();
+        await kickWantAlerts();
 
         revalidateTag('products-featured');
         revalidateTag('products-sneakers');

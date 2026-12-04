@@ -269,18 +269,24 @@ export async function updateListing(idToken: string, productId: string, data: an
 
         await productRef.update(updatePayload);
 
-        // Dispatch Price Drop Wishlist alerts        await productRef.update(updatePayload);
-
         if (data.price !== undefined || data.status !== undefined) {
             scheduleListingIndexNow({ ...productData, ...data, id: productId });
         }
 
         // Dispatch Price Drop Wishlist alerts in background if price is lowered
         if (isPriceDropped) {
+            // Watched listings (want lists) are alerted by the alerts worker (target prices, baselines, push).
             try {
-                const favoritesSnap = await firestoreDb.collectionGroup('favorites')
-                    .where('productId', '==', productId)
-                    .get();
+                const { kickSavedSearchAlerts } = await import('@/lib/jobs/saved-search-alerts');
+                await kickSavedSearchAlerts();
+            } catch { /* the scheduled run picks it up */ }
+            try {
+                const [favoritesSnap, watchersSnap] = await Promise.all([
+                    firestoreDb.collectionGroup('favorites').where('productId', '==', productId).get(),
+                    firestoreDb.collection('listing_watches').where('productId', '==', productId).get(),
+                ]);
+                // Someone who both favourited and watches gets the watch alert only.
+                const watchers = new Set(watchersSnap.docs.map((d: any) => d.data()?.userId));
 
                 if (!favoritesSnap.empty) {
                     const batch = firestoreDb.batch();
@@ -290,7 +296,7 @@ export async function updateListing(idToken: string, productId: string, data: an
                         const favUserRef = favDoc.ref.parent.parent;
                         const favUserId = favUserRef?.id;
 
-                        if (favUserId && favUserId !== productData.sellerId) {
+                        if (favUserId && favUserId !== productData.sellerId && !watchers.has(favUserId)) {
                             const notificationRef = firestoreDb.collection('notifications').doc();
                             batch.set(notificationRef, {
                                 recipientId: favUserId,
