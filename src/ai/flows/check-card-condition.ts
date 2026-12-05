@@ -34,21 +34,22 @@ const checkCardConditionPrompt = ai.definePrompt({
     model: AI_CONFIG.DEFAULT_VISION_MODEL,
     input: { schema: cardConditionInputSchema },
     output: { schema: cardConditionOutputSchema },
-    prompt: `You are a professional trading card grader with expertise from a leading company like PSA or BGS.
-    Analyze the front and back images of this trading card. Your analysis must be critical and adhere to professional grading standards.
+    prompt: `You are a trading card inspection assistant helping a collector or seller spot visible condition issues.
+    Do NOT predict a grading company score and do NOT mention any third-party grading companies.
+    Analyze the front and back images of this trading card objectively based ONLY on what is clearly visible.
 
     Images:
     - Front: {{media url=frontImageUri}}
     - Back: {{media url=backImageUri}}
 
-    Your task is to provide a detailed condition report based ONLY on the provided images.
-    1.  **Overall Grade:** Provide a single, definitive grade on a 1-10 scale, including the descriptive title (e.g., "Mint 9", "Near Mint 7", "Poor 1"). Be strict. If there's any doubt, grade down.
-    2.  **Corners:** Assess all four corners on both front and back. Note any whitening, fraying, or rounding. Be specific (e.g., "Sharp corners with minor whitening visible on the back-left corner.").
-    3.  **Edges:** Examine all edges for chips, whitening, or roughness. Be specific (e.g., "Mostly clean edges with one minor chip on the top edge.").
-    4.  **Surface:** Look for scratches, print lines, dimples, or stains. Mention their location and severity.
-    5.  **Centering:** Estimate the centering for both the front and back as a ratio (e.g., "60/40 Left-to-Right on the front").
-    6.  **Image Quality:** Determine if the provided images are clear and high-resolution enough for a confident assessment. If they are blurry, poorly lit, or have glare, set 'isImageQualitySufficient' to false and provide specific feedback on how to improve the photos. Do not try to guess if the images are bad. If quality is good, this feedback should be empty.
+    Your task is to provide a clear, honest visual inspection summary based ONLY on the provided images:
+    1.  **Overall Summary (grade field):** Provide a short, brand-neutral condition summary (e.g., "Clean — No Major Visible Issues", "Minor Wear Noted", "Visible Defects — Inspect Closely", or "Insufficient Photo Quality"). Never output a 1–10 numeric grade or name any grading company.
+    2.  **Corners:** Note any visible whitening, fraying, or rounding on all four corners (front and back). If glare or lighting hides a corner, say so explicitly.
+    3.  **Edges:** Note any visible chipping, whitening, or roughness along the edges.
+    4.  **Surface:** Note only clearly visible scratches, print lines, dimples, or stains. Always remind the user that flat photos cannot reliably verify micro-scratches or holo surface flaws (angled light is required).
+    5.  **Centering:** Note whether borders appear visibly even or off-center, and remind the user to use the interactive Centering tool for exact pixel measurements. If the card is borderless/full-art, state that centering cannot be measured from borders.
+    6.  **Image Quality:** Determine if the provided images are clear and high-resolution enough for visual inspection. If blurry, poorly lit, sleeved, or glary, set 'isImageQualitySufficient' to false and explain how to retake the photo. Do not guess when image quality is poor.
 
-    Do not invent details not visible in the images. Your assessment must be objective and based purely on visual evidence.
+    Do not invent details not visible in the images.
     `,
 });

@@ -4,6 +4,7 @@ import { assertRateLimit } from '@/lib/rate-limit-guard';
 import { z } from 'zod';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { DeviceProfile } from '@/samcam/lib/device-detector';
+import { AI_CONFIG } from '@/config/ai';
 
 const ExtractCardNameOutputSchema = z.object({
   playerName: z.string().describe('The name of the player extracted from the card image.'),
@@ -32,11 +33,8 @@ export async function extractCardName(
     console.log('[AI] Initializing Google Generative AI');
     const genAI = new GoogleGenerativeAI(apiKey);
     
-    // Choose model based on device characteristics
-    let modelName = 'gemini-2.5-flash';
-    if (deviceProfile?.isHighEnd) {
-      modelName = 'gemini-2.5-pro';
-    }
+    // Use centralized AI_CONFIG vision model (strip Genkit 'googleai/' prefix for SDK)
+    const modelName = AI_CONFIG.DEFAULT_VISION_MODEL.replace(/^googleai\//, '');
 
     const model = genAI.getGenerativeModel({ 
       model: modelName,

@@ -39,18 +39,19 @@ service firebase.storage {
     // Temporary uploads for AI analysis (Auto-Fill)
     match /temp-analysis/{userId}/{allPaths=**} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow write: if request.auth != null && request.auth.uid == userId && isImage();
+      allow write: if request.auth != null && request.auth.uid == userId && isImage() && isSizeValid();
     }
 
-    // Temporary uploads for AI Grading
+    // Temporary uploads for AI Inspection / Centering
     match /grading-temp/{userId}/{allPaths=**} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow write: if request.auth != null && request.auth.uid == userId && isImage();
+      allow write: if request.auth != null && request.auth.uid == userId && isImage() && isSizeValid();
     }
 
-    // Raw uploads for card scanning
+    // Raw uploads for card scanning (auth-gated + image + size limit)
     match /raw/{allPaths=**} {
-      allow read, write: if true;
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && isImage() && isSizeValid();
     }
 
   }
