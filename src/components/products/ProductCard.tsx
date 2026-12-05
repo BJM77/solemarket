@@ -842,17 +842,7 @@ export default function ProductCard({
                 </Button>
               }
             />
-            {showViewsPill && (
-            <span
-              className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-sm px-2 py-0.5 text-[10px] sm:text-xs font-bold text-white shadow-md"
-              title={`${viewCount.toLocaleString()} views`}
-              data-testid="listing-views-pill"
-            >
-              <Eye className="h-3 w-3" />
-              {viewCount.toLocaleString()}
-            </span>
-          )}
-          {mounted && (isSuperAdmin || isAdmin) && (
+            {mounted && (isSuperAdmin || isAdmin) && (
               <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1">
                 {isSuperAdmin && (
                   <EbaySearchModal
