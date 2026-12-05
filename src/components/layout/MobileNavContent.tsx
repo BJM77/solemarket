@@ -15,6 +15,8 @@ import {
 import type { Category } from '@/lib/types';
 import { Skeleton } from '../ui/skeleton';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
+import { Switch } from '@/components/ui/switch';
+import { useAdminShowAllViews } from '@/hooks/use-admin-show-all-views';
 import { useSiteConfig } from '@/providers/SiteConfigProvider';
 import { cn } from "@/lib/utils/ui";
 import { currentPathAndQuery, withRedirectParam } from '@/lib/auth/sanitize-redirect';
@@ -25,6 +27,7 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
     const { user } = useUser();
     const router = useRouter();
     const { isSuperAdmin, canSell, isLoading: isPermissionsLoading } = useUserPermissions();
+    const { showAllViews, setShowAllViews } = useAdminShowAllViews();
     const { config } = useSiteConfig();
 
     const activeMenus = useMemo(() => {
@@ -434,6 +437,17 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/admin/power-tools')}>
                                             <Zap className="mr-3 h-4 w-4 text-amber-700" /> Power Tools
                                         </Button>
+                                        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-muted/40 mb-1">
+                                            <label htmlFor="admin-show-all-views-mobile" className="text-sm font-bold cursor-pointer">
+                                                Show All Views
+                                            </label>
+                                            <Switch
+                                                id="admin-show-all-views-mobile"
+                                                checked={showAllViews}
+                                                onCheckedChange={setShowAllViews}
+                                                aria-label="Show views on all listings"
+                                            />
+                                        </div>
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/sell/autofast')}>
                                             <ScanLine className="mr-3 h-4 w-4" /> Autofast (AutoCard)
                                         </Button>

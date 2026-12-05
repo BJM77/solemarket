@@ -37,8 +37,11 @@ import {
   Layers,
   BellRing,
   Sparkles,
-  Download
+  Download,
+  Eye
 } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { useAdminShowAllViews } from '@/hooks/use-admin-show-all-views';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { currentPathAndQuery, withRedirectParam } from '@/lib/auth/sanitize-redirect';
 
@@ -46,6 +49,7 @@ import { currentPathAndQuery, withRedirectParam } from '@/lib/auth/sanitize-redi
 export function UserNav() {
   const { user, isUserLoading } = useUser();
   const { canSell, isSuperAdmin } = useUserPermissions();
+  const { showAllViews, setShowAllViews } = useAdminShowAllViews();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -184,6 +188,21 @@ export function UserNav() {
                 <span className="font-medium">Power Tools</span>
               </Link>
             </DropdownMenuItem>
+            <div
+              className="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-accent/50 mb-1"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <label htmlFor="admin-show-all-views-desktop" className="flex items-center text-sm font-medium cursor-pointer">
+                <Eye className="mr-3 h-4 w-4 text-primary" />
+                Show All Views
+              </label>
+              <Switch
+                id="admin-show-all-views-desktop"
+                checked={showAllViews}
+                onCheckedChange={setShowAllViews}
+                aria-label="Show views on all listings"
+              />
+            </div>
             <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/sell/autofast') && "bg-accent text-primary")}>
               <Link href="/sell/autofast" className="flex items-center">
                 <ScanLine className="mr-3 h-4 w-4" />

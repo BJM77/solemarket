@@ -60,6 +60,7 @@ import { formatBundleTierBadge } from '@/lib/tier-bundles';
 import { MultiDealSelectionModal } from '@/components/products/MultiDealSelectionModal';
 import { useListingOwnerActions, ListingOwnerEditButton, ListingOwnerDeleteButton, ListingOwnerDeleteDialog } from '@/components/products/ListingOwnerActions';
 import { getSellerMultibuyEligibleItems } from '@/app/actions/marketplace/multibuy-items';
+import { useAdminShowAllViews } from '@/hooks/use-admin-show-all-views';
 
 
 
@@ -306,6 +307,10 @@ export default function ProductCard({
 
   // Super admin check
   const isSuperAdmin = mounted && ((user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email)));
+  const { showAllViews } = useAdminShowAllViews();
+  const isOwner = mounted && Boolean(user?.uid && product.sellerId === user.uid);
+  const showViewsPill = isOwner || (isSuperAdmin && showAllViews);
+  const viewCount = Number(product.views ?? product.uniqueViews ?? 0);
 
   const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -795,6 +800,16 @@ export default function ProductCard({
               {bundleTierBadge && <PhotoCornerBadge text={bundleTierBadge} />}
             </div>
           )}
+          {showViewsPill && (
+            <span
+              className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-sm px-2 py-0.5 text-[10px] sm:text-xs font-bold text-white shadow-md"
+              title={`${viewCount.toLocaleString()} views`}
+              data-testid="listing-views-pill"
+            >
+              <Eye className="h-3 w-3" />
+              {viewCount.toLocaleString()}
+            </span>
+          )}
           <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5">
             {ownerActions.show && (
               <ListingOwnerDeleteButton
@@ -827,7 +842,17 @@ export default function ProductCard({
                 </Button>
               }
             />
-            {mounted && (isSuperAdmin || isAdmin) && (
+            {showViewsPill && (
+            <span
+              className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-sm px-2 py-0.5 text-[10px] sm:text-xs font-bold text-white shadow-md"
+              title={`${viewCount.toLocaleString()} views`}
+              data-testid="listing-views-pill"
+            >
+              <Eye className="h-3 w-3" />
+              {viewCount.toLocaleString()}
+            </span>
+          )}
+          {mounted && (isSuperAdmin || isAdmin) && (
               <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1">
                 {isSuperAdmin && (
                   <EbaySearchModal
@@ -1108,6 +1133,16 @@ export default function ProductCard({
             />
           </div>
 
+          {showViewsPill && (
+            <span
+              className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-sm px-2 py-0.5 text-[10px] sm:text-xs font-bold text-white shadow-md"
+              title={`${viewCount.toLocaleString()} views`}
+              data-testid="listing-views-pill"
+            >
+              <Eye className="h-3 w-3" />
+              {viewCount.toLocaleString()}
+            </span>
+          )}
           {mounted && (isSuperAdmin || isAdmin) && (
             <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
               <div className="flex gap-1 group-hover:opacity-100 opacity-0 transition-opacity">
