@@ -4,6 +4,13 @@ import { Button } from '@/components/ui/button';
 import { AlertTriangle } from 'lucide-react';
 import * as Sentry from '@sentry/nextjs';
 
+const CHUNK_RELOAD_KEY = 'benched:chunk-reload-at';
+
+export function isChunkLoadError(error?: Error | null): boolean {
+    const text = `${error?.name || ''} ${error?.message || ''}`;
+    return /ChunkLoadError|Loading chunk [\w-]+ failed|Loading CSS chunk|Failed to fetch dynamically imported module|error loading dynamically imported module/i.test(text);
+}
+
 interface ErrorBoundaryState {
     hasError: boolean;
     error?: Error;
@@ -24,26 +31,43 @@ export class ErrorBoundary extends React.Component<
 
     componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
         console.error('Error caught by boundary:', error, errorInfo);
-        
+
+        // A deploy replaces the JS chunk files. A page opened before the deploy then fails to load
+        // a lazy chunk (404). One automatic reload fetches the new build; never loop.
+        if (typeof window !== 'undefined' && isChunkLoadError(error)) {
+            try {
+                const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+                if (Date.now() - last > 60_000) {
+                    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+                    window.location.reload();
+                    return;
+                }
+            } catch {
+                // sessionStorage unavailable: fall through to the normal error screen
+            }
+        }
+
         Sentry.captureException(error, {
             extra: {
                 componentStack: errorInfo.componentStack,
             },
         });
 
-        // Log to error tracking service (in production)
+        // Log to error tracking service (in production). The route reads `message` and `context`.
         if (typeof window !== 'undefined') {
             try {
                 fetch('/api/log-error', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        error: error.message,
-                        stack: error.stack,
-                        componentStack: errorInfo.componentStack,
-                        url: window.location.href,
-                        userAgent: navigator.userAgent,
-                        timestamp: new Date().toISOString(),
+                        message: error.message,
+                        context: {
+                            area: 'client-error-boundary',
+                            stack: error.stack?.slice(0, 2000),
+                            componentStack: errorInfo.componentStack?.slice(0, 2000),
+                            url: window.location.href,
+                        },
+                        clientTime: new Date().toISOString(),
                     }),
                 }).catch(console.error);
             } catch (e) {
