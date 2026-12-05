@@ -23,19 +23,25 @@ describe('summarizeCornerInspection', () => {
     expect(summary.listingNote).toBe('');
   });
 
-  it('reports all clean when all 4 corners are marked clean', () => {
+  it('distinguishes quick-marked clean from zoomed self-inspection', () => {
     const state = createInitialCornerState();
     state.topLeft.status = 'clean';
     state.topRight.status = 'clean';
     state.bottomLeft.status = 'clean';
     state.bottomRight.status = 'clean';
 
-    const summary = summarizeCornerInspection(state);
-    expect(summary.inspectedCount).toBe(4);
-    expect(summary.cleanCount).toBe(4);
-    expect(summary.issueCount).toBe(0);
-    expect(summary.summaryLine).toBe('4/4 corners inspected · All clean');
-    expect(summary.listingNote).toContain('All 4 corners checked clean');
+    const unzoomed = summarizeCornerInspection(state);
+    expect(unzoomed.summaryLine).toBe('4/4 corners marked clean');
+    expect(unzoomed.listingNote).toContain('Seller note: All 4 corners marked clean (not individually zoomed)');
+
+    state.topLeft.zoomed = true;
+    state.topRight.zoomed = true;
+    state.bottomLeft.zoomed = true;
+    state.bottomRight.zoomed = true;
+
+    const zoomed = summarizeCornerInspection(state);
+    expect(zoomed.summaryLine).toBe('4/4 corners zoomed & clean');
+    expect(zoomed.listingNote).toContain('Seller self-inspection: All 4 corners zoomed & checked clean');
   });
 
   it('lists specific user-ticked issues per corner', () => {

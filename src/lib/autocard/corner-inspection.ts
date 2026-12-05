@@ -11,6 +11,8 @@ export type CornerIssue = 'whitening' | 'rounding' | 'fraying' | 'ding';
 export interface CornerRecord {
   status: 'uninspected' | 'clean' | 'issue';
   issues: CornerIssue[];
+  /** True only if the seller actually opened the Focus Loupe zoom on this corner. */
+  zoomed?: boolean;
 }
 
 export type CornerInspectionState = Record<CornerId, CornerRecord>;
@@ -110,6 +112,7 @@ export function summarizeCornerInspection(state: CornerInspectionState): CornerI
   let inspectedCount = 0;
   let cleanCount = 0;
   let issueCount = 0;
+  let zoomedCleanCount = 0;
   const issueParts: string[] = [];
 
   for (const meta of CORNERS) {
@@ -117,6 +120,7 @@ export function summarizeCornerInspection(state: CornerInspectionState): CornerI
     if (rec.status === 'clean') {
       inspectedCount++;
       cleanCount++;
+      if (rec.zoomed) zoomedCleanCount++;
     } else if (rec.status === 'issue') {
       inspectedCount++;
       issueCount++;
@@ -139,16 +143,23 @@ export function summarizeCornerInspection(state: CornerInspectionState): CornerI
   }
 
   if (issueCount === 0) {
-    const summaryLine = `${inspectedCount}/4 corners inspected · All clean`;
+    const allZoomed = zoomedCleanCount === inspectedCount;
+    const summaryLine = allZoomed
+      ? `${inspectedCount}/4 corners zoomed & clean`
+      : `${inspectedCount}/4 corners marked clean`;
     const listingNote =
       inspectedCount === 4
-        ? 'Corner inspection: All 4 corners checked clean (no visible whitening, rounding, or dings).'
-        : `Corner inspection: ${inspectedCount}/4 corners checked clean.`;
+        ? allZoomed
+          ? 'Seller self-inspection: All 4 corners zoomed & checked clean (no visible whitening, rounding, or dings).'
+          : 'Seller note: All 4 corners marked clean (not individually zoomed).'
+        : allZoomed
+        ? `Seller self-inspection: ${inspectedCount}/4 corners zoomed & checked clean.`
+        : `Seller note: ${inspectedCount}/4 corners marked clean (not individually zoomed).`;
     return { inspectedCount, cleanCount, issueCount, summaryLine, listingNote };
   }
 
   const summaryLine = `${inspectedCount}/4 corners inspected · ${issueParts.join(' · ')}`;
-  const listingNote = `Corner inspection (${inspectedCount}/4 checked): ${issueParts.join('; ')}.`;
+  const listingNote = `Seller self-inspection (${inspectedCount}/4 checked): ${issueParts.join('; ')}.`;
 
   return { inspectedCount, cleanCount, issueCount, summaryLine, listingNote };
 }

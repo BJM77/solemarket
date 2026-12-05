@@ -77,7 +77,7 @@ export default function CornerLoupePass({ imageUrl, onChange }: CornerLoupePassP
     const nextStatus = prev.status === 'clean' ? 'uninspected' : 'clean';
     updateState({
       ...state,
-      [id]: { status: nextStatus, issues: [] },
+      [id]: { ...prev, status: nextStatus, issues: [] },
     });
   };
 
@@ -88,6 +88,7 @@ export default function CornerLoupePass({ imageUrl, onChange }: CornerLoupePassP
     updateState({
       ...state,
       [id]: {
+        ...prev,
         status: nextIssues.length > 0 ? 'issue' : 'uninspected',
         issues: nextIssues,
       },
@@ -96,11 +97,22 @@ export default function CornerLoupePass({ imageUrl, onChange }: CornerLoupePassP
 
   const markAllClean = () => {
     updateState({
-      topLeft: { status: 'clean', issues: [] },
-      topRight: { status: 'clean', issues: [] },
-      bottomLeft: { status: 'clean', issues: [] },
-      bottomRight: { status: 'clean', issues: [] },
+      topLeft: { ...state.topLeft, status: 'clean', issues: [] },
+      topRight: { ...state.topRight, status: 'clean', issues: [] },
+      bottomLeft: { ...state.bottomLeft, status: 'clean', issues: [] },
+      bottomRight: { ...state.bottomRight, status: 'clean', issues: [] },
     });
+  };
+
+  const openCornerZoom = (id: CornerId) => {
+    const next = focusedCorner === id ? null : id;
+    setFocusedCorner(next);
+    if (next && !state[id].zoomed) {
+      updateState({
+        ...state,
+        [id]: { ...state[id], zoomed: true },
+      });
+    }
   };
 
   const summary = useMemo(() => summarizeCornerInspection(state), [state]);
@@ -265,7 +277,7 @@ export default function CornerLoupePass({ imageUrl, onChange }: CornerLoupePassP
 
                 <button
                   type="button"
-                  onClick={() => setFocusedCorner(focusedCorner === meta.id ? null : meta.id)}
+                  onClick={() => openCornerZoom(meta.id)}
                   className="relative block w-full aspect-square rounded-lg overflow-hidden bg-black border border-border group"
                   title={`Zoom ${meta.label}`}
                 >
