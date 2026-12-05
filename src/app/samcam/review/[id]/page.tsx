@@ -97,9 +97,12 @@ export default function ReviewDetailPage() {
         }
       });
 
-      // 2. Mark import queue status as VERIFIED
+      // 2. Mark import queue status as VERIFIED (strip undefined fields for Firestore)
+      const cleanedItem = Object.fromEntries(
+        Object.entries(item).filter(([, v]) => v !== undefined)
+      );
       await updateDoc(doc(db, "card_imports", item.id), {
-        ...item,
+        ...cleanedItem,
         status: 'VERIFIED',
         updatedAt: Date.now()
       });
