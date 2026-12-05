@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/samcam/lib/firebase";
 import { collection, query, onSnapshot, orderBy } from "firebase/firestore";
+import { CourtReadyChecklist } from "@/components/shoes/CourtReadyChecklist";
 
 export default function ShoeCamDashboard() {
   const { user, loading: authLoading } = useAuth();
@@ -90,7 +91,8 @@ export default function ShoeCamDashboard() {
         </div>
       </header>
 
-      <main className="flex-grow p-4 md:p-8 max-w-7xl mx-auto w-full">
+      <main className="flex-grow p-4 md:p-8 max-w-7xl mx-auto w-full space-y-6">
+        <CourtReadyChecklist />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
            <Card className="bg-primary text-primary-foreground border-none shadow-glow overflow-hidden relative">
             <div className="absolute top-0 right-0 p-4 opacity-10">

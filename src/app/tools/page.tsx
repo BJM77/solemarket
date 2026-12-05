@@ -28,58 +28,61 @@ interface SellerTool {
     color: string;
 }
 
-const SELLER_TOOLS: SellerTool[] = [
+const PRIMARY_TOOLS: SellerTool[] = [
     {
-        title: 'ShoeCam',
-        badge: 'Sneakers',
-        description: 'Snap your basketball sneakers, let AI identify the brand, model, and condition, and push straight to your listings.',
-        bestFor: 'Fast 2nd-hand sneaker listing from your phone',
+        title: 'Snap Shoes',
+        badge: 'ShoeCam',
+        description: 'Snap your basketball sneakers with the 4-shot Court-Ready checklist and let AI fill brand, model, and size.',
+        bestFor: 'Fast 2nd-hand basketball shoe listings from your phone',
         href: '/shoecam',
         icon: Footprints,
         color: 'bg-orange-500',
     },
     {
-        title: 'Autofast – Quick Scan',
-        badge: 'Cards',
-        description: 'Auto-capture straight, cropped front and back card photos. Each card saves as a draft automatically while AI fills details in the background.',
-        bestFor: 'Everyday rapid single-card scanning',
+        title: 'Scan Cards',
+        badge: 'Autofast',
+        description: 'Auto-capture straight front & back card photos, check centering, and let AI draft your listings in the background.',
+        bestFor: 'Rapid basketball card scanning & centering checks',
         href: '/sell/autofast',
         icon: ScanLine,
         color: 'bg-amber-600',
     },
     {
+        title: 'Import from FB',
+        badge: 'Proload',
+        description: 'Screenshot your existing Facebook Marketplace listing and convert it into a live Benched listing in seconds.',
+        bestFor: 'Moving your Facebook Marketplace shoes & cards over',
+        href: '/sell/proload',
+        icon: Sparkles,
+        color: 'bg-emerald-700',
+    },
+];
+
+const ADVANCED_TOOLS: SellerTool[] = [
+    {
         title: 'Fast Bulk',
         badge: 'Batch Cards',
-        description: 'Upload hundreds of card photos at once. We pair front and back images, run AI fill, and create drafts ready to price and publish.',
-        bestFor: 'Listing large stacks from existing photos',
+        description: 'Upload hundreds of card photos at once to pair front/back and draft in bulk.',
+        bestFor: 'Large card stacks already on your device',
         href: '/sell/fast-bulk',
         icon: Upload,
         color: 'bg-blue-600',
     },
     {
-        title: 'Proload',
-        badge: 'Import',
-        description: 'Take a screenshot of an existing Facebook Marketplace listing and let AI convert it into a Benched listing in seconds.',
-        bestFor: 'Moving your Facebook Marketplace inventory over',
-        href: '/sell/proload',
-        icon: Sparkles,
-        color: 'bg-emerald-700',
-    },
-    {
-        title: 'SamCam – Booth Studio',
-        badge: 'Advanced',
-        description: 'Full studio capture workspace with review queues, collection tracking, and batch export for high-volume card booths.',
-        bestFor: 'Dedicated camera booth & team review workflows',
+        title: 'SamCam Booth',
+        badge: 'Studio',
+        description: 'Dedicated camera booth workspace with review queues and batch export.',
+        bestFor: 'High-volume card booths & team workflows',
         href: '/samcam',
         icon: Camera,
         color: 'bg-violet-600',
     },
     {
-        title: 'Research Lab',
-        badge: 'Pricing',
-        description: 'Search recent Australian eBay sold listings with instant Average, Median, Low, and High market comps.',
-        bestFor: 'Checking fair market value before listing',
-        href: '/research',
+        title: "What's It Worth?",
+        badge: 'Comps',
+        description: 'Instant Australian sold comps (Average, Median, Low, High) with 1-click listing.',
+        bestFor: 'Pricing shoes & cards before listing',
+        href: '/value',
         icon: Search,
         color: 'bg-slate-800',
     },
@@ -112,17 +115,17 @@ export default function SellerToolsHubPage() {
     }
 
     return (
-        <div className="container mx-auto max-w-6xl py-8 px-4 space-y-8">
+        <div className="container mx-auto max-w-6xl py-8 px-4 space-y-10">
             <PageHeader
                 title="Seller Tools"
-                description="Choose the fastest workflow to scan, import, price, and list your basketball sneakers and cards."
+                description="Three fast ways to list your basketball shoes and cards on Benched."
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {SELLER_TOOLS.map((tool) => {
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {PRIMARY_TOOLS.map((tool) => {
                     const Icon = tool.icon;
                     return (
-                        <Card key={tool.href} className="flex flex-col justify-between hover:shadow-md transition-shadow">
+                        <Card key={tool.href} className="flex flex-col justify-between border-primary/20 hover:shadow-md transition-shadow">
                             <CardHeader>
                                 <div className="flex items-center justify-between mb-3">
                                     <div className={`p-2.5 rounded-xl text-white ${tool.color}`}>
@@ -132,7 +135,7 @@ export default function SellerToolsHubPage() {
                                         {tool.badge}
                                     </Badge>
                                 </div>
-                                <CardTitle className="text-lg">{tool.title}</CardTitle>
+                                <CardTitle className="text-xl">{tool.title}</CardTitle>
                                 <CardDescription className="text-sm leading-relaxed">
                                     {tool.description}
                                 </CardDescription>
@@ -142,9 +145,9 @@ export default function SellerToolsHubPage() {
                                     <Layers className="h-3.5 w-3.5 shrink-0 text-primary" />
                                     <span><strong>Best for:</strong> {tool.bestFor}</span>
                                 </div>
-                                <Button asChild className="w-full">
+                                <Button asChild className="w-full font-bold">
                                     <Link href={tool.href}>
-                                        Open {tool.title.split(' – ')[0]}
+                                        Open {tool.title}
                                         <ArrowRight className="ml-2 h-4 w-4" />
                                     </Link>
                                 </Button>
@@ -152,6 +155,43 @@ export default function SellerToolsHubPage() {
                         </Card>
                     );
                 })}
+            </div>
+
+            <div className="space-y-4">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+                    More Tools &amp; Pricing
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {ADVANCED_TOOLS.map((tool) => {
+                        const Icon = tool.icon;
+                        return (
+                            <Card key={tool.href} className="flex flex-col justify-between hover:shadow-sm transition-shadow">
+                                <CardHeader className="pb-3">
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className={`p-2 rounded-lg text-white ${tool.color}`}>
+                                            <Icon className="h-4 w-4" />
+                                        </div>
+                                        <Badge variant="outline" className="text-[11px]">
+                                            {tool.badge}
+                                        </Badge>
+                                    </div>
+                                    <CardTitle className="text-base">{tool.title}</CardTitle>
+                                    <CardDescription className="text-xs leading-relaxed">
+                                        {tool.description}
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <Button variant="outline" size="sm" asChild className="w-full">
+                                        <Link href={tool.href}>
+                                            Open {tool.title}
+                                            <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                                        </Link>
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        );
+                    })}
+                </div>
             </div>
         </div>
     );

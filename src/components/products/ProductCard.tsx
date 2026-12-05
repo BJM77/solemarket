@@ -1238,8 +1238,28 @@ export default function ProductCard({
           {tileTitle}
         </h3>
 
-        {isSuperSeller(product) && (
-          <SuperSellerBadge className="text-[8px] px-1 py-0 mt-0.5 self-start" />
+        {(isSuperSeller(product) || product.sellerVerified || Number((product as any).sellerCompletedSales) > 0 || Boolean((product as any).centering?.metrics)) && (
+          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+            {isSuperSeller(product) && (
+              <SuperSellerBadge className="text-[8px] px-1 py-0" />
+            )}
+            {product.sellerVerified && !isSuperSeller(product) && (
+              <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-emerald-700 bg-emerald-500/10 border border-emerald-500/20 rounded px-1 py-0">
+                <BadgeCheck className="h-2.5 w-2.5" />
+                Verified
+              </span>
+            )}
+            {Number((product as any).sellerCompletedSales) > 0 && (
+              <span className="inline-flex items-center text-[9px] font-semibold text-muted-foreground bg-muted rounded px-1 py-0">
+                {(product as any).sellerCompletedSales} sales
+              </span>
+            )}
+            {Boolean((product as any).centering?.metrics) && (
+              <span className="inline-flex items-center text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1 py-0">
+                Centering measured
+              </span>
+            )}
+          </div>
         )}
 
         <div className="flex items-center justify-between gap-2 mt-auto pt-1.5 min-w-0">
