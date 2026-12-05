@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Loader2, Lock, RotateCcw, Ruler, X } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, Lock, RotateCcw, Ruler, ScanSearch, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import CornerLoupePass from './CornerLoupePass';
 import {
   computeCenteringMetrics,
   DEFAULT_CENTERING_FRAME,
@@ -44,6 +45,7 @@ export default function CenteringTool({
     initialMeasurement?.manualOverride ?? false
   );
   const [dragEdge, setDragEdge] = useState<DragEdge>(null);
+  const [activeTab, setActiveTab] = useState<'centering' | 'corners'>('centering');
 
   const runAutoDetect = useCallback(async () => {
     setAnalyzing(true);
@@ -134,8 +136,8 @@ export default function CenteringTool({
         <div>
           <div className="flex items-center gap-2">
             <Ruler className="h-4 w-4 text-primary" />
-            <h3 className="font-bold text-base">Card Centering</h3>
-            {manualOverride && (
+            <h3 className="font-bold text-base">Card Loupe</h3>
+            {activeTab === 'centering' && manualOverride && (
               <Badge variant="secondary" className="text-[10px]">
                 Manual
               </Badge>
@@ -146,17 +148,19 @@ export default function CenteringTool({
           )}
         </div>
         <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={runAutoDetect}
-            disabled={analyzing}
-            title="Re-run auto detection"
-          >
-            <RotateCcw className="h-3.5 w-3.5 mr-1" />
-            Auto
-          </Button>
+          {activeTab === 'centering' && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={runAutoDetect}
+              disabled={analyzing}
+              title="Re-run auto detection"
+            >
+              <RotateCcw className="h-3.5 w-3.5 mr-1" />
+              Auto
+            </Button>
+          )}
           {onClose && (
             <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close">
               <X className="h-4 w-4" />
@@ -164,6 +168,43 @@ export default function CenteringTool({
           )}
         </div>
       </div>
+
+      {/* Pass Switcher: Centering vs 4-Corner Loupe */}
+      <div className="flex items-center gap-1 rounded-xl bg-muted/60 p-1 border border-border" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'centering'}
+          onClick={() => setActiveTab('centering')}
+          className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition-colors ${
+            activeTab === 'centering'
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Ruler className="h-3.5 w-3.5" />
+          Centering
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'corners'}
+          onClick={() => setActiveTab('corners')}
+          className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition-colors ${
+            activeTab === 'corners'
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <ScanSearch className="h-3.5 w-3.5" />
+          Corners (Loupe)
+        </button>
+      </div>
+
+      {activeTab === 'corners' ? (
+        <CornerLoupePass imageUrl={imageUrl} />
+      ) : (
+        <>
 
       {unmeasurableReason && !manualOverride && !analyzing && (
         <div
@@ -323,6 +364,8 @@ export default function CenteringTool({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
