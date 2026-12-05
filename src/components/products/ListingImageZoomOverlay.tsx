@@ -137,30 +137,36 @@ export default function ListingImageZoomOverlay({ open, src, alt, onClose, initi
         <X className="h-6 w-6" strokeWidth={2.5} />
       </button>
 
-      <div className="relative inline-block max-h-[92vh] max-w-[92vw]">
+      <div className="relative inline-block max-h-[78vh] max-w-[84vw]">
         <img
           ref={imageRef}
           src={src}
           alt={alt}
-          className="block max-h-[92vh] max-w-[92vw] select-none object-contain"
+          className="block max-h-[78vh] max-w-[84vw] select-none object-contain"
           style={{ cursor: 'none' }}
           draggable={false}
         />
-        {lens.visible && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute rounded-full border-2 border-white/80 bg-no-repeat shadow-[0_0_25px_rgba(0,0,0,0.6)] ring-4 ring-black/20"
-            style={{
-              width: ZOOM_LENS_SIZE_PX,
-              height: ZOOM_LENS_SIZE_PX,
-              left: lens.x - half,
-              top: lens.y - half,
-              backgroundImage: `url(${src})`,
-              backgroundPosition: `${lens.bgX}% ${lens.bgY}%`,
-              backgroundSize: `${lens.imgW * ZOOM_LENS_SCALE}px ${lens.imgH * ZOOM_LENS_SCALE}px`,
-            }}
-          />
-        )}
+        {lens.visible && (() => {
+          const clampedX = Math.max(0, Math.min(lens.imgW, lens.x));
+          const clampedY = Math.max(0, Math.min(lens.imgH, lens.y));
+          const bgPosX = -(clampedX * ZOOM_LENS_SCALE - half);
+          const bgPosY = -(clampedY * ZOOM_LENS_SCALE - half);
+          return (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute rounded-full border-2 border-white/80 bg-black/95 bg-no-repeat shadow-[0_0_25px_rgba(0,0,0,0.6)] ring-4 ring-black/20"
+              style={{
+                width: ZOOM_LENS_SIZE_PX,
+                height: ZOOM_LENS_SIZE_PX,
+                left: clampedX - half,
+                top: clampedY - half,
+                backgroundImage: `url(${src})`,
+                backgroundPosition: `${bgPosX}px ${bgPosY}px`,
+                backgroundSize: `${lens.imgW * ZOOM_LENS_SCALE}px ${lens.imgH * ZOOM_LENS_SCALE}px`,
+              }}
+            />
+          );
+        })()}
       </div>
     </div>,
     document.body,
