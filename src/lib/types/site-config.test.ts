@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_SITE_CONFIG, mergeSiteConfig, safeColor, siteConfigCss } from './site-config';
+import { DEFAULT_SITE_CONFIG, mergeSiteConfig, refreshStaleMarketplaceCopy, safeColor, siteConfigCss } from './site-config';
 
 describe('site config', () => {
   it('fills new sections into old documents', () => {
@@ -51,3 +51,22 @@ describe('coins are off benched.au', () => {
     expect(c.hero.buttons.map((b) => b.label)).toEqual(['Shop Cards']);
   });
 });
+
+describe('stale marketplace copy', () => {
+  it('replaces known coin-less defaults and leaves custom copy alone', () => {
+    expect(refreshStaleMarketplaceCopy('Buy and sell basketball cards and sneakers.')).toBe(
+      'Buy and sell basketball cards, sneakers and coins.',
+    );
+    expect(refreshStaleMarketplaceCopy("Australia's Basketball Card & Sneaker Marketplace")).toBe(
+      "Australia's Basketball Card, Sneaker & Coin Marketplace",
+    );
+    expect(refreshStaleMarketplaceCopy('Specialising in Perth coins.')).toBe('Specialising in Perth coins.');
+    const merged = mergeSiteConfig({
+      hero: { ...DEFAULT_SITE_CONFIG.hero, subText1: 'Buy and sell basketball cards and sneakers.' },
+      footer: { ...DEFAULT_SITE_CONFIG.footer, tagline: "Australia's Basketball Card & Sneaker Marketplace" },
+    } as any);
+    expect(merged.hero.subText1).toBe('Buy and sell basketball cards, sneakers and coins.');
+    expect(merged.footer.tagline).toBe("Australia's Basketball Card, Sneaker & Coin Marketplace");
+  });
+});
+

@@ -147,6 +147,9 @@ describe('schemaBrand', () => {
     expect(schemaBrand({ title: 'Air Jordan 4 Retro Military Blue' } as any)).toBe('Jordan');
     expect(schemaBrand({ title: '2023 Panini Prizm Chet Holmgren' } as any)).toBe('Panini');
     expect(schemaBrand({ brand: 'Mystery Box', title: 'Mystery Box' } as any)).toBeNull();
+    expect(schemaBrand({ brand: 'Royal Australian Mint' } as any)).toBe('Royal Australian Mint');
+    expect(schemaBrand({ manufacturer: 'The Perth Mint', title: '2022 $2 Coin' } as any)).toBe('The Perth Mint');
+    expect(schemaBrand({ title: 'Tari Eason' } as any)).toBeNull();
   });
 });
 

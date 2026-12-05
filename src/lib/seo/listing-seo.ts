@@ -199,6 +199,11 @@ const MAKERS: Array<[RegExp, string]> = [
   [/^sky ?box\b/i, 'SkyBox'],
   [/^konami\b/i, 'Konami'],
   [/^futera\b/i, 'Futera'],
+  [/^royal australian mint\b/i, 'Royal Australian Mint'],
+  [/^the perth mint\b/i, 'The Perth Mint'],
+  [/^perth mint\b/i, 'The Perth Mint'],
+  [/^the royal mint\b/i, 'The Royal Mint'],
+  [/^royal mint\b/i, 'The Royal Mint'],
   // Panini product lines often entered without the maker.
   [/^(donruss|prizm|select|mosaic|hoops|optic|contenders|national treasures|flawless|immaculate|revolution|chronicles|court kings|spectra|obsidian)\b/i, 'Panini'],
   [/^new balance\b/i, 'New Balance'],

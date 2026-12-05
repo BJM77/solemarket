@@ -93,6 +93,8 @@ const nextConfig = {
     return [
       // www -> benched.au and basketball pages on the coins/Pokémon hosts (src/config/edge-routing.js).
       ...edgeRouting.storefrontHostRedirects(),
+      // Coin and TCG filter redirects that used to run in middleware (/browse, /search, /cards).
+      ...edgeRouting.mainHostQueryRedirects(),
       // Routes that previously fell through to the generic category template.
       // Retired scanner tools (consolidated into Fast Bulk / Autofast).
       { source: '/scan', destination: '/sell/fast-bulk', permanent: true },
@@ -125,6 +127,9 @@ const nextConfig = {
       { source: '/brand/pokemon', destination: '/pokemon', permanent: true },
       { source: '/brand/magic-the-gathering', destination: '/pokemon', permanent: true },
       { source: '/cards/pokemon-151-english-booster-boxes', destination: '/pokemon', permanent: true },
+      // Common typo for /pokemon.
+      { source: '/pokmon', destination: '/pokemon', permanent: true },
+      { source: '/pokmon/:path*', destination: '/pokemon/:path*', permanent: true },
     ];
   },
   async headers() {

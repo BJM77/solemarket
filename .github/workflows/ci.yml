@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v4
@@ -34,8 +34,10 @@ jobs:
       
       # Repo has no Firebase Actions secrets; fall back to dummy public config so the
       # client boots in e2e (otherwise every page hits the global error boundary).
+      # npm run build uses 3072 MB; that has been OOMing on this runner, so give verify more heap
+      # (e2e-flows keeps 3072 because the Firebase emulators share the machine).
       - name: Build
-        run: npm run build
+        run: NODE_OPTIONS=--max-old-space-size=6144 npx next build
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY || 'ci-dummy-api-key' }}
           NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'ci-dummy-project' }}

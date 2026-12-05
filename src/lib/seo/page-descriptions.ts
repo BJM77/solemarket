@@ -74,12 +74,12 @@ export function browseAllDescription(q?: string, category?: string): string {
     return fitMetaDescription(`Listings matching “${query}” in ${cat} from Australian sellers on Benched. ${PAY_CLOSE}`);
   }
   if (query) {
-    return fitMetaDescription(`Listings matching “${query}” from Australian sellers on Benched, including basketball cards and sneakers. ${PAY_CLOSE}`);
+    return fitMetaDescription(`Listings matching “${query}” from Australian sellers on Benched, including basketball cards, sneakers and coins. ${PAY_CLOSE}`);
   }
   if (cat) {
     return fitMetaDescription(`Shop ${cat} on Benched from Australian sellers. ${PAY_CLOSE}`);
   }
-  return fitMetaDescription(`Browse basketball cards and sneakers on Benched from Australian sellers. ${PAY_CLOSE}`);
+  return fitMetaDescription(`Browse basketball cards, sneakers and coins on Benched from Australian sellers. ${PAY_CLOSE}`);
 }
 
 export function browsePokemonDescription(q?: string): string {

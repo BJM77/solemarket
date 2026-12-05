@@ -148,7 +148,7 @@ export const brandConfig: BrandConfig = {
         ),
         tagline: getEnv(
             'NEXT_PUBLIC_COMPANY_TAGLINE',
-            'Buy and sell basketball sneakers and cards.'
+            'Buy and sell basketball cards, sneakers and coins.'
         ),
         foundedYear: getEnvNumber('COMPANY_FOUNDED_YEAR', 2024),
     },

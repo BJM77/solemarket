@@ -19,17 +19,17 @@ const matcher = new RegExp(getMiddlewareMatchers(middlewareConfig.matcher as any
 const runsMiddleware = (path: string) => matcher.test(path);
 
 /** First config rule matching (path, headers), with its destination filled in, as Next applies it. */
-function firstRule(rules: Rule[], path: string, headers: Record<string, string>) {
+function firstRule(rules: Rule[], path: string, headers: Record<string, string>, query: Record<string, string> = {}) {
   for (const rule of rules) {
     const params = getPathMatch(rule.source, { removeUnnamedParams: true })(path);
     if (!params) continue;
-    const hasParams = matchHas({ headers } as any, {}, rule.has, rule.missing);
+    const hasParams = matchHas({ headers, query } as any, query, rule.has, rule.missing);
     if (!hasParams) continue;
     if (!rule.destination) return { rule };
     const { newUrl, parsedDestination } = prepareDestination({
       appendParamsToQuery: true, destination: rule.destination, params: { ...params, ...hasParams }, query: {},
     } as any);
-    const origin = parsedDestination.hostname ? `${parsedDestination.protocol}//${parsedDestination.hostname}` : '';
+    const origin = parsedDestination.hostname ? `${parsedDestination.protocol}//${parsedDestination.hostname}${parsedDestination.port ? `:${parsedDestination.port}` : ''}` : '';
     const qs = new URLSearchParams(parsedDestination.query as any).toString();
     return { rule, url: `${origin}${newUrl}${qs ? `?${qs}` : ''}` };
   }
@@ -52,12 +52,13 @@ const SKIPPED = [
   '/guides/how-to-spot-fakes', '/journal', '/journal/some-post', '/cards/chet-holmgren-panini/AbC123',
   '/shoes/nike-dunk-low/XyZ789', '/coins/2023-coin/jfg1MNbwSkdLTzGvFMMv', '/cards/wembanyama-rookie', '/shoes/jordan-1',
   '/players', '/players/victor-wembanyama', '/sets', '/sets/2023-24-panini-prizm-basketball',
+  '/browse', '/cards', '/shoes', '/coins', '/pokemon', '/pokemon/x/y', '/multibuy', '/wtb',
 ];
 const KEPT = [
-  '/cards', '/shoes', '/coins', '/pokemon', '/pokemon/x/y', '/browse', '/multibuy', '/cards/page/2', '/shoes/page/3',
-  '/cards/page', '/coins/browse', '/coins/sell', '/coins/sell/x', '/admin', '/admin/x', '/sell', '/sell/dashboard',
+  '/cards/page/2', '/shoes/page/3',
+  '/cards/page', '/coins/browse', '/coins/sell', '/coins/sell/x', '/pokemon/sell', '/admin', '/admin/x', '/sell', '/sell/dashboard',
   '/seller/abc', '/sign-in', '/checkout', '/cart', '/profile', '/product/abc', '/sitemap.xml', '/robots.txt',
-  '/helpers', '/about-us', '/playersx', '/settings', '/sets-and-more', '/cards/a/b/c', '/messages', '/orders', '/wtb', '/monitoring', '/collection', '/collection/abc', '/collection/sets', '/collection/sets/2023-24-panini-prizm', '/wants',
+  '/helpers', '/about-us', '/playersx', '/settings', '/sets-and-more', '/cards/a/b/c', '/messages', '/orders', '/monitoring', '/collection', '/collection/abc', '/collection/sets', '/collection/sets/2023-24-panini-prizm', '/wants',
 ];
 
 describe('middleware matcher', () => {
@@ -89,6 +90,23 @@ describe('middleware matcher', () => {
     expect(edge.PUBLIC_CACHE_CONTROL).toBe('public, s-maxage=300, stale-while-revalidate=600');
   });
 
+  it('sends coin and TCG filters on the main host to the right storefront', () => {
+    const rules = edge.mainHostQueryRedirects();
+    const host = { host: 'benched.au' };
+    expect(firstRule(rules, '/browse', host, { category: 'Coins' })?.url).toBe('/coins/browse');
+    expect(firstRule(rules, '/browse', host, { category: 'Bullion' })?.url).toBe('/coins/browse');
+    expect(firstRule(rules, '/search', host, { subCategory: 'Australian Coins' })?.url).toBe('/coins/browse');
+    expect(firstRule(rules, '/browse', host, { subCategory: 'Pokemon' })?.url).toBe('/pokemon');
+    expect(firstRule(rules, '/cards', host, { subCategory: 'Yu-Gi-Oh!' })?.url).toBe('/pokemon');
+    expect(firstRule(rules, '/browse', host, { subCategory: 'Magic: The Gathering' })?.url).toBe('/pokemon');
+    expect(firstRule(rules, '/browse', host, { subCategory: 'MTG' })?.url).toBe('/pokemon');
+    // A bare "Magic" must not leave the basketball site (Orlando Magic / Magic Johnson).
+    expect(firstRule(rules, '/browse', host, { subCategory: 'Magic' })).toBeNull();
+    expect(firstRule(rules, '/browse', host, { category: 'Sneakers' })).toBeNull();
+    expect(firstRule(rules, '/browse', { host: 'pokemon.benched.au' }, { category: 'Coins' })).toBeNull();
+    expect(firstRule(rules, '/browse', { host: 'coins.benched.au' }, { category: 'Coins' })).toBeNull();
+  });
+
   it('noindexes filtered URLs on the skipped pages, like middleware', () => {
     expect(firstRule(edge.filterNoindexHeaderRules(), '/cards/wembanyama-rookie', { host: 'benched.au' })).toBeNull();
     const r = edge.filterNoindexHeaderRules().find((x: Rule) => x.source.startsWith('/:section(cards|shoes)/') && x.has?.[0].key === 'sort');
@@ -107,11 +125,16 @@ describe('storefront hosts on the pages middleware skips', () => {
     }
   }
 
-  it('serves the local test hosts too (rewrites only; redirects need the live origin)', () => {
+  it('serves the local test hosts too (rewrites, plus e2e redirects on port 9007)', () => {
     expect(configRoute('/', 'pokemon.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/pokemon' });
+    expect(configRoute('/browse', 'pokemon.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/pokemon' });
     expect(configRoute('/cards/e2e-bronze-card-1/e2e-bronze-1', 'pokemon.localhost:9007', true))
       .toEqual({ type: 'rewrite', pathname: '/pokemon/e2e-bronze-card-1/e2e-bronze-1' });
+    expect(configRoute('/shoes', 'pokemon.localhost:9007', true)).toEqual({ type: 'redirect', url: 'http://localhost:9007/shoes' });
     expect(configRoute('/', 'coins.localhost:9017')).toEqual({ type: 'rewrite', pathname: '/coins' });
+    expect(configRoute('/', 'coins.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/coins' });
+    expect(configRoute('/browse', 'coins.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/coins/browse' });
+    expect(configRoute('/shoes', 'coins.localhost:9007', true)).toEqual({ type: 'redirect', url: 'http://localhost:9007/shoes' });
   });
 
   it('leaves benched.au alone and sends www to the apex', () => {
