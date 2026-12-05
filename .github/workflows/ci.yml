@@ -34,8 +34,9 @@ jobs:
       
       # Repo has no Firebase Actions secrets; fall back to dummy public config so the
       # client boots in e2e (otherwise every page hits the global error boundary).
-      # npm run build uses 3072 MB; that has been OOMing on this runner, so give verify more heap
-      # (e2e-flows keeps 3072 because the Firebase emulators share the machine).
+      # npm run build uses 3072 MB and has been OOMing on this runner, so give
+      # verify a 6144 MB heap. e2e-flows uses the same heap plus swap and a
+      # capped emulator JVM, because those processes share the machine.
       - name: Build
         run: NODE_OPTIONS=--max-old-space-size=6144 npx next build
         env:
@@ -82,6 +83,9 @@ jobs:
       FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
       FIREBASE_STORAGE_EMULATOR_HOST: 127.0.0.1:9199
       GCLOUD_PROJECT: demo-benched
+      # Keep the emulator JVM small so the Next.js build can use a larger heap
+      # on the 7 GB GitHub-hosted runner.
+      JAVA_TOOL_OPTIONS: -Xmx512m
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -108,8 +112,20 @@ jobs:
         run: node --test e2e/rules/products-price-rules-check.mjs && node --test e2e/rules/collection-rules-check.mjs && node --test e2e/rules/wants-rules-check.mjs
       - name: Seed emulators
         run: node e2e/flows/seed.mjs
+      # npm run build uses a 3072 MB heap and has been aborting here with
+      # "JavaScript heap out of memory" (exit 134) while the emulators are up.
+      # Verify already builds with 6144 MB and succeeds; give this job the same
+      # heap, cap the JVM above, and add 4 GB of swap so both fit on the runner.
+      - name: Add swap for the Next.js build
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
       - name: Build (emulator config)
-        run: npm run build
+        run: NODE_OPTIONS=--max-old-space-size=6144 npx next build
       - run: npx playwright install --with-deps chromium
       - name: Run flows against emulators
         run: npx playwright test e2e/flows --project chromium
