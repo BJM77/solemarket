@@ -28,6 +28,7 @@ import { cn } from "@/samcam/lib/utils";
 import { doc, getDoc, updateDoc, deleteDoc, collection, addDoc } from "firebase/firestore";
 import { CardImport } from "@/samcam/lib/types";
 import { useAuth } from "@/app/samcam/auth-provider";
+import { searchEbaySoldListings } from "@/app/actions/system/ebay";
 
 export default function ReviewDetailPage() {
   const { id } = useParams();
@@ -35,9 +36,57 @@ export default function ReviewDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaveLoading] = useState(false);
   const [scanningAi, setScanningAi] = useState(false);
+  const [compsLoading, setCompsLoading] = useState(false);
+  const [compsChecked, setCompsChecked] = useState(false);
+  const [compsStats, setCompsStats] = useState<{
+    count: number;
+    avg: number;
+    median: number;
+    low: number;
+    high: number;
+  } | null>(null);
   const router = useRouter();
   const { toast } = useToast();
   const { user } = useAuth();
+
+  const handleFetchComps = async () => {
+    if (!item) return;
+    const queryStr = [item.year, item.manufacturer, item.setName, item.cardName, item.cardNumber]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    if (!queryStr) return;
+
+    setCompsLoading(true);
+    setCompsChecked(true);
+    try {
+      const results = await searchEbaySoldListings(queryStr);
+      const prices = (results || [])
+        .map((r) => Number(r.price))
+        .filter((p) => Number.isFinite(p) && p > 0)
+        .sort((a, b) => a - b);
+
+      if (prices.length === 0) {
+        setCompsStats(null);
+      } else {
+        const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
+        const mid = Math.floor(prices.length / 2);
+        const median =
+          prices.length % 2 === 0 ? (prices[mid - 1] + prices[mid]) / 2 : prices[mid];
+        setCompsStats({
+          count: prices.length,
+          avg,
+          median,
+          low: prices[0],
+          high: prices[prices.length - 1],
+        });
+      }
+    } catch {
+      setCompsStats(null);
+    } finally {
+      setCompsLoading(false);
+    }
+  };
 
   useEffect(() => {
     async function loadItem() {
@@ -222,84 +271,92 @@ export default function ReviewDetailPage() {
                <CardTitle className="text-[10px] font-black uppercase tracking-widest text-orange-700">Capture QC Report</CardTitle>
              </CardHeader>
              <CardContent className="px-4 pb-3">
-               <div className="flex gap-6">
-                  <div>
-                    <p className="text-[8px] font-bold text-orange-700 uppercase">Sharpness</p>
-                    <p className="text-sm font-black text-orange-700">{item.qualityReport?.front?.blurScore}px Edge</p>
-                  </div>
-                  <div>
-                    <p className="text-[8px] font-bold text-orange-700 uppercase">Luminance</p>
-                    <p className="text-sm font-black text-orange-700">{item.qualityReport?.front?.brightnessScore} nits</p>
-                  </div>
-                  <div className="flex-grow flex justify-end items-center">
-                    <Badge className="bg-green-600 font-black text-[8px] uppercase border-none text-white">QC PASSED</Badge>
-                  </div>
-               </div>
+               {item.qualityReport?.front?.blurScore != null || item.qualityReport?.front?.brightnessScore != null ? (
+                 <div className="flex gap-6">
+                    <div>
+                      <p className="text-[8px] font-bold text-orange-700 uppercase">Sharpness</p>
+                      <p className="text-sm font-black text-orange-700">
+                        {item.qualityReport?.front?.blurScore != null ? `${Math.round(item.qualityReport.front.blurScore)} px Edge` : 'N/A'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[8px] font-bold text-orange-700 uppercase">Luminance</p>
+                      <p className="text-sm font-black text-orange-700">
+                        {item.qualityReport?.front?.brightnessScore != null ? `${Math.round(item.qualityReport.front.brightnessScore)} nits` : 'N/A'}
+                      </p>
+                    </div>
+                    <div className="flex-grow flex justify-end items-center">
+                      <Badge className="bg-green-600 font-black text-[8px] uppercase border-none text-white">QC RECORDED</Badge>
+                    </div>
+                 </div>
+               ) : (
+                 <p className="text-xs text-muted-foreground">No capture QC telemetry recorded for this scan.</p>
+               )}
              </CardContent>
            </Card>
 
             <Card className="border-emerald-500/25 bg-emerald-950/10 shadow-sm text-white">
-              <CardHeader className="py-3 px-4 flex flex-row items-center justify-between">
-                <CardTitle className="text-[10px] font-black uppercase tracking-widest text-emerald-700">TCGPlayer / eBay Live Price Index</CardTitle>
-                <Badge className="bg-emerald-600 font-bold text-[8px] uppercase tracking-wide border-none text-white">Live</Badge>
+              <CardHeader className="py-3 px-4 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-[10px] font-black uppercase tracking-widest text-emerald-700">
+                  eBay AU Sold Comps
+                </CardTitle>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={compsLoading}
+                  onClick={handleFetchComps}
+                  className="h-7 text-[10px] font-bold"
+                >
+                  {compsLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                  {compsChecked ? 'Refresh Comps' : 'Fetch AU Comps'}
+                </Button>
               </CardHeader>
-              <CardContent className="px-4 pb-4 space-y-4">
-                <div className="flex justify-between items-end">
-                  <div>
-                    <span className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block">Suggested Retail (Raw NM)</span>
-                    <span className="text-2xl font-black text-foreground">${item.price || 49.99}</span>
-                  </div>
-                  <Button 
-                    size="sm"
-                    className="h-7 text-[9px] font-black uppercase bg-emerald-600 text-white hover:bg-emerald-700 border-none"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setItem({ ...item, price: item.price || 49.99 });
-                    }}
-                  >
-                    Apply Suggestion
-                  </Button>
-                </div>
-
-                {/* SVG Trend Sparkline */}
-                <div className="h-16 w-full bg-background border border-border rounded-lg p-1.5 flex items-center relative overflow-hidden">
-                  <div className="absolute top-2 left-2 text-[8px] font-bold text-muted-foreground uppercase">30-Day Trend</div>
-                  <svg className="w-full h-full" viewBox="0 0 300 60" preserveAspectRatio="none">
-                    <defs>
-                      <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.25"/>
-                        <stop offset="100%" stopColor="#10b981" stopOpacity="0.0"/>
-                      </linearGradient>
-                    </defs>
-                    <path 
-                      d="M 0 50 Q 50 48, 100 42 T 200 20 T 300 12 L 300 60 L 0 60 Z" 
-                      fill="url(#chartGrad)" 
-                    />
-                    <path 
-                      d="M 0 50 Q 50 48, 100 42 T 200 20 T 300 12" 
-                      fill="none" 
-                      stroke="#10b981" 
-                      strokeWidth="2.5" 
-                      strokeLinecap="round" 
-                    />
-                    <circle cx="300" cy="12" r="4" fill="#10b981" />
-                  </svg>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-background border border-border rounded p-1.5">
-                    <span className="text-[7px] text-muted-foreground uppercase font-bold block">eBay Avg</span>
-                    <span className="text-[10px] font-black text-foreground">${Math.round((item.price || 49.99) * 0.9 * 100) / 100}</span>
-                  </div>
-                  <div className="bg-background border border-border rounded p-1.5">
-                    <span className="text-[7px] text-muted-foreground uppercase font-bold block">Low Tier</span>
-                    <span className="text-[10px] font-black text-foreground">${Math.round((item.price || 49.99) * 0.75 * 100) / 100}</span>
-                  </div>
-                  <div className="bg-background border border-border rounded p-1.5">
-                    <span className="text-[7px] text-muted-foreground uppercase font-bold block">PSA 10 Est</span>
-                    <span className="text-[10px] font-black text-emerald-700">${Math.round((item.price || 49.99) * 3.5 * 100) / 100}</span>
-                  </div>
-                </div>
+              <CardContent className="px-4 pb-4 space-y-3">
+                {compsStats ? (
+                  <>
+                    <div className="flex justify-between items-end gap-2">
+                      <div>
+                        <span className="text-[8px] font-black text-muted-foreground uppercase tracking-wider block">
+                          Median Sold ({compsStats.count} AU comps)
+                        </span>
+                        <span className="text-2xl font-black text-foreground">
+                          ${compsStats.median.toFixed(2)}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-[9px] font-black uppercase bg-emerald-600 text-white hover:bg-emerald-700 border-none"
+                        onClick={() => setItem({ ...item, price: Math.round(compsStats.median) })}
+                      >
+                        Apply Median
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-background border border-border rounded p-1.5">
+                        <span className="text-[7px] text-muted-foreground uppercase font-bold block">Average</span>
+                        <span className="text-[10px] font-black text-foreground">${compsStats.avg.toFixed(2)}</span>
+                      </div>
+                      <div className="bg-background border border-border rounded p-1.5">
+                        <span className="text-[7px] text-muted-foreground uppercase font-bold block">Low</span>
+                        <span className="text-[10px] font-black text-foreground">${compsStats.low.toFixed(2)}</span>
+                      </div>
+                      <div className="bg-background border border-border rounded p-1.5">
+                        <span className="text-[7px] text-muted-foreground uppercase font-bold block">High</span>
+                        <span className="text-[10px] font-black text-emerald-700">${compsStats.high.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </>
+                ) : compsChecked && !compsLoading ? (
+                  <p className="text-xs text-muted-foreground">
+                    No recent eBay AU sold matches found for this card. Set your price manually below.
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Click &ldquo;Fetch AU Comps&rdquo; to pull real Australian sold prices for this card.
+                  </p>
+                )}
               </CardContent>
             </Card>
          </div>
