@@ -207,11 +207,12 @@ export const config = {
      * (sitemap.xml and robots.txt do reach middleware: the coins host serves its own.)
      *
      * Also skipped, so Firebase App Hosting's CDN may cache them (it never caches a route
-     * middleware matches): the homepage, the info pages and listing/topic pages. They need no
+     * middleware matches): the homepage, the info pages, listing/topic pages, and the public
+     * section indexes (/browse, /cards, /shoes, /coins, /pokemon, /multibuy, /wtb). They need no
      * sign-in check; their headers, www redirect and storefront-host routing are in
      * next.config.js via src/config/edge-routing.js. Keep this list in sync with that file
      * (src/config/edge-routing.test.ts checks it).
      */
-    '/((?!$|api|_next/static|_next/image|favicon.ico|(?:help|terms|privacy|about|contact|dmca|report-infringement|prohibited-items|safety-tips|authenticity|size-guide|how-it-works|drops|card-drops|guides|journal|players|sets)(?:/|$)|(?:cards|shoes|coins)/(?!page/|sell/)[^/]+/[^/]+/?$|(?:cards|shoes)/(?!page/?$)[^/]+/?$).*)',
+    '/((?!$|api|_next/static|_next/image|favicon.ico|browse(?:/)?$|multibuy(?:/)?$|wtb(?:/)?$|(?:cards|shoes|coins|pokemon)/?$|(?:help|terms|privacy|about|contact|dmca|report-infringement|prohibited-items|safety-tips|authenticity|size-guide|how-it-works|drops|card-drops|guides|journal|players|sets)(?:/|$)|(?:cards|shoes|coins|pokemon)/(?!page/|sell/)[^/]+/[^/]+/?$|(?:cards|shoes)/(?!page/?$)[^/]+/?$).*)',
   ],
 };

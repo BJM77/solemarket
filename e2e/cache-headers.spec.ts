@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Public pages skip middleware so Firebase App Hosting's CDN can cache them (src/config/edge-routing.js).
 test('public pages are CDN-cacheable and keep the security headers', async ({ request }) => {
-  for (const p of ['/', '/help', '/contact']) {
+  for (const p of ['/', '/help', '/contact', '/browse', '/shoes', '/cards', '/coins', '/pokemon', '/multibuy', '/wtb']) {
     const res = await request.get(p);
     expect(res.headers()['cache-control'], p).toBe('public, s-maxage=300, stale-while-revalidate=600');
     expect(res.headers()['content-security-policy'], p).toContain("frame-ancestors 'none'");

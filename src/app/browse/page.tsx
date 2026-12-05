@@ -29,7 +29,7 @@ export async function generateMetadata({
   const q = typeof resolvedParams.q === 'string' ? resolvedParams.q : '';
   const category = typeof resolvedParams.category === 'string' ? resolvedParams.category : '';
 
-  let title = 'Shop Basketball Cards & Sneakers';
+  let title = 'Shop Basketball Cards, Sneakers & Coins';
   const description = browseAllDescription(q, category);
 
   if (q && category) {
@@ -147,7 +147,7 @@ export default async function BrowsePage({
         <div className="container mx-auto px-4 mt-24 pt-16 border-t border-slate-100 dark:border-white/5 max-w-4xl">
             <h2 className="text-3xl font-black uppercase mb-6 tracking-tight">The Benched Lineup: Australia&apos;s Premier Marketplace</h2>
             <p className="text-lg text-muted-foreground leading-relaxed mb-6">
-                Explore the full lineup of authentic sneakers and collector cards on Benched. Our marketplace is designed specifically for the Australian hobby community, offering a secure peer-to-peer platform where buyers and sellers can trade with confidence. From deadstock grails and performance basketball shoes to PSA-graded trading cards, our selection is curated by local enthusiasts.
+                Explore the full lineup of authentic sneakers, collector cards and coins on Benched. Our marketplace is designed specifically for the Australian hobby community, offering a secure peer-to-peer platform where buyers and sellers can trade with confidence. From deadstock grails and performance basketball shoes to PSA-graded trading cards and rare coins, our selection is curated by local enthusiasts.
             </p>
             <p className="text-lg text-muted-foreground leading-relaxed">
                 By eliminating seller fees and letting buyers pay sellers directly by PayID or cash on pickup, Benched provides the most transparent way to upgrade your collection. Based in Perth and serving all of Australia, we pride ourselves on being the fastest and safest secondary market for the modern collector.

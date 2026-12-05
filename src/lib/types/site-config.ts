@@ -123,7 +123,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   hero: {
     h1TitleLine1: "AUSTRALIA'S PREMIER",
     h1TitleLine2: 'MARKETPLACE.',
-    subText1: 'Buy and sell basketball sneakers and cards.',
+    subText1: 'Buy and sell basketball cards, sneakers and coins.',
     subText2: '',
     buttons: [
       { id: '1', label: 'Shop Sneakers', href: '/shoes', bgColor: '#f26c0d', textColor: '#ffffff' },
@@ -183,7 +183,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     }
   ],
   footer: {
-    tagline: 'Buy and sell basketball sneakers and cards',
+    tagline: 'Buy and sell basketball cards, sneakers and coins',
     copyright: '',
     showNewsletter: true,
     columns: [
@@ -235,11 +235,45 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   announcement: { enabled: false, text: '', href: '', bgColor: '#f26c0d', textColor: '#ffffff' },
 };
 
+/**
+ * Saved site_config in Firestore still has older marketplace wording that
+ * leaves coins out. Replace only those known default phrases so the live
+ * homepage and footer mention coins without a database write. Custom copy is left alone.
+ */
+const STALE_MARKETPLACE_COPY: Record<string, string> = {
+  'Buy and sell basketball sneakers and cards.': 'Buy and sell basketball cards, sneakers and coins.',
+  'Buy and sell basketball sneakers and cards': 'Buy and sell basketball cards, sneakers and coins',
+  'Buy and sell basketball cards and sneakers.': 'Buy and sell basketball cards, sneakers and coins.',
+  'Buy and sell basketball cards and sneakers': 'Buy and sell basketball cards, sneakers and coins',
+  "Australia's Basketball Card & Sneaker Marketplace": "Australia's Basketball Card, Sneaker & Coin Marketplace",
+  'Benched | Basketball Cards & Sneakers Australia': 'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia',
+  "Australia's marketplace for basketball cards and sneakers. Buy and sell NBA cards, graded slabs and basketball shoes from Australian collectors.": "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash.",
+};
+
+export function refreshStaleMarketplaceCopy(value: string | undefined | null): string {
+  if (!value) return value as string;
+  const normalised = value.replace(/\u2019/g, "'");
+  return STALE_MARKETPLACE_COPY[normalised] ?? value;
+}
+
+function withRefreshedMarketplaceCopy(c: SiteConfig): SiteConfig {
+  return {
+    ...c,
+    hero: { ...c.hero, subText1: refreshStaleMarketplaceCopy(c.hero.subText1) || c.hero.subText1 },
+    footer: { ...c.footer, tagline: refreshStaleMarketplaceCopy(c.footer.tagline) || c.footer.tagline },
+    seo: {
+      ...c.seo,
+      defaultTitle: refreshStaleMarketplaceCopy(c.seo.defaultTitle) || c.seo.defaultTitle,
+      defaultDescription: refreshStaleMarketplaceCopy(c.seo.defaultDescription) || c.seo.defaultDescription,
+    },
+  };
+}
+
 /** Fill any missing keys from defaults (older documents predate the newer sections). */
 export function mergeSiteConfig(data: Partial<SiteConfig> | null | undefined): SiteConfig {
   const d = DEFAULT_SITE_CONFIG;
-  if (!data) return d;
-  return withoutCoinLinks({
+  if (!data) return withRefreshedMarketplaceCopy(d);
+  return withRefreshedMarketplaceCopy(withoutCoinLinks({
     branding: { ...d.branding, ...(data.branding || {}) },
     hero: { ...d.hero, ...(data.hero || {}) },
     sections: data.sections?.length ? data.sections : d.sections,
@@ -254,7 +288,7 @@ export function mergeSiteConfig(data: Partial<SiteConfig> | null | undefined): S
     },
     announcement: { ...d.announcement, ...(data.announcement || {}) },
     ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}),
-  });
+  }));
 }
 
 /**

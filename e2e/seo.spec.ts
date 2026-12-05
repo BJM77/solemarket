@@ -77,6 +77,12 @@ test('/log and /cart redirect to real pages', async ({ request }) => {
   expect(cart.headers()['location']).toMatch(/\/checkout$/);
 });
 
+test('/pokmon permanently redirects to /pokemon', async ({ request }) => {
+  const res = await request.get('/pokmon', { maxRedirects: 0 });
+  expect(res.status()).toBe(308);
+  expect(res.headers()['location']).toMatch(/\/pokemon\/?$/);
+});
+
 for (const path of ['/contact', '/how-it-works', '/wtb', '/drops', '/card-drops']) {
   test(`${path} has a self canonical`, async ({ page }) => {
     await page.goto(path, { waitUntil: 'domcontentloaded' });

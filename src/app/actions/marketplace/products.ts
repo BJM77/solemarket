@@ -520,15 +520,11 @@ export const getActiveProducts = unstable_cache(
 export const getActiveListingCount = unstable_cache(
     async (): Promise<number> => {
         try {
-            // The live catalog is small enough to filter in memory so TCG and
-            // coin listings are not counted on the basketball homepage.
+            // Live count of every available listing, including Pokémon/TCG and coins.
             const snapshot = await firestoreDb.collection('products')
                 .where('status', '==', 'available')
                 .get();
-            return snapshot.docs.filter((doc: any) => {
-                const data = { id: doc.id, ...doc.data() };
-                return !isPokemonListing(data) && !isCoinListing(data);
-            }).length;
+            return snapshot.size;
         } catch (error: any) {
             console.error(`[getActiveListingCount] Error: ${error.message}`);
             return 0;
