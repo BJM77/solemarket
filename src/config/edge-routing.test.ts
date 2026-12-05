@@ -29,7 +29,7 @@ function firstRule(rules: Rule[], path: string, headers: Record<string, string>,
     const { newUrl, parsedDestination } = prepareDestination({
       appendParamsToQuery: true, destination: rule.destination, params: { ...params, ...hasParams }, query: {},
     } as any);
-    const origin = parsedDestination.hostname ? `${parsedDestination.protocol}//${parsedDestination.hostname}` : '';
+    const origin = parsedDestination.hostname ? `${parsedDestination.protocol}//${parsedDestination.hostname}${parsedDestination.port ? `:${parsedDestination.port}` : ''}` : '';
     const qs = new URLSearchParams(parsedDestination.query as any).toString();
     return { rule, url: `${origin}${newUrl}${qs ? `?${qs}` : ''}` };
   }
@@ -125,11 +125,16 @@ describe('storefront hosts on the pages middleware skips', () => {
     }
   }
 
-  it('serves the local test hosts too (rewrites only; redirects need the live origin)', () => {
+  it('serves the local test hosts too (rewrites, plus e2e redirects on port 9007)', () => {
     expect(configRoute('/', 'pokemon.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/pokemon' });
+    expect(configRoute('/browse', 'pokemon.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/pokemon' });
     expect(configRoute('/cards/e2e-bronze-card-1/e2e-bronze-1', 'pokemon.localhost:9007', true))
       .toEqual({ type: 'rewrite', pathname: '/pokemon/e2e-bronze-card-1/e2e-bronze-1' });
+    expect(configRoute('/shoes', 'pokemon.localhost:9007', true)).toEqual({ type: 'redirect', url: 'http://localhost:9007/shoes' });
     expect(configRoute('/', 'coins.localhost:9017')).toEqual({ type: 'rewrite', pathname: '/coins' });
+    expect(configRoute('/', 'coins.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/coins' });
+    expect(configRoute('/browse', 'coins.localhost:9007', true)).toEqual({ type: 'rewrite', pathname: '/coins/browse' });
+    expect(configRoute('/shoes', 'coins.localhost:9007', true)).toEqual({ type: 'redirect', url: 'http://localhost:9007/shoes' });
   });
 
   it('leaves benched.au alone and sends www to the apex', () => {

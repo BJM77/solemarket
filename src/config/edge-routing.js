@@ -55,6 +55,26 @@ function forHost(hostRe, rule) {
 
 const infoPagesSource = (pages) => `/:page(${pages.join('|')})/:rest*`;
 
+
+// e2e and local next start use localhost:9007 (playwright.config.ts). Next can't interpolate
+// a port into a redirect origin, so only this port is mirrored here; live hosts use MAIN_ORIGIN.
+const LOCAL_E2E_ORIGIN = 'http://localhost:9007';
+function localE2eConditions(prefix) {
+  const value = `${prefix}\\.localhost(?::9007)?\\.?(?:,.*)?`;
+  return [
+    [{ type: 'header', key: 'host', value }],
+    [{ type: 'header', key: 'x-forwarded-host', value }],
+  ];
+}
+function forLocalE2e(prefix, rule) {
+  return localE2eConditions(prefix).map((has) => ({
+    ...rule,
+    has,
+    destination: `${LOCAL_E2E_ORIGIN}${rule.destination}`,
+    permanent: true,
+  }));
+}
+
 /** beforeFiles rewrites: storefront hosts on the paths middleware skips. */
 function storefrontHostRewrites() {
   return [
@@ -93,6 +113,22 @@ function storefrontHostRedirects() {
     ...forHost(COINS_LIVE_HOST, toMain('/multibuy', '/multibuy')),
     ...forHost(COINS_LIVE_HOST, toMain('/wtb', '/wtb')),
     ...forHost(COINS_LIVE_HOST, toMain(infoPagesSource(MAIN_INFO_PAGES), '/:page/:rest*')),
+    // Local e2e hosts (pokemon.localhost:9007, coins.localhost:9007): same exits as the live hosts.
+    ...forLocalE2e('pokemon', { source: '/shoes', destination: '/shoes' }),
+    ...forLocalE2e('pokemon', { source: '/shoes/:path+', destination: '/shoes/:path+' }),
+    ...forLocalE2e('pokemon', { source: '/cards', destination: '/cards' }),
+    ...forLocalE2e('pokemon', { source: '/coins', destination: '/coins' }),
+    ...forLocalE2e('pokemon', { source: '/coins/:path+', destination: '/coins/:path+' }),
+    ...forLocalE2e('pokemon', { source: '/multibuy', destination: '/multibuy' }),
+    ...forLocalE2e('pokemon', { source: '/wtb', destination: '/wtb' }),
+    ...forLocalE2e('coins', { source: '/cards', destination: '/cards' }),
+    ...forLocalE2e('coins', { source: '/cards/:path+', destination: '/cards/:path+' }),
+    ...forLocalE2e('coins', { source: '/shoes', destination: '/shoes' }),
+    ...forLocalE2e('coins', { source: '/shoes/:path+', destination: '/shoes/:path+' }),
+    ...forLocalE2e('coins', { source: '/pokemon', destination: '/pokemon' }),
+    ...forLocalE2e('coins', { source: '/pokemon/:path+', destination: '/pokemon/:path+' }),
+    ...forLocalE2e('coins', { source: '/multibuy', destination: '/multibuy' }),
+    ...forLocalE2e('coins', { source: '/wtb', destination: '/wtb' }),
   ];
 }
 
