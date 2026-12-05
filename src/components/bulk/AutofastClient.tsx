@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Ruler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/firebase';
 import AutoCardCapture, { type PairOriginals } from '@/components/autocard/AutoCardCapture';
@@ -11,6 +13,8 @@ import { TaskQueue, type TaskState } from '@/lib/bulk/queue';
 import { createCardDraft } from '@/lib/bulk/process-card';
 import { createCollectionItemFromCapture } from '@/lib/collection/capture';
 import DraftReviewGrid from './DraftReviewGrid';
+
+const CenteringTool = dynamic(() => import('@/components/autocard/CenteringTool'), { ssr: false });
 
 type Result = { draftId?: string; itemId?: string; identified: boolean; title: string };
 export type AutofastDest = 'listing' | 'collection';
@@ -24,9 +28,17 @@ export default function AutofastClient({ initialDest = 'listing' }: { initialDes
   const [dest, setDest] = useState<AutofastDest>(initialDest);
   const [states, setStates] = useState<Record<string, TaskState<Result>>>({});
   const [reviewing, setReviewing] = useState(false);
+  const [lastFrontUrl, setLastFrontUrl] = useState<string | null>(null);
+  const [showCentering, setShowCentering] = useState(false);
   const jobs = useRef(new Map<string, { front: Blob; back: Blob; originals?: PairOriginals; dest: AutofastDest }>());
   const queueRef = useRef<TaskQueue<Result> | null>(null);
   if (!queueRef.current) queueRef.current = new TaskQueue<Result>({ concurrency: 3, retries: 1, onUpdate: (s) => setStates((c) => ({ ...c, [s.id]: s })) });
+
+  useEffect(() => {
+    return () => {
+      if (lastFrontUrl) URL.revokeObjectURL(lastFrontUrl);
+    };
+  }, [lastFrontUrl]);
 
   const run = useCallback((id: string) => {
     const j = jobs.current.get(id);
@@ -39,6 +51,7 @@ export default function AutofastClient({ initialDest = 'listing' }: { initialDes
     if (!user) { router.push(`/sign-in?redirect=${encodeURIComponent(dest === 'collection' ? '/sell/autofast?dest=collection' : '/sell/autofast')}`); return; }
     const id = `a${++seq}`;
     jobs.current.set(id, { front, back, originals, dest });
+    setLastFrontUrl(URL.createObjectURL(front));
     run(id);
   }, [user, router, run, dest]);
 
@@ -75,9 +88,22 @@ export default function AutofastClient({ initialDest = 'listing' }: { initialDes
         </div>
         <span className="text-sm font-semibold mr-auto">{c.done} saved{c.busy ? ` · ${c.busy} processing` : ''}{c.error ? ` · ${c.error} failed` : ''}</span>
         {c.error > 0 && <Button variant="outline" size="sm" onClick={() => list.filter((s) => s.status === 'error').forEach((s) => run(s.id))}>Retry failed</Button>}
+        {lastFrontUrl && (
+          <Button variant="outline" size="sm" onClick={() => setShowCentering((v) => !v)} data-testid="autofast-centering-toggle">
+            <Ruler className="h-3.5 w-3.5 mr-1" />
+            {showCentering ? 'Hide centering' : 'Check centering'}
+          </Button>
+        )}
         {collectionSaved > 0 && <Button asChild variant="outline" size="sm"><Link href="/collection">My Collection ({collectionSaved})</Link></Button>}
         {(draftIds.length > 0 || dest === 'listing') && <Button size="sm" className="text-slate-900 font-semibold" onClick={() => setReviewing(true)}>Review drafts</Button>}
       </div>
+      {showCentering && lastFrontUrl && (
+        <CenteringTool
+          imageUrl={lastFrontUrl}
+          cardTitle="Last scanned card"
+          onClose={() => setShowCentering(false)}
+        />
+      )}
       <ScannerErrorBoundary label="scanner" note={c.done || c.busy ? 'Cards you already scanned are still saving in the background.' : undefined}>
         <AutoCardCapture rapid onPair={onPair} />
       </ScannerErrorBoundary>

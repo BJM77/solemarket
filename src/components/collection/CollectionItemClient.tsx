@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Loader2, RefreshCw, Tag, Trash2, Pencil } from 'lucide-react';
+import { ArrowLeft, Loader2, RefreshCw, Ruler, Tag, Trash2, Pencil } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,8 @@ import CollectionItemForm from './CollectionItemForm';
 import ValueSparkline from './ValueSparkline';
 import { money, STATUS_LABEL } from './format';
 
+const CenteringTool = dynamic(() => import('@/components/autocard/CenteringTool'), { ssr: false });
+
 export default function CollectionItemClient({ id }: { id: string }) {
   const { user, isUserLoading } = useUser();
   const router = useRouter();
@@ -25,6 +28,7 @@ export default function CollectionItemClient({ id }: { id: string }) {
   const [item, setItem] = useState<CollectionItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [measuringCentering, setMeasuringCentering] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => { if (!isUserLoading && !user) router.replace(`/sign-in?redirect=/collection/${id}`); }, [isUserLoading, user, router, id]);
@@ -177,10 +181,28 @@ export default function CollectionItemClient({ id }: { id: string }) {
               {item.status !== 'sold' && <Button type="button" variant="outline" onClick={() => setStatus('sold')} disabled={busy === 'status'}>Mark sold</Button>}
               {item.status !== 'owned' && <Button type="button" variant="outline" onClick={() => setStatus('owned')} disabled={busy === 'status'}>Back to owned</Button>}
               <Button type="button" variant="outline" onClick={() => setEditing(true)} data-testid="collection-edit"><Pencil className="h-4 w-4 mr-1.5" />Edit</Button>
+              {item.frontImageUrl && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setMeasuringCentering((v) => !v)}
+                  data-testid="collection-measure-centering"
+                >
+                  <Ruler className="h-4 w-4 mr-1.5" />
+                  {measuringCentering ? 'Hide centering' : 'Measure centering'}
+                </Button>
+              )}
               <Button type="button" variant="ghost" className="text-destructive" onClick={remove} disabled={busy === 'delete'}><Trash2 className="h-4 w-4 mr-1.5" />Remove</Button>
             </div>
           </div>
         </div>
+      )}
+      {measuringCentering && item.frontImageUrl && !editing && (
+        <CenteringTool
+          imageUrl={item.frontImageUrl}
+          cardTitle={item.title}
+          onClose={() => setMeasuringCentering(false)}
+        />
       )}
     </div>
   );
