@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 
 // Public pages skip middleware so Firebase App Hosting's CDN can cache them (src/config/edge-routing.js).
 test('public pages are CDN-cacheable and keep the security headers', async ({ request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   // Section indexes can be slow in CI (no Firestore credentials); check headers only, one at a time.
   for (const p of ['/', '/help', '/contact', '/browse', '/shoes', '/cards', '/coins', '/pokemon', '/multibuy', '/wtb']) {
-    const res = await request.get(p, { timeout: 20_000 });
+    const res = await request.get(p, { timeout: 60_000 });
     expect(res.headers()['cache-control'], p).toBe('public, s-maxage=300, stale-while-revalidate=600');
     expect(res.headers()['content-security-policy'], p).toContain("frame-ancestors 'none'");
     expect(res.headers()['x-frame-options'], p).toBe('DENY');
@@ -30,7 +30,8 @@ test('player and set directories are CDN-cacheable', async ({ request }) => {
 });
 
 test('an unknown player or set page is a 404, not a thin page', async ({ request }) => {
+  test.setTimeout(90_000);
   for (const p of ['/players/nobody-by-this-name', '/sets/1850-no-such-set-basketball', '/players/Bad_Slug']) {
-    expect((await request.get(p)).status(), p).toBe(404);
+    expect((await request.get(p, { timeout: 30_000 })).status(), p).toBe(404);
   }
 });
