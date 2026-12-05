@@ -32,25 +32,23 @@ function makeCardBuffer(
 }
 
 describe('computeCenteringMetrics', () => {
-  it('computes 50/50 and PSA 10 / BGS 10 for perfectly centered frame', () => {
+  it('computes 50/50 and Within Range 10 for perfectly centered frame', () => {
     const frame: CenteringFrame = { left: 0.06, right: 0.94, top: 0.05, bottom: 0.95 };
     const m = computeCenteringMetrics(frame);
     expect(m.leftPct).toBe(50);
     expect(m.rightPct).toBe(50);
     expect(m.topPct).toBe(50);
     expect(m.bottomPct).toBe(50);
-    expect(m.psaEstimate).toBe('PSA 10');
-    expect(m.bgsEstimate).toBe('BGS 10');
+    expect(m.centeringRange).toBe('Within Range 10 (55/45 or better)');
   });
 
-  it('computes off-center ratios and downgrades PSA/BGS estimates accurately', () => {
-    // Left border = 0.06, right border = 0.04 => 60 / 40 => PSA 9, BGS 9
+  it('computes off-center ratios and updates centering range accurately', () => {
+    // Left border = 0.06, right border = 0.04 => 60 / 40 => Range 9
     const frame: CenteringFrame = { left: 0.06, right: 0.96, top: 0.05, bottom: 0.95 };
     const m = computeCenteringMetrics(frame);
     expect(m.leftPct).toBe(60);
     expect(m.rightPct).toBe(40);
-    expect(m.psaEstimate).toBe('PSA 9');
-    expect(m.bgsEstimate).toBe('BGS 9');
+    expect(m.centeringRange).toBe('Within Range 9 (60/40 or better)');
   });
 });
 
@@ -65,7 +63,7 @@ describe('detectCardCentering', () => {
     expect(res.metrics).not.toBeNull();
     expect(res.metrics!.leftPct).toBeGreaterThanOrEqual(48);
     expect(res.metrics!.leftPct).toBeLessThanOrEqual(52);
-    expect(res.metrics!.psaEstimate).toBe('PSA 10');
+    expect(res.metrics!.centeringRange).toBe('Within Range 10 (55/45 or better)');
   });
 
   it('detects an off-center bordered card accurately', () => {
@@ -78,7 +76,7 @@ describe('detectCardCentering', () => {
     expect(res.status).toBe('measured');
     expect(res.metrics).not.toBeNull();
     expect(res.metrics!.leftPct).toBeGreaterThan(62);
-    expect(res.metrics!.psaEstimate).toBe('PSA 7');
+    expect(res.metrics!.centeringRange).toBe('Within Range 7 (70/30 or better)');
   });
 
   it('returns unmeasurable on a full-art / borderless card instead of guessing', () => {

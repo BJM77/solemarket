@@ -26,8 +26,8 @@ export interface CenteringMetrics {
   lrLabel: string;
   tbLabel: string;
   worstRatio: number;
-  psaEstimate: 'PSA 10' | 'PSA 9' | 'PSA 8' | 'PSA 7' | 'PSA 6 or lower';
-  bgsEstimate: 'BGS 10' | 'BGS 9.5' | 'BGS 9' | 'BGS 8.5' | 'BGS 8 or lower';
+  /** Neutral front-centering range band (centering only — no grading company claims). */
+  centeringRange: string;
 }
 
 export interface CenteringResult {
@@ -80,17 +80,12 @@ export function computeCenteringMetrics(frame: CenteringFrame): CenteringMetrics
 
   const worstRatio = Math.max(leftPct, rightPct, topPct, bottomPct);
 
-  let psaEstimate: CenteringMetrics['psaEstimate'] = 'PSA 6 or lower';
-  if (worstRatio <= 55) psaEstimate = 'PSA 10';
-  else if (worstRatio <= 60) psaEstimate = 'PSA 9';
-  else if (worstRatio <= 65) psaEstimate = 'PSA 8';
-  else if (worstRatio <= 70) psaEstimate = 'PSA 7';
-
-  let bgsEstimate: CenteringMetrics['bgsEstimate'] = 'BGS 8 or lower';
-  if (worstRatio <= 50.5) bgsEstimate = 'BGS 10';
-  else if (worstRatio <= 55) bgsEstimate = 'BGS 9.5';
-  else if (worstRatio <= 60) bgsEstimate = 'BGS 9';
-  else if (worstRatio <= 65) bgsEstimate = 'BGS 8.5';
+  let centeringRange = 'Within Range 5 or lower (>75/25)';
+  if (worstRatio <= 55) centeringRange = 'Within Range 10 (55/45 or better)';
+  else if (worstRatio <= 60) centeringRange = 'Within Range 9 (60/40 or better)';
+  else if (worstRatio <= 65) centeringRange = 'Within Range 8 (65/35 or better)';
+  else if (worstRatio <= 70) centeringRange = 'Within Range 7 (70/30 or better)';
+  else if (worstRatio <= 75) centeringRange = 'Within Range 6 (75/25 or better)';
 
   return {
     leftPct,
@@ -100,8 +95,7 @@ export function computeCenteringMetrics(frame: CenteringFrame): CenteringMetrics
     lrLabel: `${Math.round(leftPct)} / ${Math.round(rightPct)}`,
     tbLabel: `${Math.round(topPct)} / ${Math.round(bottomPct)}`,
     worstRatio,
-    psaEstimate,
-    bgsEstimate,
+    centeringRange,
   };
 }
 

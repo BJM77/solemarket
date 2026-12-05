@@ -259,25 +259,29 @@ export default function CenteringTool({
 
       {/* Deterministic Readout */}
       {metrics && (
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-muted/60 border border-border p-2.5">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-              Left / Right
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2 text-center">
+            <div className="rounded-xl bg-muted/60 border border-border p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                Left / Right
+              </div>
+              <div className="text-base font-black mt-0.5">{metrics.lrLabel}</div>
             </div>
-            <div className="text-base font-black mt-0.5">{metrics.lrLabel}</div>
-          </div>
-          <div className="rounded-xl bg-muted/60 border border-border p-2.5">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-              Top / Bottom
+            <div className="rounded-xl bg-muted/60 border border-border p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+                Top / Bottom
+              </div>
+              <div className="text-base font-black mt-0.5">{metrics.tbLabel}</div>
             </div>
-            <div className="text-base font-black mt-0.5">{metrics.tbLabel}</div>
           </div>
-          <div className="rounded-xl bg-primary/10 border border-primary/20 p-2.5">
+          <div className="rounded-xl bg-primary/10 border border-primary/20 p-2.5 text-center space-y-0.5">
             <div className="text-[10px] uppercase tracking-wider text-primary font-semibold">
-              Centering Est.
+              Front Centering Range (Centering Only)
             </div>
-            <div className="text-sm font-black mt-0.5">{metrics.psaEstimate}</div>
-            <div className="text-[10px] text-muted-foreground">{metrics.bgsEstimate}</div>
+            <div className="text-sm font-bold text-foreground">{metrics.centeringRange}</div>
+            <div className="text-[10px] text-muted-foreground">
+              Back centering, corners, edges, and surface are not measured.
+            </div>
           </div>
         </div>
       )}
