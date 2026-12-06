@@ -210,6 +210,7 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/shoecam')}>Snap Shoes (ShoeCam)</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/sell/autofast')}>Scan Cards (Autofast)</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-emerald-700 hover:text-emerald-700 hover:bg-emerald-500/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/sell/proload')}>Import from FB (Proload)</Button>
+                                    <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/loupe')}>Card Loupe (Event Check)</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/value')}>What&apos;s It Worth?</Button>
                                 </div>
                             </AccordionContent>

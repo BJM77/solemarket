@@ -78,6 +78,15 @@ const ADVANCED_TOOLS: SellerTool[] = [
         color: 'bg-violet-600',
     },
     {
+        title: 'Card Loupe',
+        badge: 'Events',
+        description: 'On-device centering & 4-corner loupe for quick card checks at shows and trades.',
+        bestFor: 'Checking raw cards on the spot at events',
+        href: '/loupe',
+        icon: ScanLine,
+        color: 'bg-teal-600',
+    },
+    {
         title: "What's It Worth?",
         badge: 'Comps',
         description: 'Instant Australian sold comps (Average, Median, Low, High) with 1-click listing.',
