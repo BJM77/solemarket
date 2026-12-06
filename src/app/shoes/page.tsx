@@ -12,6 +12,7 @@ import ItemListSchema from '@/components/seo/ItemListSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
 import { browseShoesDescription } from '@/lib/seo/page-descriptions';
+import { MySizeBar } from '@/components/shoes/MySizeBar';
 
 const SNEAKER_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Sneakers');
 
@@ -95,6 +96,9 @@ export default async function ShoesBrowsePage({
         urlPath="/shoes"
         listings={initialProductsData?.products ?? []}
       />
+      <Suspense fallback={null}>
+        <MySizeBar />
+      </Suspense>
       <Suspense fallback={
         <div className="container mx-auto px-4 py-8">
           <div className="h-12 w-64 bg-muted animate-pulse rounded-lg mb-8" />
