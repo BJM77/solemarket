@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Loader2, Lock, RotateCcw, Ruler, ScanSearch, X } from 'lucide-react';
+import { AlertTriangle, Check, Lamp, Loader2, Lock, RotateCcw, Ruler, ScanSearch, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import CornerLoupePass from './CornerLoupePass';
+import SurfaceLoupePass from './SurfaceLoupePass';
 import {
   computeCenteringMetrics,
   DEFAULT_CENTERING_FRAME,
@@ -45,7 +46,7 @@ export default function CenteringTool({
     initialMeasurement?.manualOverride ?? false
   );
   const [dragEdge, setDragEdge] = useState<DragEdge>(null);
-  const [activeTab, setActiveTab] = useState<'centering' | 'corners'>('centering');
+  const [activeTab, setActiveTab] = useState<'centering' | 'corners' | 'surface'>('centering');
 
   const runAutoDetect = useCallback(async () => {
     setAnalyzing(true);
@@ -197,12 +198,28 @@ export default function CenteringTool({
           }`}
         >
           <ScanSearch className="h-3.5 w-3.5" />
-          Corners (Loupe)
+          Corners
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'surface'}
+          onClick={() => setActiveTab('surface')}
+          className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition-colors ${
+            activeTab === 'surface'
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Lamp className="h-3.5 w-3.5" />
+          Surface
         </button>
       </div>
 
       {activeTab === 'corners' ? (
         <CornerLoupePass imageUrl={imageUrl} />
+      ) : activeTab === 'surface' ? (
+        <SurfaceLoupePass />
       ) : (
         <>
 

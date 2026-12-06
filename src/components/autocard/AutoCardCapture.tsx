@@ -36,6 +36,7 @@ import { cardSharpness, manualShotIssue, MANUAL_OVERRIDE_MS } from '@/lib/autoca
 import { armCaption, armKey, CaptureArming, DEFAULT_CAPTURE_SETTINGS, loadCaptureSettings, saveCaptureSettings, SETTLE_OPTIONS_MS, type ArmState, type CaptureMode, type CaptureSettings } from '@/lib/autocard/arming';
 import { FLASH_MS, loadMuted, saveMuted, ShutterSound, tapToFocus, vibrate } from '@/lib/autocard/capture-feedback';
 import { applyZoom, loadZoom, saveZoom, ZOOM_HINT, zoomSupport, type ZoomLevel, type ZoomRange } from '@/lib/autocard/camera-zoom';
+import { PhotoBoothSetupHelper } from './PhotoBoothSetupHelper';
 
 type Side = 'front' | 'back';
 const ANALYSIS_W = 320;
@@ -174,6 +175,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const [sleeve, setSleeveState] = useState<Sleeve>('none');
   // Pacing: Auto / Manual mode, pause between shots, Pause / Resume (see arming.ts).
   const [captureSettings, setCaptureSettings] = useState<CaptureSettings>(DEFAULT_CAPTURE_SETTINGS);
+  const [showBoothSetup, setShowBoothSetup] = useState(false);
   const [paused, setPaused] = useState(false);
   const [showPacing, setShowPacing] = useState(false);
   const [arm, setArm] = useState<ArmState>({ armed: true });
@@ -712,11 +714,28 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
             <Button key={m} size="sm" variant={captureSettings.mode === m ? 'default' : 'outline'} onClick={() => setMode(m)} aria-pressed={captureSettings.mode === m} data-testid={`autocard-mode-${m}`}>{m === 'auto' ? 'Auto' : 'Manual'}</Button>
           ))}
         </span>
+        <Button
+          size="sm"
+          variant={showBoothSetup ? 'default' : 'outline'}
+          onClick={() => setShowBoothSetup((v) => !v)}
+          aria-expanded={showBoothSetup}
+          data-testid="autocard-booth-toggle"
+        >
+          📐 Booth Setup
+        </Button>
         <Button size="sm" variant="ghost" onClick={() => setShowPacing((v) => !v)} aria-expanded={showPacing} aria-label="Capture settings" data-testid="autocard-settings">⚙</Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Unmute shutter sound' : 'Mute shutter sound'} data-testid="autocard-mute">
           {muted ? '🔇 Sound off' : '🔊 Sound on'}
         </Button>
       </div>
+
+      {showBoothSetup && (
+        <PhotoBoothSetupHelper
+          isManual={captureSettings.mode === 'manual'}
+          onSwitchToManual={() => setMode('manual')}
+          onClose={() => setShowBoothSetup(false)}
+        />
+      )}
 
       {showPacing && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm" data-testid="autocard-pacing">
