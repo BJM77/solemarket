@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { listingDetailTitle } from './listing-detail-title';
+import { listingDetailTitle, listingHeadingRows } from './listing-detail-title';
 
 describe('listingDetailTitle', () => {
   describe('cards', () => {
@@ -206,5 +206,41 @@ describe('listingDetailTitle', () => {
     it('returns empty rows when there is no title or fields', () => {
       expect(listingDetailTitle({})).toEqual({ row1: '', row2: '' });
     });
+  });
+});
+
+describe('listingHeadingRows', () => {
+  const joined = (r: { row1: string; row2: string }) => [r.row1, r.row2].filter(Boolean).join(' ');
+
+  it('splits the exact title after year + brand, keeping the season year', () => {
+    const listing = {
+      title: '2023-24 Panini Phoenix Victor Wembanyama #13 Paragon RC',
+      category: 'Collector Cards',
+      year: 2023,
+      brand: 'Panini',
+      model: 'Phoenix',
+      cardNumber: '13',
+    };
+    const rows = listingHeadingRows(listing);
+    expect(rows).toEqual({ row1: '2023-24 Panini', row2: 'Phoenix Victor Wembanyama #13 Paragon RC' });
+    expect(joined(rows)).toBe(listing.title);
+  });
+
+  it('keeps the whole title on row 1 when it does not start with the structured words', () => {
+    const rows = listingHeadingRows({ title: 'Chet Holmgren', category: 'Collector Cards', year: 2022, brand: 'Panini' });
+    expect(rows).toEqual({ row1: 'Chet Holmgren', row2: '' });
+  });
+
+  it('splits shoe titles after brand + model and keeps the size text', () => {
+    const listing = { title: 'Nike Kyrie 7 Play for the Future US11.5', category: 'Sneakers', brand: 'Nike', model: 'Kyrie 7' };
+    const rows = listingHeadingRows(listing);
+    expect(joined(rows)).toBe(listing.title);
+    expect(rows.row1.startsWith('Nike')).toBe(true);
+  });
+
+  it('always reproduces the title text', () => {
+    for (const title of ['2024 Panini Donruss Optic OG Anunoby Red Laser #123', 'Yao Ming Legend', '2020 Panini Contenders Draft Class Immanuel Quickley #10']) {
+      expect(joined(listingHeadingRows({ title, category: 'Collector Cards' }))).toBe(title);
+    }
   });
 });

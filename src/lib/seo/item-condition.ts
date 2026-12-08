@@ -11,3 +11,16 @@ export function schemaItemCondition(condition?: string | null): string | undefin
   if (/^(brand )?new\b|deadstock|\bbnib\b|\bds\b|sealed|new with|new \(/.test(c)) return 'https://schema.org/NewCondition';
   return 'https://schema.org/UsedCondition';
 }
+
+/**
+ * Open Graph `product:condition` value ("new" | "used" | "refurbished") for a listing.
+ * Uses the same rules as the JSON-LD itemCondition, so "Near Mint" or a graded card is "used",
+ * never "new". Unknown/empty returns undefined (omit the tag).
+ */
+export function ogProductCondition(condition?: string | null): 'new' | 'used' | 'refurbished' | undefined {
+  const schema = schemaItemCondition(condition);
+  if (!schema) return undefined;
+  if (schema.endsWith('NewCondition')) return 'new';
+  if (schema.endsWith('RefurbishedCondition')) return 'refurbished';
+  return 'used';
+}

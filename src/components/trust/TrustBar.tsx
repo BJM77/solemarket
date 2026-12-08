@@ -29,7 +29,7 @@ export default function TrustBar() {
                         </div>
                         <h3 className="font-black uppercase tracking-tight text-foreground mb-1.5 text-base">Verified Sellers</h3>
                         <p className="text-muted-foreground text-xs leading-relaxed">
-                            Every high-value seller undergoes identity verification, rating checks, and transaction history review.
+                            The Verified Seller badge only shows after a Benched admin approves the seller's verification request.
                         </p>
                     </div>
 
@@ -49,7 +49,7 @@ export default function TrustBar() {
                         </div>
                         <h3 className="font-black uppercase tracking-tight text-foreground mb-1.5 text-base">Local AU Shipping</h3>
                         <p className="text-muted-foreground text-xs leading-relaxed">
-                            Direct peer-to-peer Australian express shipping with tracking numbers and signature on delivery options.
+                            Sellers post Australia-wide and set their own postage. Ask the seller for tracking before you pay.
                         </p>
                     </div>
                 </div>

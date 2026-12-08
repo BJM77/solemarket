@@ -1,6 +1,7 @@
 "use client";
 
 import Link from 'next/link';
+import { cleanSectionHref } from '@/lib/seo/clean-links';
 import Image from 'next/image';
 import { ArrowRight, Library, Trophy, Zap, Sparkles, PenTool, Medal, CircleDollarSign, Layers, type LucideIcon } from 'lucide-react';
 import { cn } from "@/lib/utils/ui";
@@ -51,7 +52,7 @@ export default function CardCategoryGrid() {
                         return (
                             <Link
                                 key={itemKey}
-                                href={cat.href}
+                                href={cleanSectionHref(cat.href)}
                                 className="group block"
                             >
                                 <div className="relative h-full bg-card border border-border rounded-2xl md:rounded-[2rem] p-4 md:p-6 flex flex-col items-center justify-center gap-3 md:gap-6 transition-all duration-500 hover:border-orange-500/50 hover:shadow-[0_0_40px_rgba(99,102,241,0.15)] hover:-translate-y-2 overflow-hidden">

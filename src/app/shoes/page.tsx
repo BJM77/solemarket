@@ -5,6 +5,7 @@ import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import type { Metadata } from 'next';
 import { pageAlternates } from '@/lib/seo/alternates';
+import { filteredPageRobots } from '@/lib/seo/filtered-pages';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -25,7 +26,7 @@ export async function generateMetadata({
   const q = typeof resolvedParams.q === 'string' ? resolvedParams.q : '';
   const category = typeof resolvedParams.category === 'string' ? resolvedParams.category : 'Sneakers';
 
-  let title = 'Buy Sneakers Online in Australia | Authentic Kicks';
+  let title = 'Buy Sneakers & Basketball Shoes in Australia';
   const description = browseShoesDescription(q, category && category !== 'Sneakers' ? category : '');
 
   if (q && category) {
@@ -40,6 +41,8 @@ export async function generateMetadata({
     title,
     description,
     alternates: pageAlternates('/shoes'),
+    // Filtered/search/sort/price variants: canonical is the clean page, and they stay out of the index.
+    ...(filteredPageRobots(resolvedParams) ? { robots: filteredPageRobots(resolvedParams) } : {}),
     openGraph: pageOpenGraph({ title, description, path: '/shoes' }),
   };
 }
@@ -112,7 +115,7 @@ export default async function ShoesBrowsePage({
         <BrowseProductGrid
           key={categoryParam}
           pageTitle={searchTerm ? `Results for "${searchTerm}"` : subCategoryParam ? composeCategoryTitle(subCategoryParam, categoryParam) : header.title || 'All Sneakers'}
-          pageDescription="Browse the best performance kicks from thousands of sellers."
+          pageDescription="Browse sneakers and basketball shoes from Australian sellers."
           intro={!searchTerm && !subCategoryParam ? header.intro || undefined : undefined}
           initialFilterState={{
             q: searchTerm,

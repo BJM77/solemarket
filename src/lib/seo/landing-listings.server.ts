@@ -15,6 +15,7 @@ const FIELDS = [
   'size', 'year', 'condition', 'grade', 'gradingCompany', 'cardNumber', 'imageUrls', 'imageAltTexts',
   'sellerId', 'sellerName', 'status', 'isDraft', 'quantity', 'multiCardTier', 'isReverseBidding', 'isUntimed',
   'externalUrl', 'createdAt', 'updatedAt', 'storefrontId', 'description', 'specs', 'player', 'parallel',
+  'allowLocalPickup',
 ];
 
 function plain(value: any): any {
@@ -45,7 +46,7 @@ const loadLive = unstable_cache(
       // $0 listings aren't for sale: keep them out of landing grids, sitemaps and feeds.
       .filter((p: Product) => isPricedListing(p));
   },
-  ['landing-live-listings-v3'],
+  ['landing-live-listings-v4'],
   { revalidate: 600, tags: ['products'] }
 );
 

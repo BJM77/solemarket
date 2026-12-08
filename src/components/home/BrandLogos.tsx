@@ -2,13 +2,13 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 const brands = [
-  { name: 'Jordan', src: '/brand-logos/svg/jordan.svg', href: '/browse?category=Sneakers&search=jordan' },
-  { name: 'Nike', src: '/brand-logos/svg/nike.svg', href: '/browse?category=Sneakers&search=nike' },
-  { name: 'Kobe', src: '/brand-logos/svg/kobe.svg', href: '/browse?category=Sneakers&search=kobe' },
-  { name: 'LeBron', src: '/brand-logos/svg/lebron.svg', href: '/browse?category=Sneakers&search=lebron' },
-  { name: 'Curry', src: '/brand-logos/svg/curry.svg', href: '/browse?category=Sneakers&search=curry' },
-  { name: 'Adidas', src: '/brand-logos/svg/adidas.svg', href: '/browse?category=Sneakers&search=adidas' },
-  { name: 'New Balance', src: '/brand-logos/svg/new-balance.svg', href: '/browse?category=Sneakers&search=new+balance' },
+  { name: 'Jordan', src: '/brand-logos/svg/jordan.svg', href: '/brand/jordan' },
+  { name: 'Nike', src: '/brand-logos/svg/nike.svg', href: '/brand/nike' },
+  { name: 'Kobe', src: '/brand-logos/svg/kobe.svg', href: '/shoes/kobe' },
+  { name: 'LeBron', src: '/brand-logos/svg/lebron.svg', href: '/shoes/lebron' },
+  { name: 'Curry', src: '/brand-logos/svg/curry.svg', href: '/shoes/curry' },
+  { name: 'Adidas', src: '/brand-logos/svg/adidas.svg', href: '/brand/adidas' },
+  { name: 'New Balance', src: '/brand-logos/svg/new-balance.svg', href: '/brand/new-balance' },
   { name: 'Under Armour', src: '/brand-logos/svg/under-armour.svg', href: '/browse?category=Sneakers&search=under+armour' },
   { name: 'Reebok', src: '/brand-logos/svg/reebok.svg', href: '/browse?category=Sneakers&search=reebok' },
   { name: 'Puma', src: '/brand-logos/svg/puma.svg', href: '/browse?category=Sneakers&search=puma' },

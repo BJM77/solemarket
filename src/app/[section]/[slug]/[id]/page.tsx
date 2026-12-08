@@ -18,6 +18,7 @@ import { ListingDetailsFallback } from "@/components/products/ListingDetailsFall
 import { PrimeListingNav } from "@/components/products/PrimeListingNav";
 import { seedDirectNeighborsFromProduct } from "@/lib/listing-nav/fetch-page";
 import ListingEntityLinks from "@/components/seo/ListingEntityLinks";
+import { ogProductCondition } from "@/lib/seo/item-condition";
 import { getPublishedReviewsForSchema, getShippingSettingsForSchema } from "@/lib/seo/listing-schema-data.server";
 
 // ISR: product pages are cached for 5 minutes instead of rendered on every
@@ -72,23 +73,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     type: 'image/png',
   };
 
-  const keywords = [
-    product.title,
-    product.brand,
-    product.manufacturer,
-    (product as any).set,
-    product.cardNumber ? `#${product.cardNumber}` : undefined,
-    product.gradingCompany,
-    product.category,
-    product.subCategory,
-    'Buy in Australia',
-    'Benched.au',
-  ].filter((k): k is string => Boolean(k));
+  // Same rules as the Product JSON-LD: only genuinely new items are "new" (Near Mint, graded and used are "used").
+  const ogCondition = ogProductCondition(product.condition);
 
   return {
     title: enrichedTitle,
     description,
-    keywords,
     // Sold, draft and $0 listings stay reachable for buyers and links but drop out of search.
     ...(!isListingIndexable(product as any) && { robots: { index: false, follow: true } }),
     alternates: pageAlternates(canonicalUrl),
@@ -102,7 +92,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     other: {
       'product:price:amount': String(product.price ?? ''),
       'product:price:currency': 'AUD',
-      ...(product.condition ? { 'product:condition': /new|mint/i.test(product.condition) ? 'new' : 'used' } : {}),
+      ...(ogCondition ? { 'product:condition': ogCondition } : {}),
     },
     twitter: {
       card: 'summary_large_image',

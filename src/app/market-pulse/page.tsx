@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TrendingUp, Activity, ShieldCheck } from 'lucide-react';
 import { SampleDataNotice } from '@/components/market-pulse/SampleDataNotice';
-import { DatasetSchema } from '@/components/seo/DatasetSchema';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
     alternates: pageAlternates('/market-pulse'),
     title: 'Market Pulse (Preview)',
     description: 'A preview of the Benched Market Pulse price guide for popular sneakers and basketball cards in Australia. Figures shown are sample data for now.',
+    // Sample figures, not real sales: keep the preview out of search until it's built from real sales.
+    robots: { index: false, follow: true },
 };
 
 export const revalidate = 3600; // Cache for 1 hour
@@ -26,13 +27,6 @@ const TOP_MARKETS = [
 export default function MarketPulseIndexPage() {
     return (
         <div className="bg-background min-h-screen pt-24 pb-20">
-            <DatasetSchema 
-                name="Benched AU Market Pulse Index"
-                description="Preview of the Benched Market Pulse price guide. Figures are illustrative sample data, not real sales."
-                url="https://benched.au/market-pulse"
-                dateModified={new Date().toISOString()}
-                keywords={['australian collectible prices', 'sneaker price index', 'card price guide', 'benched market pulse']}
-            />
             
             <div className="max-w-6xl mx-auto px-4">
                 <div className="text-center mb-16">

@@ -13,6 +13,7 @@ const getCachedProducts = unstable_cache(
 );
 import type { Metadata } from 'next';
 import { pageAlternates } from '@/lib/seo/alternates';
+import { filteredPageRobots } from '@/lib/seo/filtered-pages';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -46,7 +47,8 @@ export async function generateMetadata({
   return {
     title,
     description,
-    robots: (isSearch || hasFilters) ? 'noindex, follow' : 'index, follow',
+    // Any filter, search, sort or category param: canonical is /browse and the variant is noindex, follow.
+    robots: (isSearch || hasFilters || filteredPageRobots(resolvedParams)) ? 'noindex, follow' : 'index, follow',
     openGraph: pageOpenGraph({ title, description, path: '/browse' }),
     alternates: pageAlternates('/browse')
   };
@@ -127,7 +129,7 @@ export default async function BrowsePage({
           key={targetCategory || 'all'}
           searchProvider={configuredProvider()}
           pageTitle={searchTerm ? `Results for "${searchTerm}"` : subCategoryParam ? composeCategoryTitle(subCategoryParam, targetCategory) : (targetCategory ? `All ${targetCategory}` : 'The Lineup')}
-          pageDescription="Browse items from thousands of sellers."
+          pageDescription="Browse listings from Australian sellers."
           initialFilterState={{
             q: searchTerm,
             category: targetCategory,
@@ -145,12 +147,12 @@ export default async function BrowsePage({
           titleAsH1={true}
         />
         <div className="container mx-auto px-4 mt-24 pt-16 border-t border-slate-100 dark:border-white/5 max-w-4xl">
-            <h2 className="text-3xl font-black uppercase mb-6 tracking-tight">The Benched Lineup: Australia&apos;s Premier Marketplace</h2>
+            <h2 className="text-3xl font-black uppercase mb-6 tracking-tight">The Benched Lineup: Cards and Sneakers from Australian Sellers</h2>
             <p className="text-lg text-muted-foreground leading-relaxed mb-6">
-                Explore the full lineup of authentic sneakers, collector cards and coins on Benched. Our marketplace is designed specifically for the Australian hobby community, offering a secure peer-to-peer platform where buyers and sellers can trade with confidence. From deadstock grails and performance basketball shoes to PSA-graded trading cards and rare coins, our selection is curated by local enthusiasts.
+                Explore every live listing on Benched: sneakers, basketball cards and more, listed by Australian collectors. Benched is a peer-to-peer marketplace, so each listing is written by its seller. Check the photos, condition and any grading details, and message the seller before you buy.
             </p>
             <p className="text-lg text-muted-foreground leading-relaxed">
-                By eliminating seller fees and letting buyers pay sellers directly by PayID or cash on pickup, Benched provides the most transparent way to upgrade your collection. Based in Perth and serving all of Australia, we pride ourselves on being the fastest and safest secondary market for the modern collector.
+                There are no seller fees, and buyers pay the seller directly by PayID or cash on pickup. Benched is based in Perth and sellers ship Australia-wide.
             </p>
         </div>
       </Suspense>

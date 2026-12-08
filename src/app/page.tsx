@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { coinsPublicUrl } from "@/lib/storefront-routing";
 import { getFeaturedProducts, getActiveProducts, getActiveListingCount, getMostViewedProducts } from "@/app/actions/marketplace/products";
 import { pickJustListed } from "@/lib/home/just-listed";
 import { pickPopularListings } from "@/lib/home/popular-listings";
@@ -9,7 +11,6 @@ import CategoryGrid from "@/components/home/CategoryGrid";
 import CardCategoryGrid from "@/components/home/CardCategoryGrid";
 import TrendingGrid from "@/components/home/TrendingGrid";
 import TrustBar from "@/components/trust/TrustBar";
-import { PlayerCollections } from "@/components/home/PlayerCollections";
 import { Skeleton } from "@/components/ui/skeleton";
 import { brandConfig } from "@/config/brand";
 import type { Metadata } from 'next';
@@ -99,12 +100,12 @@ export default async function HomePage() {
       <TrustBar />
       <section className="py-24 bg-background border-t border-border">
         <div className="max-w-4xl mx-auto px-4 text-center">
-            <h2 className="text-3xl md:text-5xl font-black uppercase mb-8 tracking-tighter">Your Trusted Australian Marketplace for Kicks, Cards & Coins</h2>
+            <h2 className="text-3xl md:text-5xl font-black uppercase mb-8 tracking-tighter">Basketball Cards &amp; Sneakers from Australian Collectors</h2>
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed mb-6">
-                Benched is the premier destination for performance basketball shoes, elite collector cards and rare coins in Australia. Our secure, peer-to-peer platform connects local collectors, providing a transparent way to buy and sell basketball shoes, collector cards and coins with zero seller fees. Based in Perth, we serve the entire Australian hobby community with Australia-wide shipping, plus simple, direct payment to the seller by PayID or cash on pickup in Perth.
+                Benched is a Perth-based, peer-to-peer marketplace for <Link href="/cards" className="text-primary underline underline-offset-4">basketball cards</Link> and <Link href="/shoes" className="text-primary underline underline-offset-4">sneakers</Link>, with sections for <Link href="/pokemon" className="text-primary underline underline-offset-4">Pokémon cards</Link> and <a href={coinsPublicUrl('/')} className="text-primary underline underline-offset-4">coins</a>. Listing is free with no seller fees. Buyers pay the seller directly by PayID, or by cash on pickup <Link href="/perth" className="text-primary underline underline-offset-4">in Perth</Link>, and sellers ship Australia-wide.
             </p>
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
-                Whether you are chasing the latest SNKRS drop, looking for performance-ready Kobe Protro sneakers, hunting for high-value PSA-graded NBA cards, or adding an Australian coin to your collection, Benched is built by collectors, for collectors. List for free, pay the seller directly by PayID or cash on pickup, and ship Australia-wide.
+                Look for NBA rookies, PSA and BGS graded slabs, Panini Prizm and Topps Chrome parallels, Jordans, Kobes and performance basketball shoes. Every listing is written by its seller, so check the photos, condition and grading details, and message the seller before you buy.
             </p>
         </div>
       </section>

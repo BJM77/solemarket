@@ -110,7 +110,7 @@ describe('middleware matcher', () => {
   it('noindexes filtered URLs on the skipped pages, like middleware', () => {
     expect(firstRule(edge.filterNoindexHeaderRules(), '/cards/wembanyama-rookie', { host: 'benched.au' })).toBeNull();
     const r = edge.filterNoindexHeaderRules().find((x: Rule) => x.source.startsWith('/:section(cards|shoes)/') && x.has?.[0].key === 'sort');
-    expect(r.headers[0].value).toBe('noindex, nofollow');
+    expect(r.headers[0].value).toBe('noindex, follow');
   });
 });
 
