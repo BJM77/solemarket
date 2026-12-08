@@ -14,7 +14,8 @@ import { isCardCategory, isCoinCategory, normalizeCategory } from '@/lib/constan
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { addSubCategory } from '@/app/actions/admin/admin-categories';
 import { useFirebase, useUser } from '@/firebase';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { autoFillValue, buildCardDescription, buildCardTitle } from '@/lib/sell/card-listing-text';
 import { useToast } from '@/hooks/use-toast';
 
 interface DetailsStepProps {
@@ -54,6 +55,32 @@ export function DetailsStep({
     const rawCategory = form.watch('category') || (selectedType === 'sneakers' ? 'Sneakers' : selectedType === 'coins' ? 'Coins' : 'Collector Cards');
     const category = normalizeCategory(rawCategory);
     const isTradingCard = isCardCategory(category) || isCoinCategory(category);
+    /** Sports cards (not coins): title and description are built from the card fields. */
+    const isSportsCard = isCardCategory(category) && !isCoinCategory(category);
+
+    // Fill the title and description from what the seller entered in the card fields. A field is
+    // only filled while it's empty or still holds what was filled last time, so seller edits stay.
+    const cardFields = form.watch(['year', 'brand', 'player', 'cardNumber', 'parallel', 'gradingCompany', 'grade', 'certNumber', 'condition']);
+    const lastTitle = useRef('');
+    const lastDescription = useRef('');
+    const cardFieldsKey = JSON.stringify(cardFields);
+    useEffect(() => {
+        if (!isSportsCard) return;
+        const [year, brand, player, cardNumber, parallel, gradingCompany, grade, certNumber, condition] = JSON.parse(cardFieldsKey);
+        const fields = { year, brand, player, cardNumber, parallel, gradingCompany, grade, certNumber, condition };
+        const title = buildCardTitle(fields);
+        const nextTitle = autoFillValue(form.getValues('title'), lastTitle.current, title);
+        if (nextTitle !== null) {
+            form.setValue('title', nextTitle, { shouldDirty: true });
+            lastTitle.current = nextTitle;
+        }
+        const description = buildCardDescription(fields);
+        const nextDescription = autoFillValue(form.getValues('description'), lastDescription.current, description);
+        if (nextDescription !== null) {
+            form.setValue('description', nextDescription, { shouldDirty: true });
+            lastDescription.current = nextDescription;
+        }
+    }, [cardFieldsKey, isSportsCard, form]);
 
     const handleAddNewSub = async () => {
         if (!newSubName.trim() || !user) return;
@@ -125,6 +152,9 @@ export function DetailsStep({
                                         )}
                                     />
                                 </FormControl>
+                                {isSportsCard && (
+                                    <FormDescription className="text-xs">Filled in from the card details below. You can edit it.</FormDescription>
+                                )}
                                 <FormMessage />
                             </FormItem>
                         )} />
@@ -340,7 +370,7 @@ export function DetailsStep({
                             <FormField control={form.control} name="year" render={({ field }) => (
                                 <FormItem>
                                     <div className="flex items-center justify-between h-5">
-                                        <FormLabel>Year </FormLabel>
+                                        <FormLabel>Year {isSportsCard && <span className="text-red-500">*</span>}</FormLabel>
                                         <AIAnalyzingIndicator fieldName="year" />
                                     </div>
                                     <FormControl>
@@ -376,6 +406,30 @@ export function DetailsStep({
                 <Card className="border-0 shadow-md bg-card">
                     <CardHeader><CardTitle>{isCoinCategory(category) ? 'Coin & Banknote Specs' : 'Trading Card Specs'}</CardTitle></CardHeader>
                     <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {isSportsCard && (
+                            <>
+                                <FormField control={form.control} name="player" render={({ field }) => (
+                                    <FormItem>
+                                        <div className="flex items-center justify-between h-5">
+                                            <FormLabel>Player</FormLabel>
+                                        </div>
+                                        <FormControl>
+                                            <Input placeholder="e.g. Victor Wembanyama" {...field} value={field.value ?? ''} />
+                                        </FormControl>
+                                    </FormItem>
+                                )} />
+                                <FormField control={form.control} name="parallel" render={({ field }) => (
+                                    <FormItem>
+                                        <div className="flex items-center justify-between h-5">
+                                            <FormLabel>Parallel / Variant</FormLabel>
+                                        </div>
+                                        <FormControl>
+                                            <Input placeholder="e.g. Silver, Red Wave /149" {...field} value={field.value ?? ''} />
+                                        </FormControl>
+                                    </FormItem>
+                                )} />
+                            </>
+                        )}
                         <FormField control={form.control} name="gradingCompany" render={({ field }) => (
                             <FormItem>
                                 <div className="flex items-center justify-between h-5">

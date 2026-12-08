@@ -28,6 +28,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { ListingTypeStep } from '@/components/sell/wizard/ListingTypeStep';
 import { isCoinListing } from '@/lib/coin-listings';
 import { isTcgListing } from '@/lib/tcg-listings';
+import { isCardCategory, isCoinCategory } from '@/lib/constants/marketplace';
+import { missingCardBasics } from '@/lib/sell/card-listing-text';
 import { isTcgRedirectValue } from '@/lib/storefront-routing';
 import { isTcgSellRequest } from '@/lib/pokemon/listing-form';
 import { ImageUploadStep } from '@/components/sell/wizard/ImageUploadStep';
@@ -80,6 +82,8 @@ const formSchema = z.object({
   grade: z.string().optional(),
   certNumber: z.string().optional(),
   cardNumber: z.string().optional(),
+  player: z.string().optional(),
+  parallel: z.string().optional(),
   // Multibuy
   multibuyEnabled: z.boolean().default(false),
   multiCardTier: z.string().nullable().optional(),
@@ -99,6 +103,16 @@ const formSchema = z.object({
 }).refine((d) => d.isReverseBidding || d.price > 0, {
   message: 'Price must be more than $0',
   path: ['price'],
+}).superRefine((d, ctx) => {
+  // Sports cards need a year and set so the title and listing page can say which card it is.
+  if (!isCardCategory(d.category) || isCoinCategory(d.category)) return;
+  for (const field of missingCardBasics(d)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [field],
+      message: field === 'year' ? 'Year is required for cards' : 'Manufacturer / set is required for cards',
+    });
+  }
 });
 
 type ListingFormValues = z.infer<typeof formSchema>;
@@ -193,6 +207,8 @@ function CreateListingForm() {
       grade: '',
       certNumber: '',
       cardNumber: '',
+      player: '',
+      parallel: '',
       multibuyEnabled: false,
       multibuyTiers: [],
       acceptsPayId: true,
@@ -867,6 +883,10 @@ function CreateListingForm() {
       if (selectedType === 'sneakers') {
         fieldsToValidate.push('brand');
       }
+      const category = form.getValues('category');
+      if (isCardCategory(category) && !isCoinCategory(category)) {
+        fieldsToValidate.push('year', 'brand');
+      }
     } else if (currentStep === 2) {
       fieldsToValidate.push('price', 'quantity');
     }
@@ -990,6 +1010,8 @@ function CreateListingForm() {
           grade: '',
           certNumber: '',
           cardNumber: '',
+          player: '',
+          parallel: '',
           multibuyEnabled: false,
           multibuyTiers: [],
           acceptsPayId: true,
