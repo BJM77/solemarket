@@ -47,8 +47,8 @@ export function MySizeBar() {
     applySizesToUrl([]);
   };
 
-  if (!hydrated) return null;
-
+  // Always render the bar (empty selection until saved sizes load from the browser) so it is in
+  // the server HTML. Returning null until hydration made it pop in and push the grid down (CLS).
   return (
     <section
       aria-label="Filter shoes by your saved sizes"
