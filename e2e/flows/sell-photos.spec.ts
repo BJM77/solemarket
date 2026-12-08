@@ -20,6 +20,11 @@ test.describe('sell form photos', () => {
     await expect(photos).toHaveCount(1, { timeout: 30_000 });
     const title = `E2E Photo Order ${Date.now()}`;
     await page.locator('input[name="title"]').fill(title);
+    // Cards need a year and set. Filling them builds the description but keeps the typed title.
+    await page.locator('input[name="brand"]').fill('Panini Prizm');
+    await page.locator('input[name="year"]').fill('2023');
+    await expect(page.locator('textarea[name="description"]')).toHaveValue(/Year: 2023/);
+    await expect(page.locator('input[name="title"]')).toHaveValue(title);
     await input.setInputFiles(path.join(process.cwd(), 'public/wtb-wanted-placeholder.png'));
     await expect(photos).toHaveCount(2, { timeout: 30_000 });
 
