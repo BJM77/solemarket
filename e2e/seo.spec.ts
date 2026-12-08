@@ -114,3 +114,10 @@ test('filtered section URLs point at the clean page and are noindex, follow', as
     await expect(page.locator('meta[name="robots"]').last()).toHaveAttribute('content', /noindex, ?follow/);
   }
 });
+
+test('a comma-joined duplicate redirect path is repaired with one 308', async ({ request }) => {
+  const clean = '/cards/some-card/abc123';
+  const res = await request.get(`${clean},${clean}`, { maxRedirects: 0 });
+  expect(res.status()).toBe(308);
+  expect(res.headers()['location']).toMatch(/\/cards\/some-card\/abc123$/);
+});

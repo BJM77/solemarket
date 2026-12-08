@@ -7,6 +7,7 @@ import { STOREFRONT_HEADER, resolveStorefrontId } from '@/config/storefronts';
 import { isCoinsPath } from '@/lib/coin-listings';
 import { routeCoinsHost, routeMainHost, routePokemonHost } from '@/lib/storefront-routing';
 import { isSellerAreaProtected } from '@/lib/auth/protected-routes';
+import { collapseDuplicatedPath } from '@/lib/seo/duplicated-path';
 
 // Cache keys in memory during Edge function execution
 let cachedPublicKeys: Record<string, string> | null = null;
@@ -58,6 +59,13 @@ export async function middleware(request: NextRequest) {
     dest.protocol = 'https:';
     dest.hostname = 'benched.au';
     dest.port = '';
+    return NextResponse.redirect(dest, 308);
+  }
+  // Repair "/x,/x" paths from Next's duplicated redirect Location header (see duplicated-path.ts).
+  const collapsedPath = collapseDuplicatedPath(request.nextUrl.pathname);
+  if (collapsedPath) {
+    const dest = request.nextUrl.clone();
+    dest.pathname = collapsedPath;
     return NextResponse.redirect(dest, 308);
   }
   const hostStorefront = resolveStorefrontId(host);
