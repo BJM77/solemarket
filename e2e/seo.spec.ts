@@ -106,6 +106,8 @@ test('/perth is an indexable landing page with its own canonical', async ({ page
 });
 
 test('filtered section URLs point at the clean page and are noindex, follow', async ({ page }) => {
+  // Two server renders; CI has no reachable Firestore, so each waits on backend timeouts.
+  test.setTimeout(90000);
   for (const [path, canonical] of [['/shoes?subCategory=Jordan&brand=Jordan', /\/shoes$/], ['/cards?priceRange=0-50', /\/cards$/]] as const) {
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', canonical);
