@@ -182,11 +182,11 @@ export const brandConfig: BrandConfig = {
         siteName: getEnv('NEXT_PUBLIC_SITE_NAME', 'Benched'),
         defaultTitle: getEnv(
             'NEXT_PUBLIC_DEFAULT_TITLE',
-            'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia'
+            'Benched | Basketball Cards & Sneakers Marketplace Australia'
         ),
         defaultDescription: getEnv(
             'NEXT_PUBLIC_DEFAULT_DESCRIPTION',
-            "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash."
+            "Buy and sell basketball cards, graded slabs and sneakers from Australian collectors, plus Pokémon cards and coins. Pay the seller by PayID or cash."
         ),
         keywords: [
             'basketball shoes Australia',

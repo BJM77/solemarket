@@ -16,7 +16,7 @@ export const JOURNAL_ARTICLES: JournalArticle[] = [
     {
         slug: 'how-to-spot-fake-kobe-6-protros',
         title: 'How to Spot Fake Kobe 6 Protros in Australia',
-        excerpt: 'The Reverse Grinch and Mambacita colorways are highly replicated. Learn the exact details our Vault authenticators look for to verify authentic Nike Kobe 6 Protro basketball shoes.',
+        excerpt: 'The Reverse Grinch and Mambacita colorways are highly replicated. Learn the details to check before you buy a pair of Nike Kobe 6 Protro basketball shoes.',
         content: `
 ## Why the Kobe 6 Protro is Highly Replicated
 

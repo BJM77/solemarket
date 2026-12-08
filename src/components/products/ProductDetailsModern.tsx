@@ -1232,7 +1232,7 @@ export default function ProductDetailsModern({
                                                                                 </span>
                                                                                 <div className="flex items-center gap-2">
                                                                                     <span className="text-sm font-black text-amber-950 dark:text-amber-100">
-                                                                                        Grade: {product.grade || 'Authentic'}
+                                                                                        Grade: {product.grade || 'Not listed'}
                                                                                     </span>
                                                                                     {product.certNumber && (
                                                                                         <span className="text-[10px] text-muted-foreground font-mono">

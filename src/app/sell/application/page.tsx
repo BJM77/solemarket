@@ -29,7 +29,7 @@ export default function SellerApplicationPage() {
                             </div>
                             <div>
                                 <h3 className="font-semibold">Grow Your Business</h3>
-                                <p className="text-sm text-muted-foreground">Access thousands of potential buyers instantly.</p>
+                                <p className="text-sm text-muted-foreground">Reach buyers across Australia.</p>
                             </div>
                         </div>
                         <div className="flex items-start gap-4">

@@ -5,7 +5,7 @@ export const MARKETPLACE_CATEGORIES: Category[] = [
     {
         id: 'cat_sneakers',
         name: 'Sneakers',
-        description: 'Authentic sneakers from top brands',
+        description: 'Sneakers from Jordan, Nike, adidas and more',
         slug: 'sneakers',
         imageUrl: '/images/categories/sneakers.jpg',
         section: 'Marketplace',

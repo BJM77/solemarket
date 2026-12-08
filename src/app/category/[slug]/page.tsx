@@ -59,7 +59,7 @@ const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
         h1: 'Basketball Apparel',
         description: 'Shop basketball and lifestyle apparel listed by Australian sellers on Benched. Pay by PayID or cash, in Perth or Australia-wide.',
         categoryName: 'Apparel',
-        seoText: `Shop verified authentic performance and lifestyle apparel on Benched.`
+        seoText: `Shop performance and lifestyle apparel listed by Australian sellers on Benched.`
     }
 };
 

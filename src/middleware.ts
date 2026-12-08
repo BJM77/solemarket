@@ -119,7 +119,7 @@ export async function middleware(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const hasFilterParams = ['price', 'size', 'condition', 'brand', 'model', 'sort', 'colorway'].some(param => searchParams.has(param));
   if (hasFilterParams) {
-    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    response.headers.set('X-Robots-Tag', 'noindex, follow');
   }
 
   // 2. Route Protection
@@ -213,6 +213,6 @@ export const config = {
      * next.config.js via src/config/edge-routing.js. Keep this list in sync with that file
      * (src/config/edge-routing.test.ts checks it).
      */
-    '/((?!$|api|_next/static|_next/image|favicon.ico|browse(?:/)?$|multibuy(?:/)?$|wtb(?:/)?$|(?:cards|shoes|coins|pokemon)/?$|(?:help|terms|privacy|about|contact|dmca|report-infringement|prohibited-items|safety-tips|authenticity|size-guide|how-it-works|drops|card-drops|guides|journal|players|sets)(?:/|$)|(?:cards|shoes|coins|pokemon)/(?!page/|sell/)[^/]+/[^/]+/?$|(?:cards|shoes)/(?!page/?$)[^/]+/?$).*)',
+    '/((?!$|api|_next/static|_next/image|favicon.ico|browse(?:/)?$|multibuy(?:/)?$|wtb(?:/)?$|(?:cards|shoes|coins|pokemon)/?$|(?:help|terms|privacy|about|contact|dmca|report-infringement|prohibited-items|safety-tips|authenticity|size-guide|how-it-works|drops|card-drops|guides|journal|players|sets|perth)(?:/|$)|(?:cards|shoes|coins|pokemon)/(?!page/|sell/)[^/]+/[^/]+/?$|(?:cards|shoes)/(?!page/?$)[^/]+/?$).*)',
   ],
 };

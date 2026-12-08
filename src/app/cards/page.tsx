@@ -5,6 +5,7 @@ import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import type { Metadata } from 'next';
 import { pageAlternates } from '@/lib/seo/alternates';
+import { filteredPageRobots } from '@/lib/seo/filtered-pages';
 import { pageOpenGraph } from '@/lib/seo/og';
 import { composeCategoryTitle } from '@/lib/seo/browse-heading';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
@@ -40,6 +41,8 @@ export async function generateMetadata({
     title,
     description,
     alternates: pageAlternates('/cards'),
+    // Filtered/search/sort/price variants: canonical is the clean page, and they stay out of the index.
+    ...(filteredPageRobots(resolvedParams) ? { robots: filteredPageRobots(resolvedParams) } : {}),
     openGraph: pageOpenGraph({ title, description, path: '/cards' }),
   };
 }
