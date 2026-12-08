@@ -1,5 +1,6 @@
 import { isCoinsHref } from '@/lib/coin-listings';
 import { DEFAULT_CARD_ROOM_ITEMS } from '@/lib/home/card-room';
+import { cleanSectionHref } from '@/lib/seo/clean-links';
 
 export interface CategoryCardItem {
   id: string;
@@ -121,8 +122,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     logoDarkUrl: '/benchedlogo.png',
   },
   hero: {
-    h1TitleLine1: "AUSTRALIA'S PREMIER",
-    h1TitleLine2: 'MARKETPLACE.',
+    h1TitleLine1: 'BASKETBALL CARDS',
+    h1TitleLine2: '& SNEAKERS.',
     subText1: 'Buy and sell basketball cards, sneakers and coins.',
     subText2: '',
     buttons: [
@@ -136,7 +137,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       id: 'sec-lineup',
       type: 'lineup',
       title: 'Shop the Lineup',
-      subtitle: 'Browse premier sneaker brands authenticated by experts',
+      subtitle: 'Shop sneakers by brand, listed by Australian sellers',
       enabled: true,
       order: 1,
       customClasses: 'py-16 bg-background',
@@ -217,19 +218,20 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       ] },
       { id: 'f5', title: 'Also on Benched', links: [
         { label: 'Pokémon', href: '/pokemon' },
+        { label: 'Perth pickup', href: '/perth' },
         { label: 'Seller Hub', href: '/sellers' },
       ] },
     ],
   },
   fonts: { body: 'Outfit', heading: 'Outfit' },
   seo: {
-    defaultTitle: 'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia',
-    defaultDescription: "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash.",
+    defaultTitle: 'Benched | Basketball Cards & Sneakers Marketplace Australia',
+    defaultDescription: "Buy and sell basketball cards, graded slabs and sneakers from Australian collectors, plus Pokémon cards and coins. Pay the seller by PayID or cash.",
     ogImageUrl: '',
   },
   categoryHeaders: {
-    shoes: { title: 'All Sneakers', intro: 'Buy and sell authentic sneakers from Australian collectors: Jordan, Nike, adidas, New Balance and more. Pay sellers directly by PayID or cash on pickup in Perth.' },
-    cards: { title: 'Basketball Cards', intro: 'NBA, WNBA and NBL basketball cards, raw and graded (PSA, BGS, CGC), from verified Australian sellers. Pay sellers directly by PayID or cash on pickup in Perth.' },
+    shoes: { title: 'All Sneakers', intro: 'Buy and sell sneakers from Australian collectors: Jordan, Nike, adidas, New Balance and more. Pay sellers directly by PayID or cash on pickup in Perth.' },
+    cards: { title: 'Basketball Cards', intro: 'NBA, WNBA and NBL basketball cards, raw and graded (PSA, BGS, CGC), from Australian sellers. Pay sellers directly by PayID or cash on pickup in Perth.' },
     coins: { title: 'All Rare Coins', intro: 'Rare Australian and world coins, banknotes and bullion from local collectors. Check grades and certificates on each listing, and pay sellers directly by PayID or cash on pickup.' },
   },
   announcement: { enabled: false, text: '', href: '', bgColor: '#f26c0d', textColor: '#ffffff' },
@@ -246,8 +248,10 @@ const STALE_MARKETPLACE_COPY: Record<string, string> = {
   'Buy and sell basketball cards and sneakers.': 'Buy and sell basketball cards, sneakers and coins.',
   'Buy and sell basketball cards and sneakers': 'Buy and sell basketball cards, sneakers and coins',
   "Australia's Basketball Card & Sneaker Marketplace": "Australia's Basketball Card, Sneaker & Coin Marketplace",
-  'Benched | Basketball Cards & Sneakers Australia': 'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia',
-  "Australia's marketplace for basketball cards and sneakers. Buy and sell NBA cards, graded slabs and basketball shoes from Australian collectors.": "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash.",
+  'Benched | Basketball Cards & Sneakers Australia': 'Benched | Basketball Cards & Sneakers Marketplace Australia',
+  'Benched | Sneakers, Basketball & Pokémon Cards & Coins Australia': 'Benched | Basketball Cards & Sneakers Marketplace Australia',
+  "Australia's marketplace for basketball cards and sneakers. Buy and sell NBA cards, graded slabs and basketball shoes from Australian collectors.": "Buy and sell basketball cards, graded slabs and sneakers from Australian collectors, plus Pokémon cards and coins. Pay the seller by PayID or cash.",
+  "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins. Buy and sell with Australian collectors; pay by PayID or cash.": "Buy and sell basketball cards, graded slabs and sneakers from Australian collectors, plus Pokémon cards and coins. Pay the seller by PayID or cash.",
 };
 
 export function refreshStaleMarketplaceCopy(value: string | undefined | null): string {
@@ -256,17 +260,84 @@ export function refreshStaleMarketplaceCopy(value: string | undefined | null): s
   return STALE_MARKETPLACE_COPY[normalised] ?? value;
 }
 
-function withRefreshedMarketplaceCopy(c: SiteConfig): SiteConfig {
+/**
+ * Claims Benched can't back up (it doesn't authenticate or verify items; buyers pay the seller
+ * directly). Saved copy in Firestore may still carry them, so rewrite just those phrases.
+ */
+const UNBACKED_CLAIMS: [RegExp, string][] = [
+  [/^browse premier sneaker brands authenticated by experts\.?$/i, 'Shop sneakers by brand, listed by Australian sellers'],
+  [/\bauthentic sneakers\b/gi, 'sneakers'],
+  [/\bfrom verified Australian sellers\b/gi, 'from Australian sellers'],
+];
+
+export function withoutUnbackedClaims(value: string | undefined | null): string {
+  if (!value) return value as string;
+  return UNBACKED_CLAIMS.reduce((text, [re, replacement]) => text.replace(re, replacement), value);
+}
+
+/** The old homepage H1 ("Australia's premier marketplace.") named no product; swap only that exact default. */
+function refreshHeroHeading(hero: HeroConfig): HeroConfig {
+  const norm = (v?: string) => (v || '').replace(/\u2019/g, "'").trim().toUpperCase();
+  if (norm(hero.h1TitleLine1) === "AUSTRALIA'S PREMIER" && norm(hero.h1TitleLine2).replace(/\.$/, '') === 'MARKETPLACE') {
+    return { ...hero, h1TitleLine1: DEFAULT_SITE_CONFIG.hero.h1TitleLine1, h1TitleLine2: DEFAULT_SITE_CONFIG.hero.h1TitleLine2 };
+  }
+  return hero;
+}
+
+/** One clean URL per idea: brand and topic links go to /brand/<x> or the topic page, not a filtered grid. */
+function withCleanLinks(c: SiteConfig): SiteConfig {
   return {
     ...c,
-    hero: { ...c.hero, subText1: refreshStaleMarketplaceCopy(c.hero.subText1) || c.hero.subText1 },
+    hero: { ...c.hero, buttons: (c.hero.buttons || []).map((b) => ({ ...b, href: cleanSectionHref(b.href) })) },
+    sections: (c.sections || []).map((sec) => ({
+      ...sec,
+      subtitle: withoutUnbackedClaims(sec.subtitle),
+      items: (sec.items || []).map((i) => ({ ...i, href: cleanSectionHref(i.href) })),
+    })),
+    menus: (c.menus || []).map((m) => ({
+      ...m,
+      href: cleanSectionHref(m.href),
+      ...(m.subItems ? { subItems: m.subItems.map((si) => ({ ...si, href: cleanSectionHref(si.href) })) } : {}),
+    })),
+    footer: {
+      ...c.footer,
+      columns: (c.footer.columns || []).map((col) => ({ ...col, links: (col.links || []).map((l) => ({ ...l, href: cleanSectionHref(l.href) })) })),
+    },
+  };
+}
+
+/** Saved footers predate the /perth page: add its link to "Also on Benched" (or the last column) once. */
+function withPerthLink(c: SiteConfig): SiteConfig {
+  const columns = c.footer.columns || [];
+  if (!columns.length || columns.some((col) => (col.links || []).some((l) => l.href === '/perth'))) return c;
+  let idx = columns.findIndex((col) => /also on benched/i.test(col.title || ''));
+  if (idx < 0) idx = columns.length - 1;
+  return {
+    ...c,
+    footer: {
+      ...c.footer,
+      columns: columns.map((col, i) => (i === idx ? { ...col, links: [...(col.links || []), { label: 'Perth pickup', href: '/perth' }] } : col)),
+    },
+  };
+}
+
+function withRefreshedMarketplaceCopy(c: SiteConfig): SiteConfig {
+  const headers = c.categoryHeaders;
+  return withPerthLink(withCleanLinks({
+    ...c,
+    hero: refreshHeroHeading({ ...c.hero, subText1: refreshStaleMarketplaceCopy(c.hero.subText1) || c.hero.subText1 }),
     footer: { ...c.footer, tagline: refreshStaleMarketplaceCopy(c.footer.tagline) || c.footer.tagline },
     seo: {
       ...c.seo,
       defaultTitle: refreshStaleMarketplaceCopy(c.seo.defaultTitle) || c.seo.defaultTitle,
       defaultDescription: refreshStaleMarketplaceCopy(c.seo.defaultDescription) || c.seo.defaultDescription,
     },
-  };
+    categoryHeaders: headers && {
+      shoes: { ...headers.shoes, intro: withoutUnbackedClaims(headers.shoes?.intro) },
+      cards: { ...headers.cards, intro: withoutUnbackedClaims(headers.cards?.intro) },
+      coins: { ...headers.coins, intro: withoutUnbackedClaims(headers.coins?.intro) },
+    },
+  }));
 }
 
 /** Fill any missing keys from defaults (older documents predate the newer sections). */

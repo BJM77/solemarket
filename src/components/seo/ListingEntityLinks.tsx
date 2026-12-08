@@ -20,14 +20,17 @@ export default async function ListingEntityLinks({ product }: { product: Product
     const setEntity = set ? index.sets.get(set.slug) : undefined;
     const links = [playerEntity, setEntity].filter((e) => entityQualifies(e)) as NonNullable<typeof playerEntity>[];
     if (!links.length) return null;
+    const hasPlayer = links.some((e) => e.kind === 'player');
+    const hasSet = links.some((e) => e.kind === 'set');
+    const heading = hasPlayer && hasSet ? 'More from this player and set' : hasPlayer ? 'More from this player' : 'More from this set';
     return (
       <nav aria-label="More from this card" className="container mx-auto px-4 pb-10">
-        <p className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-3">More on Benched</p>
+        <p className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-3">{heading}</p>
         <ul className="flex flex-wrap gap-2">
           {links.map((e) => (
             <li key={`${e.kind}-${e.slug}`}>
               <Link href={entityPath(e.kind, e.slug)} className={CHIP}>
-                {e.name} cards
+                More {e.name} cards
               </Link>
             </li>
           ))}

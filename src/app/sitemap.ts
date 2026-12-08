@@ -11,6 +11,7 @@ import { getLiveListings } from '@/lib/seo/landing-listings.server';
 import { latestListingDate, matchBrandListings, matchLandingListings } from '@/lib/seo/landing-listings';
 import { isCardCategory } from '@/lib/constants/marketplace';
 import { isListingIndexable } from '@/lib/seo/listing-status';
+import { perthPickupListings } from '@/lib/seo/perth';
 import { getEntityIndex } from '@/lib/seo/card-entities.server';
 import { entityLastModified, entityPath, qualifyingEntities } from '@/lib/seo/card-entities';
 
@@ -76,6 +77,7 @@ export default async function sitemap({ id: rawId }: { id: number | string }): P
       ['/cards', latestListingDate(cards), 0.9],
       ['/pokemon', latestListingDate(tcg), 0.8],
       ['/multibuy', latestListingDate(main), 0.8],
+      ['/perth', latestListingDate(perthPickupListings(main)), 0.7],
     ];
     const infoPages = [
       '/sellers', '/card-drops', '/wtb', '/sell', '/drops', '/about', '/how-it-works', '/safety-tips', '/terms',

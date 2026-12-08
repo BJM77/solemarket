@@ -95,3 +95,20 @@ test('sitemap index lists the coins and Pokémon sitemaps', async ({ request }) 
   expect(xml).toContain('/coins/sitemap.xml');
   expect(xml).toContain('/pokemon/sitemap.xml');
 });
+
+test('/perth is an indexable landing page with its own canonical', async ({ page }) => {
+  const res = await page.goto('/perth', { waitUntil: 'domcontentloaded' });
+  expect(res?.status()).toBe(200);
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(page.locator('h1')).toContainText(/Perth/i);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/perth$/);
+  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+});
+
+test('filtered section URLs point at the clean page and are noindex, follow', async ({ page }) => {
+  for (const [path, canonical] of [['/shoes?subCategory=Jordan&brand=Jordan', /\/shoes$/], ['/cards?priceRange=0-50', /\/cards$/]] as const) {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', canonical);
+    await expect(page.locator('meta[name="robots"]').last()).toHaveAttribute('content', /noindex, ?follow/);
+  }
+});

@@ -23,7 +23,7 @@ const SHARED_INFO_PAGES = [
 ];
 
 /** Basketball-site info pages: on the coins/Pokémon hosts they send the visitor back to benched.au. */
-const MAIN_INFO_PAGES = ['authenticity', 'size-guide', 'how-it-works', 'drops', 'card-drops', 'guides', 'journal', 'players', 'sets'];
+const MAIN_INFO_PAGES = ['authenticity', 'size-guide', 'how-it-works', 'drops', 'card-drops', 'guides', 'journal', 'players', 'sets', 'perth'];
 
 /** Cache-Control for public pages that are the same for every visitor. */
 const PUBLIC_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
@@ -181,7 +181,7 @@ function filterNoindexHeaderRules() {
   return publicCacheSources().flatMap((source) => FILTER_PARAMS.map((key) => ({
     source,
     has: [{ type: 'query', key }],
-    headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    headers: [{ key: 'X-Robots-Tag', value: 'noindex, follow' }],
   })));
 }
 

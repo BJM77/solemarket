@@ -55,7 +55,7 @@ export default async function ComparisonPage({ params }: Props) {
             <BreadcrumbSchema
                 items={[
                     { name: 'Home', item: '/' },
-                    { name: 'Comparisons', item: '/vs' },
+                    { name: 'Guides', item: '/guides' },
                     { name: `${comparison.itemA.name} vs ${comparison.itemB.name}`, item: `/vs/${slug}` },
                 ]}
             />
@@ -64,15 +64,15 @@ export default async function ComparisonPage({ params }: Props) {
                 {/* Header */}
                 <div className="bg-white border-b border-slate-200">
                     <div className="max-w-6xl mx-auto px-4 py-8 md:py-16 text-center">
-                        <Link href="/vs" className="inline-flex items-center text-sm font-bold text-primary hover:text-primary/80 transition-colors mb-8">
+                        <Link href="/guides" className="inline-flex items-center text-sm font-bold text-primary hover:text-primary/80 transition-colors mb-8">
                             <ChevronLeft className="w-4 h-4 mr-1" />
-                            All Comparisons
+                            All guides
                         </Link>
 
                         <div className="flex items-center justify-center gap-2 mb-6">
                             <Scale className="w-8 h-8 text-primary" />
                             <span className="bg-primary/10 text-primary px-4 py-1 rounded-full text-xs font-black uppercase tracking-widest">
-                                Expert Comparison
+                                Comparison guide
                             </span>
                         </div>
 

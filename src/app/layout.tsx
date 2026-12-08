@@ -61,7 +61,7 @@ const baseMetadata: Metadata = {
     default: brandConfig.seo.defaultTitle,
     template: `%s | ${SITE_NAME}`,
   },
-  keywords: brandConfig.seo.keywords,
+  // No meta keywords: Google ignores the tag, and the listing-level list repeated brands.
   description: brandConfig.seo.defaultDescription,
   other: {
     'geo.region': 'AU',

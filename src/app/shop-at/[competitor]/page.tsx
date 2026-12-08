@@ -118,7 +118,7 @@ export default async function ConquestingPage({ params }: Props) {
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-5xl font-black tracking-tight mb-4">Why Sell on {brandConfig.company.name}?</h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              We're the smartest way to fund your collection. Join thousands of Australian collectors.
+              List for free and get paid directly by the buyer, by PayID or cash.
             </p>
           </div>
 

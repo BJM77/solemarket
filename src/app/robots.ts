@@ -42,7 +42,12 @@ export default function robots(): MetadataRoute.Robots {
     '/sign-up',
     '/complete-profile',
     '/verify',
+    '/dashboard',
+    '/club-admin',
+    '/collection/add',
     '/api/',
+    // Faceted/search URLs: Google's faceted-navigation guidance is to block them from crawling.
+    // Their pages also send noindex + a canonical to the clean page, for links found elsewhere.
     '/*?q=*',
     '/*?sort=*',
     '/*?minPrice=*',

@@ -2,7 +2,6 @@ import React from 'react';
 import { notFound } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { DatasetSchema } from '@/components/seo/DatasetSchema';
 import type { Metadata, ResolvingMetadata } from 'next';
 import { aggregateMarketPulse } from '@/lib/market-pulse/aggregation';
 import { getSampleMarketData } from '@/lib/market-pulse/sample-data';
@@ -48,13 +47,6 @@ export default async function MarketPulseSlugPage({ params }: Props) {
 
     return (
         <div className="bg-background min-h-screen pt-24 pb-20">
-            <DatasetSchema 
-                name={`Market Pulse: ${displayTitle}`}
-                description={`Preview report for ${displayTitle}. Illustrative sample data, not real sales.`}
-                url={`https://benched.au/market-pulse/${slug}`}
-                dateModified={new Date().toISOString()}
-                keywords={[displayTitle, 'price index', 'australian market data']}
-            />
             
             <div className="max-w-5xl mx-auto px-4">
                 <div className="mb-10">

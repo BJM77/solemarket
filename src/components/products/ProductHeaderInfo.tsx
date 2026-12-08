@@ -12,7 +12,7 @@ import { ShieldCheck, TrendingUp, MapPin, Star, Tag } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from "@/lib/utils/ui";
 import { formatPrice } from "@/lib/utils/format";
-import { listingDetailTitle } from "@/lib/utils/listing-detail-title";
+import { listingHeadingRows } from "@/lib/utils/listing-detail-title";
 import type { Product, UserProfile } from '@/lib/types';
 import type { Timestamp } from 'firebase/firestore';
 import { calculateDutchAuctionPrice } from '@/lib/pricing';
@@ -39,7 +39,8 @@ interface ProductHeaderInfoProps {
 export function ProductHeaderInfo({ product, seller, recentViews = 0, className, user, headingAs = 'h1', titleActions, priceActions, mobileLayout = false }: ProductHeaderInfoProps) {
     const Heading = headingAs;
     const router = useRouter();
-    const { row1, row2 } = listingDetailTitle(product);
+    // Rows are the listing title split in two, so the H1 text matches the page title.
+    const { row1, row2 } = listingHeadingRows(product);
     return (
         <div className={cn(mobileLayout ? "space-y-3" : "space-y-4", className)}>
             {/* Seller Badge & Social Proof (only rendered when there is something to show) */}
@@ -72,6 +73,7 @@ export function ProductHeaderInfo({ product, seller, recentViews = 0, className,
                     <span className="text-2xl md:text-3xl font-extrabold leading-snug tracking-normal break-words">
                         {row1}
                     </span>
+                    {row2 ? ' ' : null}
                     {row2 ? (
                         <span className="text-lg md:text-xl font-semibold leading-snug tracking-normal text-gray-600 dark:text-gray-300 break-words">
                             {row2}

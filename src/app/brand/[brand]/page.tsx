@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import { pageAlternates } from '@/lib/seo/alternates';
+import { filteredPageRobots } from '@/lib/seo/filtered-pages';
 import { notFound } from 'next/navigation';
 import { isKnownBrand, brandDisplayName } from '@/lib/seo/brands';
 import { brandHasListings } from '@/lib/seo/brand-exists';
@@ -7,6 +8,7 @@ import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getBrandListings } from '@/lib/seo/landing-listings.server';
 import { pageOpenGraph } from '@/lib/seo/og';
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
+import ItemListSchema from '@/components/seo/ItemListSchema';
 import { brandLandingDescription } from '@/lib/seo/page-descriptions';
 
 // The grid reads search params, so render per request (listings come from a cached read).
@@ -17,10 +19,13 @@ const SSR_LIMIT = 60;
 
 interface Props {
   params: Promise<{ brand: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { brand } = await params;
+  // Sorted/filtered variants (?sort=, ?sizes=...) point at the clean brand page and stay out of the index.
+  const filtered = Boolean(filteredPageRobots(searchParams ? await searchParams : undefined));
   const displayBrand = brandDisplayName(brand);
   const known = isKnownBrand(brand);
 
@@ -33,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates: pageAlternates(`https://benched.au${path}`),
-    ...(known && live.length > 0 ? {} : { robots: { index: false, follow: true } }),
+    ...(known && live.length > 0 && !filtered ? {} : { robots: { index: false, follow: true } }),
     openGraph: pageOpenGraph({ title, description, path }),
   };
 }
@@ -60,6 +65,9 @@ export default async function BrandPage({ params }: Props) {
   return (
     <div className="pt-4">
       <BreadcrumbSchema items={[{ name: 'Home', item: '/' }, { name: 'Browse', item: '/browse' }, { name: displayBrand, item: `/brand/${brand.toLowerCase()}` }]} />
+      {isKnownBrand(brand) && (
+        <ItemListSchema name={`${displayBrand} for sale in Australia`} urlPath={`/brand/${brand.toLowerCase()}`} listings={live.slice(0, SSR_LIMIT)} />
+      )}
       <BrowseProductGrid
         pageTitle={displayBrand}
         pageDescription={`${displayBrand} listings from Australian sellers on Benched.`}

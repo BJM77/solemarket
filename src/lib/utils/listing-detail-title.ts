@@ -236,3 +236,30 @@ export function listingDetailTitle(listing: ListingDetailTitleSource): ListingDe
 
   return { row1, row2 };
 }
+
+/**
+ * Two-row heading whose text is exactly the listing title (so the page H1 matches the <title>).
+ * Row 1 is the shortest leading run of title words that covers the words of the structured
+ * row 1 ("2023 Panini" -> "2023-24 Panini"); row 2 is the rest of the title, word for word.
+ * When the title doesn't start with those words, the whole title sits on row 1.
+ */
+export function listingHeadingRows(listing: ListingDetailTitleSource): ListingDetailTitle {
+  const title = cleanSpaces(listing.title || '');
+  if (!title) return { row1: '', row2: '' };
+  const { row1: structured } = listingDetailTitle(listing);
+  const wanted = cleanSpaces(structured).toLowerCase().split(' ').filter(Boolean);
+  const words = title.split(' ');
+  if (!wanted.length || wanted.length >= words.length) return { row1: title, row2: '' };
+  const norm = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}#]+|[^\p{L}\p{N}]+$/gu, '');
+  // Allow at most two extra words in the leading run, so row 1 stays short.
+  const maxLead = Math.min(words.length - 1, wanted.length + 2);
+  for (let k = wanted.length; k <= maxLead; k++) {
+    const lead = words.slice(0, k).map(norm);
+    const covered = wanted.every((w) => {
+      const n = norm(w);
+      return !n || lead.some((l) => l === n || l.startsWith(`${n}-`) || l.startsWith(`${n}/`));
+    });
+    if (covered) return { row1: words.slice(0, k).join(' '), row2: words.slice(k).join(' ') };
+  }
+  return { row1: title, row2: '' };
+}
