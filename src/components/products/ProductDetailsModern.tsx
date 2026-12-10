@@ -14,7 +14,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useMobileNav } from '@/context/MobileNavContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Pencil } from 'lucide-react';
+import { Pencil, Facebook } from 'lucide-react';
 import { deleteListing } from '@/app/actions/seller/seller-actions';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import Image from 'next/image';
@@ -86,6 +86,7 @@ import ProductGrid from '@/components/products/ProductGrid';
 import ProductCard from '@/components/products/ProductCard';
 import ProductGridSkeleton from '@/components/products/ProductGridSkeleton';
 import ProductImageGallery from '@/components/products/ProductImageGallery';
+import { FacebookExportDialog } from '@/components/products/FacebookExportDialog';
 import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { EbaySearchModal } from '@/components/admin/EbaySearchModal';
 import { acceptBidAction } from '@/app/actions/marketplace/bidding';
@@ -368,6 +369,7 @@ export default function ProductDetailsModern({
     }, [product, toast]);
 
     const [isPostingFB, setIsPostingFB] = useState(false);
+    const [isFbExportOpen, setIsFbExportOpen] = useState(false);
 
     const handleOfficialFBPost = async () => {
         if (!user || !product) return;
@@ -838,6 +840,9 @@ export default function ProductDetailsModern({
     const canManageListing = isSuperAdmin || Boolean(user?.uid && product?.sellerId === user.uid);
     const adminTitleActions = canManageListing ? (
         <div className="flex items-center gap-1 shrink-0">
+            <Button type="button" size="icon" variant="outline" className="h-8 w-8 rounded-full text-blue-600" title="Export to Facebook" aria-label="Export to Facebook" onClick={() => setIsFbExportOpen(true)} data-testid="admin-export-facebook">
+                <Facebook className="h-3.5 w-3.5" />
+            </Button>
             <Button asChild size="icon" variant="outline" className="h-8 w-8 rounded-full" title="Edit listing" aria-label="Edit listing">
                 <Link href={isCoinListing(product) ? `/coins/sell?edit=${productId}` : `/sell/create?edit=${productId}`} data-testid="admin-edit-listing">
                     <Pencil className="h-3.5 w-3.5" />
@@ -885,6 +890,11 @@ export default function ProductDetailsModern({
                     <DropdownMenuItem onClick={handleMarketplaceShare} className="cursor-pointer">
                         Create Marketplace Listing
                     </DropdownMenuItem>
+                    {canManageListing && (
+                        <DropdownMenuItem onClick={() => setIsFbExportOpen(true)} className="cursor-pointer font-medium" data-testid="share-export-facebook">
+                            Export to Facebook (photos + text)
+                        </DropdownMenuItem>
+                    )}
                     {(isSuperAdmin || user?.uid === product.sellerId) && (
                         <DropdownMenuItem onClick={handleOfficialFBPost} className="cursor-pointer text-orange-700 font-medium">
                             Send to Benched Page
@@ -901,6 +911,9 @@ export default function ProductDetailsModern({
 
     return (
         <main className="min-h-screen bg-background pb-36 lg:pb-16">
+            {canManageListing && product && (
+                <FacebookExportDialog product={product as any} open={isFbExportOpen} onOpenChange={setIsFbExportOpen} />
+            )}
             <Dialog open={isSafetyModalOpen} onOpenChange={setIsSafetyModalOpen}>
                 <DialogContent className="sm:max-w-md bg-white border-0 shadow-2xl rounded-3xl">
                     <DialogHeader className="text-center pt-4">
