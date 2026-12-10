@@ -111,7 +111,8 @@ describe('watermark geometry', () => {
   });
   it('stays readable on small images and inside tall or narrow ones', () => {
     const small = watermarkLayout(300, 300, 490, 200);
-    expect(small.logo.w).toBe(90); // 30% cap
+    expect(small.logo.w).toBe(72); // 72px floor
+    expect(watermarkLayout(120, 120, 490, 200).logo.w).toBe(36); // never above 30% of the width
     expect(layoutFits(300, 300, small)).toBe(true);
     const wide = watermarkLayout(2400, 1200, 490, 200);
     expect(wide.logo.w).toBe(336);

@@ -206,7 +206,6 @@ export function FacebookExportDialog({ product, open, onOpenChange }: { product:
               {photos.map((p, i) => (
                 <li key={i} className="relative aspect-square overflow-hidden rounded-lg border bg-muted">
                   {p.status === 'done' && p.previewUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={p.previewUrl} alt={'Photo ' + (i + 1) + ' with logo'} className="h-full w-full object-cover" />
                   ) : p.status === 'error' ? (
                     <div className="flex h-full flex-col items-center justify-center gap-1 p-1 text-center text-[10px] text-red-600">
