@@ -86,7 +86,6 @@ import ProductGrid from '@/components/products/ProductGrid';
 import ProductCard from '@/components/products/ProductCard';
 import ProductGridSkeleton from '@/components/products/ProductGridSkeleton';
 import ProductImageGallery from '@/components/products/ProductImageGallery';
-import { FacebookExportDialog } from '@/components/products/FacebookExportDialog';
 import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { EbaySearchModal } from '@/components/admin/EbaySearchModal';
 import { acceptBidAction } from '@/app/actions/marketplace/bidding';
@@ -115,6 +114,7 @@ import { getSellerMultibuyEligibleItems } from '@/app/actions/marketplace/multib
 import { isBundleTier } from '@/lib/tier-bundles';
 
 // Below-the-fold / on-demand UI: split into separate chunks to cut product-page JS.
+const FacebookExportDialog = dynamic(() => import('@/components/products/FacebookExportDialog').then((m) => m.FacebookExportDialog), { ssr: false });
 const ConditionGuide = dynamic(() => import('./ConditionGuide').then((m) => m.ConditionGuide));
 const OfferModal = dynamic(() => import('@/components/products/OfferModal').then((m) => m.OfferModal));
 const GuestMessageDialog = dynamic(() => import('@/components/product/GuestMessageDialog').then((m) => m.GuestMessageDialog));
