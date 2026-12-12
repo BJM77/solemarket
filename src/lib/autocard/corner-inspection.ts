@@ -1,3 +1,5 @@
+import { toCanvasSafeUrl } from './centering';
+
 /**
  * Pure TypeScript / Canvas 4-corner loupe cropper and inspection state helpers.
  * Zero AI guesswork: auto-crops the four corners for human visual inspection
@@ -176,7 +178,7 @@ export async function extractCornerCropsFromUrl(
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error('Could not load card image for corner crops.'));
-    img.src = imageUrl;
+    img.src = toCanvasSafeUrl(imageUrl);
   });
 
   const rects = getCornerCropRects(img.naturalWidth, img.naturalHeight, cropFraction);

@@ -265,6 +265,20 @@ export function detectCardCentering(
 }
 
 /**
+ * Route Firebase Storage URLs through our same-origin image proxy so Canvas
+ * getImageData() never fails with CORS tainting in My Collection.
+ */
+export function toCanvasSafeUrl(imageUrl: string): string {
+  if (!imageUrl || imageUrl.startsWith('blob:') || imageUrl.startsWith('data:') || imageUrl.startsWith('/')) {
+    return imageUrl;
+  }
+  if (/^https:\/\/(firebasestorage\.googleapis\.com|storage\.googleapis\.com)\//i.test(imageUrl)) {
+    return `/api/listings/image-proxy?url=${encodeURIComponent(imageUrl)}`;
+  }
+  return imageUrl;
+}
+
+/**
  * Browser helper: load an image URL or Blob into an offscreen Canvas and run centering detection.
  */
 export async function detectCardCenteringFromUrl(imageUrl: string): Promise<CenteringResult> {
@@ -273,7 +287,7 @@ export async function detectCardCenteringFromUrl(imageUrl: string): Promise<Cent
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error('Could not load card image for centering analysis.'));
-    img.src = imageUrl;
+    img.src = toCanvasSafeUrl(imageUrl);
   });
 
   // Scale down to max 600px on the longest edge for fast, low-memory analysis on mobile
