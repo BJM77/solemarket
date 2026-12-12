@@ -5,7 +5,11 @@ import { firestoreDb } from '@/lib/firebase/admin';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
 import { scheduleIndexNow } from '@/lib/seo/indexnow';
 
-export async function getProductsForBulkEdit(sellerId?: string) {
+export async function getProductsForBulkEdit(idToken: string, sellerId?: string) {
+    // Sellers may load only their own listings; the all-listings view is admin only.
+    const decoded = await verifyIdToken(idToken);
+    const isAdmin = decoded.role === 'admin' || decoded.role === 'superadmin';
+    if (!isAdmin && (!sellerId || sellerId !== decoded.uid)) throw new Error('Permission denied.');
     try {
         let products;
         if (sellerId) {

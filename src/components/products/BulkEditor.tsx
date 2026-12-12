@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getProductsForBulkEdit, bulkUpdateProducts } from '@/app/admin/bulk-editor/actions';
+import { getIdTokenLazy } from '@/lib/firebase/lazy';
 import type { Product } from '@/lib/types';
 import {
     Table,
@@ -87,7 +88,7 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
             try {
                 // If not admin and no sellerId provided (shouldn't happen in valid implementation), define behavior.
                 // logic handled in action: if sellerId passed, filters by it.
-                const fetchedProducts = await getProductsForBulkEdit(sellerId);
+                const fetchedProducts = await getProductsForBulkEdit((await getIdTokenLazy()) || '', sellerId);
                 setProducts(fetchedProducts as Product[]);
             } catch (error) {
                 console.error("Failed to fetch products", error);
@@ -151,7 +152,7 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
                     description: result.message,
                 });
                 // Refetch products
-                const fetchedProducts = await getProductsForBulkEdit(sellerId);
+                const fetchedProducts = await getProductsForBulkEdit((await getIdTokenLazy()) || '', sellerId);
                 setProducts(fetchedProducts as Product[]);
                 setSelectedProductIds(new Set());
                 setNewPrice('');
@@ -270,7 +271,7 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
                                 
                                 if (result.success) {
                                     toast({ title: "Success", description: result.message });
-                                    const fetchedProducts = await getProductsForBulkEdit(sellerId);
+                                    const fetchedProducts = await getProductsForBulkEdit((await getIdTokenLazy()) || '', sellerId);
                                     setProducts(fetchedProducts as Product[]);
                                     setSelectedProductIds(new Set());
                                 } else {

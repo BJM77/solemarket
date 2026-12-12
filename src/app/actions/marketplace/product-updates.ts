@@ -10,6 +10,9 @@ import { revalidateTag } from 'next/cache';
 import { verifyActionCode } from '../auth/email-verification';
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
 import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
+import { verifyIdToken } from '@/lib/firebase/auth-admin';
+import { issueQuickActionToken, quickActionUrl } from '@/lib/security/quick-action-server';
+import { readContactPhone } from '@/lib/security/private-contacts-server';
 
 
 /** Nudge the want-list alerts worker (watched-listing price drops). Best effort, never throws. */
@@ -197,6 +200,13 @@ export async function recordProductEnquiry(
             return { success: false, error: 'Authentication or Guest Verification required.' };
         }
 
+        // A signed-in buyer must prove who they are (server actions accept any arguments).
+        if (buyerUid) {
+            if (!idToken) return { success: false, error: 'Authentication required.' };
+            const decoded = await verifyIdToken(idToken).catch(() => null);
+            if (!decoded || decoded.uid !== buyerUid) return { success: false, error: 'Authentication required.' };
+        }
+
         const now = new Date();
         const docRef = firestoreDb.collection('products').doc(productId);
         const docSnap = await docRef.get();
@@ -235,14 +245,12 @@ export async function recordProductEnquiry(
             enquiryUpdatedAt: FieldValue.serverTimestamp()
         });
 
-        // Generate a secure token for the seller email
-        const quickActionToken = Math.random().toString(36).substring(2, 15);
-        await docRef.update({ quickActionToken });
-
-        // Generate Quick Action Links
-        const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://benched.au';
-        const pendingLink = `${baseUrl}/api/seller/quick-action?productId=${productId}&token=${quickActionToken}&action=pending`;
-        const relistLink = `${baseUrl}/api/seller/quick-action?productId=${productId}&token=${quickActionToken}&action=available`;
+        // One-time, hashed, server-only quick-action tokens (never stored on the public product doc).
+        const sellerToken = await issueQuickActionToken(productId, data?.sellerId, ['pending', 'available', 'sold'], 'seller-enquiry');
+        const buyerToken = await issueQuickActionToken(productId, data?.sellerId, ['sold'], 'buyer-proof-of-sale');
+        const pendingLink = quickActionUrl(sellerToken, 'pending');
+        const relistLink = quickActionUrl(sellerToken, 'available');
+        const proofOfSaleUrl = quickActionUrl(buyerToken, 'sold');
 
         // Notify via Telegram
         await sendTelegramNotification(
@@ -267,7 +275,12 @@ export async function recordProductEnquiry(
         }
 
         const holdExpiresAt = holdResult.expiresAt;
-        return { success: true, expiresAt: holdExpiresAt };
+        // The seller's phone is released only to a buyer who now holds the item.
+        let sellerPhone = '';
+        try {
+            sellerPhone = (data?.sellerId ? await readContactPhone(data.sellerId) : '') || (data?.phoneNumber as string) || '';
+        } catch { /* phone stays hidden */ }
+        return { success: true, expiresAt: holdExpiresAt, sellerPhone, proofOfSaleUrl };
     } catch (error: any) {
         console.error('Record enquiry error:', error);
         return { success: false, error: error.message };

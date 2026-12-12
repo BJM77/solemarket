@@ -6,6 +6,7 @@
  */
 
 import { firestoreDb } from '@/lib/firebase/admin';
+import { requireAdminAction } from '@/lib/security/admin-guard';
 import { ebayService, optimizeSearchQuery } from '@/services/ebay';
 import { MarketData, BatchProcessResult, PriceFlag } from '@/types/priget';
 import { Timestamp } from 'firebase-admin/firestore';
@@ -13,7 +14,12 @@ import { Timestamp } from 'firebase-admin/firestore';
 /**
  * Fetch market data for a single product from eBay
  */
-export async function getMarketData(productId: string): Promise<MarketData | null> {
+export async function getMarketData(idToken: string, productId: string): Promise<MarketData | null> {
+    await requireAdminAction(idToken);
+    return fetchMarketData(productId);
+}
+
+async function fetchMarketData(productId: string): Promise<MarketData | null> {
     try {
         // Get product details
         const productDoc = await firestoreDb.collection('products').doc(productId).get();
@@ -68,10 +74,15 @@ export async function getMarketData(productId: string): Promise<MarketData | nul
  * Batch fetch market data with rate limiting
  */
 export async function batchGetMarketData(
+    idToken: string,
     productIds: string[],
     batchSize: number = 5,
     cooldownMs: number = 3000
 ): Promise<BatchProcessResult[]> {
+    await requireAdminAction(idToken);
+    if (!Array.isArray(productIds) || productIds.length > 200) throw new Error('Too many products.');
+    batchSize = Math.min(Math.max(1, Number(batchSize) || 5), 10);
+    cooldownMs = Math.max(1000, Number(cooldownMs) || 3000);
     const results: BatchProcessResult[] = [];
 
     for (let i = 0; i < productIds.length; i += batchSize) {
@@ -80,7 +91,7 @@ export async function batchGetMarketData(
         // Process batch in parallel
         const batchPromises = batch.map(async (productId) => {
             try {
-                const marketData = await getMarketData(productId);
+                const marketData = await fetchMarketData(productId);
                 return {
                     productId,
                     success: marketData !== null,
@@ -111,9 +122,16 @@ export async function batchGetMarketData(
  * Update product price
  */
 export async function updateProductPrice(
+    idToken: string,
     productId: string,
     newPrice: number
 ): Promise<void> {
+    await requireAdminAction(idToken);
+    if (typeof newPrice !== 'number' || !(newPrice > 0) || newPrice > 100000) throw new Error('Invalid price.');
+    await setPrice(productId, newPrice);
+}
+
+async function setPrice(productId: string, newPrice: number): Promise<void> {
     await firestoreDb.collection('products').doc(productId).update({
         price: newPrice,
         updatedAt: Timestamp.now(),
@@ -123,7 +141,9 @@ export async function updateProductPrice(
 /**
  * Bulk update prices to suggested values
  */
-export async function bulkUpdateToSuggested(productIds: string[]): Promise<number> {
+export async function bulkUpdateToSuggested(idToken: string, productIds: string[]): Promise<number> {
+    await requireAdminAction(idToken);
+    if (!Array.isArray(productIds) || productIds.length > 500) throw new Error('Too many products.');
     let updatedCount = 0;
 
     for (const productId of productIds) {
@@ -132,7 +152,7 @@ export async function bulkUpdateToSuggested(productIds: string[]): Promise<numbe
             const product = productDoc.data();
 
             if (product?.marketData?.suggestedPrice) {
-                await updateProductPrice(productId, product.marketData.suggestedPrice);
+                await setPrice(productId, product.marketData.suggestedPrice);
                 updatedCount++;
             }
         } catch (error) {
@@ -148,7 +168,9 @@ export async function bulkUpdateToSuggested(productIds: string[]): Promise<numbe
 /**
  * Get products for Priget dashboard
  */
-export async function getPrigetProducts(limit: number = 50) {
+export async function getPrigetProducts(idToken: string, limit: number = 50) {
+    await requireAdminAction(idToken);
+    limit = Math.min(Math.max(1, Number(limit) || 50), 200);
     const snapshot = await firestoreDb
         .collection('products')
         .orderBy('createdAt', 'desc')

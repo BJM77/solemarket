@@ -3,6 +3,7 @@
 import { firestoreDb } from '@/lib/firebase/admin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { serializeFirestoreData } from "@/lib/utils/serialization";
+import { requireAdminAction } from '@/lib/security/admin-guard';
 
 export interface Dispute {
     id: string;
@@ -18,7 +19,8 @@ export interface Dispute {
 /**
  * Get all disputes
  */
-export async function getDisputes() {
+export async function getDisputes(idToken: string) {
+    await requireAdminAction(idToken);
     const snapshot = await firestoreDb
         .collection('disputes')
         .orderBy('createdAt', 'desc')
@@ -35,7 +37,9 @@ export async function getDisputes() {
 /**
  * Resolve a dispute
  */
-export async function resolveDispute(disputeId: string, resolution: 'resolved_buyer' | 'resolved_seller') {
+export async function resolveDispute(idToken: string, disputeId: string, resolution: 'resolved_buyer' | 'resolved_seller') {
+    await requireAdminAction(idToken);
+    if (resolution !== 'resolved_buyer' && resolution !== 'resolved_seller') throw new Error('Invalid resolution.');
     const disputeRef = firestoreDb.collection('disputes').doc(disputeId);
     const disputeDoc = await disputeRef.get();
 

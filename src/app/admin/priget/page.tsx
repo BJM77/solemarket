@@ -11,6 +11,13 @@ import {
     updateProductPrice,
     bulkUpdateToSuggested
 } from './actions';
+import { getIdTokenLazy } from '@/lib/firebase/lazy';
+
+async function adminToken(): Promise<string> {
+    const t = await getIdTokenLazy();
+    if (!t) throw new Error('Not signed in');
+    return t;
+}
 import { calculatePriceFlag } from '@/lib/priget-utils';
 import { BatchProcessResult } from '@/types/priget';
 
@@ -40,7 +47,7 @@ export default function PrigetPage() {
 
     async function loadProducts() {
         setLoading(true);
-        const data = await getPrigetProducts(100);
+        const data = await getPrigetProducts(await adminToken(), 100);
         setProducts(data as Product[]);
         setLoading(false);
     }
@@ -61,7 +68,7 @@ export default function PrigetPage() {
             const batchSize = 5;
             for (let i = 0; i < ids.length; i += batchSize) {
                 const batch = ids.slice(i, i + batchSize);
-                await batchGetMarketData(batch);
+                await batchGetMarketData(await adminToken(), batch);
                 setProgress({ current: Math.min(i + batchSize, ids.length), total: ids.length });
             }
 
@@ -80,7 +87,7 @@ export default function PrigetPage() {
 
     async function handleMatchPrice(productId: string, suggestedPrice: number) {
         try {
-            await updateProductPrice(productId, suggestedPrice);
+            await updateProductPrice(await adminToken(), productId, suggestedPrice);
             await loadProducts();
         } catch (error) {
             console.error('Error updating price:', error);
@@ -100,7 +107,7 @@ export default function PrigetPage() {
 
         setProcessing(true);
         try {
-            const count = await bulkUpdateToSuggested(Array.from(selectedIds));
+            const count = await bulkUpdateToSuggested(await adminToken(), Array.from(selectedIds));
             await loadProducts();
             setSelectedIds(new Set());
             alert(`Updated ${count} products successfully!`);

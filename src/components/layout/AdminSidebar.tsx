@@ -72,6 +72,7 @@ const integrityItems = [
     { href: "/admin/fraud-detection", icon: ShieldAlert, label: "Fraud Lab" },
     { href: "/admin/blocked-mobiles", icon: Ban, label: "Blocked Mobiles" },
     { href: "/admin/takedowns", icon: Flag, label: "Infringement Reports" },
+    { href: "/admin/security", icon: ShieldAlert, label: "Security" },
 ];
 
 const sysItems = [

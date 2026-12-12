@@ -1,6 +1,7 @@
 'use server';
 
 import { firestoreDb } from '@/lib/firebase/admin';
+import { requireAdminAction } from '@/lib/security/admin-guard';
 
 export interface AdminStats {
     totalListings: number;
@@ -9,7 +10,8 @@ export interface AdminStats {
     pendingOrders: number;
 }
 
-export async function getAdminStats(): Promise<AdminStats> {
+export async function getAdminStats(idToken: string): Promise<AdminStats> {
+    await requireAdminAction(idToken);
     try {
         // 1. Total Listings
         const productsSnapshot = await firestoreDb.collection('products').count().get();
@@ -28,7 +30,6 @@ export async function getAdminStats(): Promise<AdminStats> {
 
         try {
             const ordersRef = firestoreDb.collection('orders');
-            const ordersSnapshot = await ordersRef.get(); // Warning: getting all orders might be heavy later
 
             // If we have many orders, this should be an aggregation query instead
 

@@ -155,6 +155,8 @@ export default function ProductDetailsModern({
 
     const [isDeleting, setIsDeleting] = useState(false);
     const [isPhoneRevealed, setIsPhoneRevealed] = useState(false);
+    // Released by the server only after a successful enquiry/hold (never on the public doc).
+    const [heldContact, setHeldContact] = useState<{ phone: string; proofOfSaleUrl: string } | null>(null);
     const [isSafetyModalOpen, setIsSafetyModalOpen] = useState(false);
     const [isGuestMessageOpen, setIsGuestMessageOpen] = useState(false);
     const [isGuestVerificationOpen, setIsGuestVerificationOpen] = useState(false);
@@ -591,6 +593,7 @@ export default function ProductDetailsModern({
             const result = await recordProductEnquiry(productId, user.uid, undefined, undefined, idToken);
             
             if (result.success) {
+                setHeldContact({ phone: (result as any).sellerPhone || '', proofOfSaleUrl: (result as any).proofOfSaleUrl || '' });
                 setIsPhoneRevealed(true);
                 trackEcommerceEvent.contactRevealed(product);
                 toast({
@@ -626,6 +629,7 @@ export default function ProductDetailsModern({
                 localStorage.setItem('guest_email', guestEmail);
                 localStorage.setItem('guest_code', guestCode);
 
+                setHeldContact({ phone: (result as any).sellerPhone || '', proofOfSaleUrl: (result as any).proofOfSaleUrl || '' });
                 setIsPhoneRevealed(true);
                 setIsGuestVerificationOpen(false);
                 
@@ -1477,7 +1481,7 @@ export default function ProductDetailsModern({
                                                                 
                                                                 <div className="bg-white p-3 rounded-xl mb-3 flex flex-col items-center gap-2">
                                                                     <QRCodeCanvas 
-                                                                        value={`${window.location.origin}/api/seller/quick-action?productId=${product.id}&token=${(product as any).quickActionToken}&action=sold`}
+                                                                        value={heldContact?.proofOfSaleUrl || `${window.location.origin}/seller/dashboard`}
                                                                         size={120}
                                                                         level="H"
                                                                     />
@@ -1485,7 +1489,7 @@ export default function ProductDetailsModern({
                                                                 </div>
 
                                                                 <Button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-10 rounded-xl" asChild>
-                                                                    <a href={`tel:${(product as any).phoneNumber || seller?.phoneNumber}`}>
+                                                                    <a href={`tel:${heldContact?.phone || ''}`}>
                                                                         Call Seller Now
                                                                     </a>
                                                                 </Button>
