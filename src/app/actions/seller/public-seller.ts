@@ -29,7 +29,7 @@ export async function getPublicSellerInfo(sellerId: string): Promise<UserProfile
 }
 
 /** Per-hour caps for "Show phone number" on seller pages. */
-export const PHONE_REVEAL_LIMITS = { signedInPerHour: 20, anonymousPerHour: 5, globalPerMinute: 60 } as const;
+const PHONE_REVEAL_LIMITS = { signedInPerHour: 20, anonymousPerHour: 5, globalPerMinute: 60 } as const;
 
 /**
  * Release a seller's phone number to one visitor. Low volume by design so phone numbers
