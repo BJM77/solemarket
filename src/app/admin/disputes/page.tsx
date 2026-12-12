@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import EmptyState from "@/components/ui/EmptyState";
 import { MessageSquareWarning, ShieldCheck, UserX } from "lucide-react";
 import { getDisputes, resolveDispute, Dispute } from "./actions";
+import { getIdTokenLazy } from "@/lib/firebase/lazy";
 import { Loader2 } from "lucide-react";
 
 export default function DisputesPage() {
@@ -22,7 +23,9 @@ export default function DisputesPage() {
     async function loadDisputes() {
         setIsLoading(true);
         try {
-            const data = await getDisputes();
+            const token = await getIdTokenLazy();
+            if (!token) throw new Error('Not signed in');
+            const data = await getDisputes(token);
             setDisputes(data);
         } catch (error) {
             console.error("Failed to load disputes:", error);
@@ -37,7 +40,9 @@ export default function DisputesPage() {
         }
         
         try {
-            await resolveDispute(id, resolution);
+            const token = await getIdTokenLazy();
+            if (!token) throw new Error('Not signed in');
+            await resolveDispute(token, id, resolution);
             await loadDisputes();
         } catch (error) {
             console.error("Error resolving dispute:", error);

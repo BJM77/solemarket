@@ -3,6 +3,7 @@
 import { firestoreDb } from '@/lib/firebase/admin';
 import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
+import { deriveRole } from '@/lib/security/roles';
 
 export async function syncUserOnLogin(idToken: string) {
     try {
@@ -31,30 +32,23 @@ export async function syncUserOnLogin(idToken: string) {
             }
         }
 
-        // Identify role from Firestore document (fallback to env variables if set in constants)
-        let role = 'buyer';
-        if (userSnap.exists) {
-            const data = userSnap.data();
-            if (data?.role === 'superadmin' || data?.isSuperAdmin === true) {
-                role = 'superadmin';
-            } else if (data?.role === 'admin' || data?.isAdmin === true) {
-                role = 'admin';
-            } else if (data?.canSell === true || data?.accountType === 'seller') {
-                role = 'seller';
-            }
-        }
-
-        // If the user's email/UID is in the env-configured super admins, elevate them
-        const isSuperAdminUser = SUPER_ADMIN_UIDS.includes(uid) || (email && SUPER_ADMIN_EMAILS.includes(email));
-        if (isSuperAdminUser) {
-            role = 'superadmin';
-        }
+        // Role comes only from server-controlled sources (env super-admin lists, or an admin
+        // claim a super admin already granted). Client-writable Firestore flags such as
+        // isAdmin / isSuperAdmin are never trusted.
+        const role = deriveRole({
+            uid,
+            email,
+            currentClaimRole: (decodedToken as any).role,
+            profile: userSnap.exists ? (userSnap.data() as Record<string, unknown>) : null,
+            superAdminEmails: SUPER_ADMIN_EMAILS,
+            superAdminUids: SUPER_ADMIN_UIDS,
+        });
 
         console.log(`[Auth Sync] Syncing claims for ${uid} with role: ${role}`);
 
         // 1. Set Custom Claims for Security Rules
         const { authAdmin } = await import('@/lib/firebase/admin');
-        await authAdmin.setCustomUserClaims(uid, { role });
+        await authAdmin.setCustomUserClaims(uid, { role, admin: role === 'admin' || role === 'superadmin' });
 
         // 2. Sync Firestore Profile
         const updatePayload: any = {
@@ -64,8 +58,13 @@ export async function syncUserOnLogin(idToken: string) {
         };
         if (role === 'superadmin' || role === 'admin') {
             updatePayload.isAdmin = true;
+            updatePayload.isSuperAdmin = role === 'superadmin';
             updatePayload.accountType = 'seller';
             updatePayload.canSell = true;
+        } else {
+            // Clear any self-written privilege flags left from before the rules fix.
+            updatePayload.isAdmin = false;
+            updatePayload.isSuperAdmin = false;
         }
 
         if (!userSnap.exists) {

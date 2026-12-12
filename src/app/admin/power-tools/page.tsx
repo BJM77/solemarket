@@ -169,7 +169,9 @@ export default function PowerToolsPage() {
     useEffect(() => {
         const fetchStats = async () => {
             if (isSuperAdmin) {
-                const data = await getAdminStats();
+                const token = await user?.getIdToken();
+                if (!token) return;
+                const data = await getAdminStats(token);
                 setStats(data);
             }
         };

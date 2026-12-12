@@ -17,6 +17,33 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isSuperAdmin() {
+      return isAuthenticated() && request.auth.token.role == 'superadmin';
+    }
+
+    // A privileged profile field may only be absent, false, or unchanged from the stored value.
+    function keepsPriv(d, k) {
+      return !(k in d) || d[k] == false ||
+             (resource != null && resource.data.get(k, null) == d[k]);
+    }
+
+    // Fields only the server (Admin SDK) may set: admin flags, permissions, moderation.
+    function noPrivilegeEscalation(d) {
+      return keepsPriv(d, 'isAdmin') && keepsPriv(d, 'isSuperAdmin') && keepsPriv(d, 'admin') &&
+             keepsPriv(d, 'superadmin') && keepsPriv(d, 'permissions') && keepsPriv(d, 'canSell') &&
+             keepsPriv(d, 'verified') && keepsPriv(d, 'verificationStatus') && keepsPriv(d, 'isBanned') &&
+             keepsPriv(d, 'onStop') && keepsPriv(d, 'stopReason') && keepsPriv(d, 'isFounder') &&
+             keepsPriv(d, 'feeDiscount') && keepsPriv(d, 'feeDiscountExpiresAt') && keepsPriv(d, 'rating') &&
+             keepsPriv(d, 'totalSales') && keepsPriv(d, 'warnings');
+    }
+
+    // Private contact fields and secrets never go on public listing documents.
+    function privateProductKeys() {
+      return ['phoneNumber', 'phone', 'mobile', 'sellerPhone', 'contactPhone', 'email', 'sellerEmail',
+              'contactEmail', 'payId', 'payID', 'payIdName', 'streetAddress', 'postcode', 'abn',
+              'bankAccount', 'bsb', 'quickActionToken'];
+    }
+
     function isAdmin() {
       // Checking custom claims set by the Firebase Admin SDK to avoid extra document reads
       return isAuthenticated() && 
@@ -26,7 +53,8 @@ service cloud.firestore {
     // Users may only self-assign buyer/seller, may only move sellerStatus to 'pending',
     // and cannot raise their own listing limit or verification flags.
     function isSafeSelfProfile(d) {
-      return (!('role' in d) || d.role in ['buyer', 'seller']) &&
+      return noPrivilegeEscalation(d) &&
+             (!('role' in d) || d.role in ['buyer', 'seller']) &&
              (!('accountType' in d) || d.accountType in ['buyer', 'seller']) &&
              (!('sellerStatus' in d) || d.sellerStatus == 'pending' ||
                (resource != null && resource.data.get('sellerStatus', null) == d.sellerStatus)) &&
@@ -103,9 +131,11 @@ service cloud.firestore {
 
     // Users
     match /users/{userId} {
-      // Public can read seller profiles only (seller page / product pages read sellerId docs).
-      // Buyer profiles are private to owner + admins.
-      allow get, list: if isOwner(userId) || isAdmin() || (resource != null && (resource.data.accountType == 'seller' || resource.data.role == 'seller'));
+      // Profiles hold private contact details: owner + admins only, never public, never
+      // listable by non-admins. Public seller info is served by the server
+      // (getPublicSellerInfo), which projects display-safe fields only.
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
       allow create: if isOwner(userId) && isSafeSelfProfile(request.resource.data);
       allow update: if isAdmin() || (isOwner(userId) && isSafeSelfProfile(request.resource.data));
       // Only superadmins should be able to delete user accounts permanently
@@ -159,12 +189,15 @@ service cloud.firestore {
       
       allow create: if isAuthenticated() && 
                      request.resource.data.sellerId == request.auth.uid &&
+                     !request.resource.data.keys().hasAny(privateProductKeys()) &&
                      isValidProduct(request.resource.data) &&
                      isLivePriceOkOnCreate(request.resource.data);
       
       allow update: if isAuthenticated() && 
                      (resource.data.sellerId == request.auth.uid || isAdmin()) &&
                      (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['sellerId'])) &&
+                     (!request.resource.data.diff(resource.data).affectedKeys().hasAny(privateProductKeys()) ||
+                       !request.resource.data.keys().hasAny(privateProductKeys())) &&
                      isValidProduct(request.resource.data) &&
                      isLivePriceOkOnUpdate(request.resource.data, resource.data);
 
@@ -338,6 +371,14 @@ service cloud.firestore {
 
     // Infringement reports: Admin SDK only.
     match /takedown_requests/{id} { allow read, write: if false; }
+
+    // Security layer (all server-only via the Admin SDK):
+    // one-time quick-action link hashes, the private contact vault, intrusion events,
+    // lockdown state and transfer counters. No client can read, list or write them.
+    match /quick_action_tokens/{id} { allow read, write: if false; }
+    match /private_contacts/{uid} { allow read, write: if false; }
+    match /security_events/{eventId} { allow read, write: if false; }
+    match /system_security/{docId} { allow read, write: if false; }
 
     match /{document=**} {
       allow read, write: if false;

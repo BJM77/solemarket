@@ -33,7 +33,7 @@ export default function InventoryAlertsPage() {
         async function fetchProducts() {
             setLoading(true);
             try {
-                const fetchedProducts = (await getProductsForBulkEdit()) as Product[];
+                const fetchedProducts = (await getProductsForBulkEdit((await user?.getIdToken()) || '')) as Product[];
                 setProducts(fetchedProducts || []);
                 const initialThresholds = (fetchedProducts || []).reduce((acc, product) => {
                     acc[product.id] = typeof product.minStockQuantity === 'number' ? product.minStockQuantity : 5;

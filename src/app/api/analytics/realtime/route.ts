@@ -1,5 +1,6 @@
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { NextResponse } from 'next/server';
+import { authAdmin } from '@/lib/firebase/admin';
 
 // Initialize the client with credentials from environment variables
 // Use a singleton pattern to avoid re-initializing on every request
@@ -42,8 +43,15 @@ export async function GET(request: Request) {
     const authHeader = request.headers.get('authorization');
     const apiKey = process.env.API_SECRET_KEY;
     
-    // If an API key is configured, require it. (We use Bearer token format for simplicity)
-    if (apiKey && authHeader !== `Bearer ${apiKey}`) {
+    // Admins only: either the server-to-server key, or a verified admin/superadmin ID token.
+    let allowed = !!apiKey && authHeader === `Bearer ${apiKey}`;
+    if (!allowed && authHeader?.startsWith('Bearer ')) {
+        try {
+            const decoded = await authAdmin.verifyIdToken(authHeader.slice(7));
+            allowed = decoded.role === 'admin' || decoded.role === 'superadmin';
+        } catch { allowed = false; }
+    }
+    if (!allowed) {
          return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -74,7 +82,7 @@ export async function GET(request: Request) {
     } catch (error: any) {
         console.error('Error fetching real-time GA data:', error);
         return NextResponse.json(
-            { error: error.message || 'Failed to fetch real-time data' },
+            { error: 'Failed to fetch real-time data' },
             { status: 500 }
         );
     }

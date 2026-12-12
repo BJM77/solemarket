@@ -3,6 +3,7 @@
 import { resolveSellerName } from '@/lib/utils/seller-name';
 import { firestoreDb as db, auth as adminAuth } from '@/lib/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
+import { PRIVATE_CONTACT_FIELDS } from '@/lib/security/private-fields';
 import { serializeFirestoreData } from "@/lib/utils/serialization";
 import { checkForAdminWantedMatch } from '../admin/admin-wanted';
 import { requireUidFromToken } from '@/lib/firebase/session-user';
@@ -102,6 +103,8 @@ export async function saveDraftListing(idToken: string, data: Omit<DraftListingD
     };
 
     // Sanitize to remove undefined values, which causes Firestore Admin to crash
+    // Listings are public: never store phone/email/PayID/address/tokens on them.
+    for (const k of PRIVATE_CONTACT_FIELDS) delete (listingData as any)[k];
     Object.keys(listingData).forEach(key => {
         if (listingData[key] === undefined) {
             delete listingData[key];

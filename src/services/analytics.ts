@@ -44,7 +44,10 @@ export async function getCategoryDistribution() {
 
 export async function getRealtimeUsers(): Promise<number> {
     try {
-        const response = await fetch('/api/analytics/realtime');
+        const { getIdTokenLazy } = await import('@/lib/firebase/lazy');
+        const token = await getIdTokenLazy().catch(() => null);
+        if (!token) return 0;
+        const response = await fetch('/api/analytics/realtime', { headers: { Authorization: `Bearer ${token}` } });
         if (!response.ok) return 0;
         const data = await response.json();
         return data.activeUsers || 0;

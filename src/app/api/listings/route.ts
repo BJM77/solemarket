@@ -3,9 +3,25 @@ import { firestoreDb, authAdmin, storageAdmin } from '@/lib/firebase/admin';
 import type { Product } from '@/lib/types';
 import { FieldValue } from 'firebase-admin/firestore';
 import { listingPriceError } from '@/lib/listings/listing-price';
+import { memoryRateLimit } from '@/lib/rate-limit-guard';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+// Only benched.au pages may call this from a browser. Native / server clients don't need CORS.
+const ALLOWED_ORIGINS = ['https://benched.au', 'https://www.benched.au'];
+const MAX_BODY_BYTES = 12 * 1024 * 1024; // base64 image (~9 MB raw) + fields
+const MAX_IMAGE_BYTES = 9 * 1024 * 1024;
+
+function corsFor(request: Request): Record<string, string> {
+  const origin = request.headers.get('origin') || '';
+  return ALLOWED_ORIGINS.includes(origin)
+    ? { ...corsHeaders, 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }
+    : { ...corsHeaders, Vary: 'Origin' };
+}
+
+function str(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v).slice(0, max) : '';
+}
+
+const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400', // Cache preflight request for 24 hours
@@ -14,12 +30,22 @@ const corsHeaders = {
 export async function OPTIONS(request: Request) {
   return new Response(null, {
     status: 204,
-    headers: corsHeaders,
+    headers: corsFor(request),
   });
 }
 
 export async function POST(request: Request) {
+  const corsHeaders = corsFor(request);
   try {
+    const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+    if (!memoryRateLimit('api-listings:' + ip, 20, 60_000)) {
+      return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders });
+    }
+    const declared = Number(request.headers.get('content-length') || 0);
+    if (declared > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request too large' }, { status: 413, headers: corsHeaders });
+    }
+
     // 1. Authenticate the Request
     const authHeader = request.headers.get('Authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -38,23 +64,35 @@ export async function POST(request: Request) {
     const sellerId = decodedToken.uid;
     const sellerName = decodedToken.name || decodedToken.email?.split('@')[0] || 'Unknown Seller';
 
-    // 2. Parse the Request Body
-    const body = await request.json();
-    const { 
-      imageDataUri, 
-      title, 
-      description, 
-      price, 
-      category, 
-      subCategory,
-      manufacturer,
-      year,
-      cardNumber,
-      condition,
-      gradingCompany,
-      grade,
-      certNumber
-    } = body;
+    if (!memoryRateLimit('api-listings:uid:' + sellerId, 30, 60 * 60_000)) {
+      return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders });
+    }
+
+    // 2. Parse the Request Body (size-capped, every field type-checked and length-capped)
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request too large' }, { status: 413, headers: corsHeaders });
+    }
+    let body: any;
+    try { body = JSON.parse(raw); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400, headers: corsHeaders }); }
+    if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400, headers: corsHeaders });
+    const imageDataUri = typeof body.imageDataUri === 'string' ? body.imageDataUri : '';
+    const title = str(body.title, 200);
+    const description = str(body.description, 5000);
+    const price = body.price;
+    const category = str(body.category, 60);
+    const subCategory = str(body.subCategory, 80);
+    const manufacturer = str(body.manufacturer, 80);
+    const year = str(body.year, 8);
+    const cardNumber = str(body.cardNumber, 40);
+    const condition = str(body.condition, 60);
+    const gc = str(body.gradingCompany, 10);
+    const gradingCompany = (['PSA', 'BGS', 'CGC', 'SGC', 'Raw'] as const).find((g) => g === gc);
+    const grade = str(body.grade, 20);
+    const certNumber = str(body.certNumber, 40);
+    if (imageDataUri && (imageDataUri.length * 0.75 > MAX_IMAGE_BYTES || !/^data:image\/(jpeg|jpg|png|webp);base64,/.test(imageDataUri))) {
+      return NextResponse.json({ error: 'Image must be a JPEG/PNG/WebP under 9 MB' }, { status: 413, headers: corsHeaders });
+    }
 
     if (!title || !price || !category) {
       return NextResponse.json({ error: 'Missing required fields: title, price, category' }, { status: 400, headers: corsHeaders });

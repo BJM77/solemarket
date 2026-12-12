@@ -7,6 +7,9 @@ import { Star, ShieldCheck, ChevronRight, MessageSquare, Phone } from 'lucide-re
 import { cn } from "@/lib/utils/ui";
 import Link from 'next/link';
 import type { UserProfile } from '@/lib/types';
+import { useState } from 'react';
+import { revealSellerPhone } from '@/app/actions/seller/public-seller';
+import { getIdTokenLazy } from '@/lib/firebase/lazy';
 
 interface SellerCardProps {
   seller: UserProfile;
@@ -23,6 +26,17 @@ export function SellerCard({
   onRevealPhone,
   sellerShopId
 }: SellerCardProps) {
+  // The number is fetched (rate limited) only when the buyer taps "Show Phone".
+  const [phone, setPhone] = useState<string | null>(seller.phoneNumber || null);
+  const hasPhone = !!seller.phoneNumber || (seller as { hasPhone?: boolean }).hasPhone === true;
+  const handleReveal = async () => {
+    onRevealPhone();
+    if (!phone) {
+      const token = await getIdTokenLazy().catch(() => null);
+      const res = await revealSellerPhone(seller.id, token).catch(() => null);
+      setPhone(res?.phoneNumber || null);
+    }
+  };
   return (
     <Card>
       <CardContent className="pt-6">
@@ -56,15 +70,15 @@ export function SellerCard({
             <MessageSquare className="h-4 w-4 mr-2" />
             Message
           </Button>
-          {seller.phoneNumber && (
+          {hasPhone && (
             <Button
               variant={isPhoneRevealed ? "secondary" : "default"}
               size="sm"
-              onClick={onRevealPhone}
+              onClick={handleReveal}
               className={cn(isPhoneRevealed ? "bg-emerald-500/10 text-emerald-700 border border-emerald-500/20" : "")}
             >
               <Phone className="h-4 w-4 mr-2" />
-              {isPhoneRevealed ? seller.phoneNumber : "Show Phone"}
+              {isPhoneRevealed ? (phone || '…') : "Show Phone"}
             </Button>
           )}
         </div>

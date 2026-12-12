@@ -10,26 +10,20 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
     try {
         const decodedToken = request.user!;
         
-        // Ensure user is superadmin
-        const isSuperAdmin = SUPER_ADMIN_UIDS.includes(decodedToken.uid) || 
-                           (decodedToken.email && SUPER_ADMIN_EMAILS.includes(decodedToken.email)) ||
-                           decodedToken.role === 'superadmin';
-        
-        const { productId, title, imageUrl, link } = await request.json();
+        // Posting to the official page is admin / super-admin only (verified custom claims,
+        // or the server-side super-admin allow-list).
+        const isEnvSuperAdmin = SUPER_ADMIN_UIDS.includes(decodedToken.uid) ||
+                           (!!decodedToken.email && SUPER_ADMIN_EMAILS.includes(decodedToken.email));
+        if (!isEnvSuperAdmin && decodedToken.role !== 'admin' && decodedToken.role !== 'superadmin') {
+            return NextResponse.json({ error: 'Forbidden: admins only.' }, { status: 403 });
+        }
 
-        // If not super admin, verify they own the product they are trying to post
-        if (!isSuperAdmin) {
-            const { firestoreDb } = await import('@/lib/firebase/admin');
-            const productDoc = await firestoreDb.collection('products').doc(productId).get();
-            
-            if (!productDoc.exists) {
-                return NextResponse.json({ error: 'Product not found' }, { status: 404 });
-            }
-
-            const productData = productDoc.data();
-            if (productData?.sellerId !== decodedToken.uid) {
-                return NextResponse.json({ error: 'Forbidden: You can only post your own listings to the official page.' }, { status: 403 });
-            }
+        const body = await request.json().catch(() => null);
+        const title = typeof body?.title === 'string' ? body.title.slice(0, 200) : '';
+        const imageUrl = typeof body?.imageUrl === 'string' ? body.imageUrl.slice(0, 2000) : '';
+        const link = typeof body?.link === 'string' ? body.link.slice(0, 2000) : '';
+        if (!title || !/^https:\/\/(www\.)?benched\.au\//.test(link)) {
+            return NextResponse.json({ error: 'Invalid post details.' }, { status: 400 });
         }
 
         const PAGE_ID = process.env.FACEBOOK_PAGE_ID || '61586602780294';
@@ -71,6 +65,6 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
 
     } catch (error: any) {
         console.error('Facebook Posting Error:', error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: 'Failed to post to Facebook' }, { status: 500 });
     }
-}, { requiredRole: ['user', 'seller', 'admin', 'superadmin'] });
+}, { requiredRole: ['admin', 'superadmin'] });

@@ -24,7 +24,9 @@ service firebase.storage {
     // Verification documents should be private.
     // Only the user who uploaded them and an admin should have access.
     match /verification-docs/{userId}/{allPaths=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && (request.auth.uid == userId
+                    || request.auth.token.role == 'admin' || request.auth.token.role == 'superadmin');
+        allow write: if request.auth != null && request.auth.uid == userId && isSizeValid();
     }
     
     // Media library files are readable by anyone, writable only by administrators.
@@ -48,10 +50,17 @@ service firebase.storage {
       allow write: if request.auth != null && request.auth.uid == userId && isImage() && isSizeValid();
     }
 
-    // Raw uploads for card scanning (auth-gated + image + size limit)
+    // Raw uploads for card scanning (auth-gated + image + size limit).
+    // Paths carry no uid, so: no listing/enumeration, signed-in single-file get only
+    // (needed for getDownloadURL after upload), create-only (no overwriting or deleting
+    // someone else's scan), admins may manage.
     match /raw/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && isImage() && isSizeValid();
+      allow get: if request.auth != null;
+      allow list: if request.auth != null
+                  && (request.auth.token.role == 'admin' || request.auth.token.role == 'superadmin');
+      allow create: if request.auth != null && isImage() && isSizeValid();
+      allow update, delete: if request.auth != null
+                  && (request.auth.token.role == 'admin' || request.auth.token.role == 'superadmin');
     }
 
   }

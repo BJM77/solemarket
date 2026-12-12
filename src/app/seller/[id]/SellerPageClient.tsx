@@ -1,7 +1,8 @@
 
 'use client';
 import { usePublicSeller } from '@/hooks/use-public-seller';
-import { getPublicSellerInfo } from '@/app/actions/seller/public-seller';
+import { revealSellerPhone } from '@/app/actions/seller/public-seller';
+import { getIdTokenLazy } from '@/lib/firebase/lazy';
 
 import { useState, useEffect, useMemo } from 'react';
 import { doc, getDoc, collection, query, where, getDocs, orderBy, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -173,8 +174,9 @@ export default function SellerPageClient({ sellerId, initialSeller = null, initi
   const revealPhone = async () => {
     setIsPhoneRevealed(true);
     if (!seller.phoneNumber && !revealedPhone) {
-      const full = await getPublicSellerInfo(sellerId).catch(() => null);
-      setRevealedPhone(full?.phoneNumber || null);
+      const token = await getIdTokenLazy().catch(() => null);
+      const res = await revealSellerPhone(sellerId, token).catch(() => null);
+      setRevealedPhone(res?.phoneNumber || null);
     }
   };
 
