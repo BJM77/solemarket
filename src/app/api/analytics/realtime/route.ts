@@ -1,6 +1,8 @@
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { NextResponse } from 'next/server';
 import { authAdmin } from '@/lib/firebase/admin';
+import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
+import { isEnvSuperAdmin } from '@/lib/security/roles';
 
 // Initialize the client with credentials from environment variables
 // Use a singleton pattern to avoid re-initializing on every request
@@ -48,7 +50,8 @@ export async function GET(request: Request) {
     if (!allowed && authHeader?.startsWith('Bearer ')) {
         try {
             const decoded = await authAdmin.verifyIdToken(authHeader.slice(7));
-            allowed = decoded.role === 'admin' || decoded.role === 'superadmin';
+            allowed = decoded.role === 'admin' || decoded.role === 'superadmin' ||
+                isEnvSuperAdmin(decoded.uid, decoded.email, SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS, decoded.email_verified);
         } catch { allowed = false; }
     }
     if (!allowed) {

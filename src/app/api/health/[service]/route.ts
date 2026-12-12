@@ -28,7 +28,7 @@ export async function GET(
                 // Check if user is a super admin in hardcoded lists
                 let isSuperAdmin = 
                     SUPER_ADMIN_UIDS.includes(decodedToken.uid) || 
-                    (decodedToken.email && SUPER_ADMIN_EMAILS.includes(decodedToken.email));
+                    (decodedToken.email && decodedToken.email_verified !== false && SUPER_ADMIN_EMAILS.includes(decodedToken.email.toLowerCase()));
                 
                 // If not in lists, check Firestore
                 if (!isSuperAdmin) {

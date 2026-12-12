@@ -28,16 +28,19 @@ export function isEnvSuperAdmin(
   email: string | null | undefined,
   superAdminEmails: readonly string[],
   superAdminUids: readonly string[],
+  emailVerified?: boolean,
 ): boolean {
   if (uid && superAdminUids.includes(uid)) return true;
   if (!email) return false;
+  // An unverified email (e.g. a password sign-up typed with a super admin's address) never counts.
+  if (emailVerified === false) return false;
   const e = email.trim().toLowerCase();
   return superAdminEmails.some((x) => x.trim().toLowerCase() === e);
 }
 
 export function deriveRole(input: RoleInputs): DerivedRole {
   const { uid, email, currentClaimRole, profile, superAdminEmails, superAdminUids } = input;
-  if (isEnvSuperAdmin(uid, email, superAdminEmails, superAdminUids)) return 'superadmin';
+  if (isEnvSuperAdmin(uid, email, superAdminEmails, superAdminUids, input.emailVerified)) return 'superadmin';
 
   const profileRole = typeof profile?.role === 'string' ? (profile.role as string) : undefined;
   // Admin only when a super admin granted it: the claim and the profile role must both say admin.

@@ -194,7 +194,7 @@ export default function ProductDetailsModern({
 
     // Super admin check
     const { isAdmin: hasAdminRole } = useUserPermissions();
-    const isSuperAdmin = Boolean((user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email)) || hasAdminRole);
+    const isSuperAdmin = Boolean((user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase())) || hasAdminRole);
     useEffect(() => {
         const fetchRecentViews = async () => {
             try {

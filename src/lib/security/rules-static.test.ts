@@ -39,6 +39,11 @@ describe('firestore.rules static checks', () => {
       expect(rules).toContain(`match /${c} { allow read, write: if false; }`);
     }
   });
+  it('exit-page and outbound-click counters are server-only', () => {
+    for (const c of ['analytics_exit_daily/{id}', 'analytics_outbound_daily/{id}']) {
+      expect(rules).toContain('match /' + c + ' { allow read, write: if false; }');
+    }
+  });
   it('keeps the default deny', () => {
     expect(rules).toMatch(/match \/\{document=\*\*\} \{\s*allow read, write: if false;/);
   });

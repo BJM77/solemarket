@@ -169,7 +169,7 @@ export async function middleware(request: NextRequest) {
             isAuth = true;
             const isSuper = payload.sub && (
               SUPER_ADMIN_UIDS.includes(payload.sub) ||
-              (payload.email && SUPER_ADMIN_EMAILS.includes(payload.email as string))
+              (payload.email && payload.email_verified !== false && SUPER_ADMIN_EMAILS.includes((payload.email as string).toLowerCase()))
             );
             userRole = isSuper ? 'superadmin' : ((payload.role as string) || 'user');
           }

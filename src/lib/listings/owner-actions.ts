@@ -17,7 +17,7 @@ export function isListingAdmin(user: OwnerActionsUser): boolean {
   if (!user) return false;
   if (user.role === 'admin' || user.role === 'superadmin') return true;
   if (user.uid && SUPER_ADMIN_UIDS.includes(user.uid)) return true;
-  if (user.email && SUPER_ADMIN_EMAILS.includes(user.email)) return true;
+  if (user.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase())) return true;
   return false;
 }
 

@@ -7,8 +7,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import EmptyState from "@/components/ui/EmptyState";
 import { BarChart as BarChartIcon, PieChart as PieChartIcon, Loader2 } from "lucide-react";
 import { LineChart, PieChart, ResponsiveContainer, XAxis, YAxis, Tooltip, Legend, Line, Pie, Cell } from 'recharts';
-import { getSalesAnalytics, getCategoryDistribution, getRealtimeUsers } from "@/services/analytics";
-import { Users, Activity } from "lucide-react";
+import { getSalesAnalytics, getCategoryDistribution, getRealtimeUsers, getExitReport, type ExitReportData } from "@/services/analytics";
+import { Users, Activity, LogOut, ExternalLink } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+function formatTime(sec: number): string {
+    if (sec < 60) return sec + "s";
+    return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
+}
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'];
 
@@ -17,6 +24,9 @@ export default function AnalyticsPage() {
     const [categoryData, setCategoryData] = useState<any[]>([]);
     const [realtimeUsers, setRealtimeUsers] = useState<number>(0);
     const [isLoading, setIsLoading] = useState(true);
+    const [exitDays, setExitDays] = useState<7 | 30>(7);
+    const [exitReport, setExitReport] = useState<ExitReportData | null>(null);
+    const [exitLoading, setExitLoading] = useState(true);
 
     useEffect(() => {
         async function fetchData() {
@@ -45,6 +55,15 @@ export default function AnalyticsPage() {
 
         return () => clearInterval(interval);
     }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        setExitLoading(true);
+        getExitReport(exitDays).then((report) => {
+            if (!cancelled) { setExitReport(report); setExitLoading(false); }
+        });
+        return () => { cancelled = true; };
+    }, [exitDays]);
 
     if (isLoading) {
         return (
@@ -165,6 +184,107 @@ export default function AnalyticsPage() {
                                 title="No Asset Data Found"
                                 description="The matrix requires more listings to generate a meaningful distribution map."
                                 className="h-[300px]"
+                            />
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
+                <Card className="shadow-lg border-primary/10">
+                    <CardHeader className="border-b bg-slate-50/50">
+                        <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="flex items-center gap-2">
+                                <LogOut className="h-5 w-5 text-primary" />
+                                Where Visitors Leave
+                            </CardTitle>
+                            <div className="flex gap-1">
+                                {([7, 30] as const).map((d) => (
+                                    <Button key={d} size="sm" variant={exitDays === d ? "default" : "outline"} onClick={() => setExitDays(d)}>
+                                        {d}d
+                                    </Button>
+                                ))}
+                            </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Last page viewed before a visitor left or switched away. {exitReport ? exitReport.totalExits.toLocaleString() + " tracked exits" : ""}
+                        </p>
+                    </CardHeader>
+                    <CardContent className="pt-4">
+                        {exitLoading ? (
+                            <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+                        ) : exitReport && exitReport.exitPages.length > 0 ? (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Page</TableHead>
+                                        <TableHead className="text-right">Exits</TableHead>
+                                        <TableHead className="text-right">Avg time</TableHead>
+                                        <TableHead className="text-right">Avg scroll</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {exitReport.exitPages.map((row) => (
+                                        <TableRow key={row.path}>
+                                            <TableCell className="max-w-[220px] truncate font-medium" title={row.path}>{row.path}</TableCell>
+                                            <TableCell className="text-right">{row.exits.toLocaleString()}</TableCell>
+                                            <TableCell className="text-right">{formatTime(row.avgTimeSec)}</TableCell>
+                                            <TableCell className="text-right">{row.avgScrollPct}%</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        ) : (
+                            <EmptyState
+                                icon={<LogOut className="h-12 w-12 text-foreground/80" />}
+                                title={exitReport ? "No exits tracked yet" : "Exit data unavailable"}
+                                description={exitReport ? "Exit pages appear here as visitors browse and leave the site." : "Could not load exit analytics. Sign out and back in as an admin, then retry."}
+                                className="h-[240px]"
+                            />
+                        )}
+                    </CardContent>
+                </Card>
+
+                <Card className="shadow-lg border-primary/10">
+                    <CardHeader className="border-b bg-slate-50/50">
+                        <CardTitle className="flex items-center gap-2">
+                            <ExternalLink className="h-5 w-5 text-primary" />
+                            Where Visitors Click Out
+                        </CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                            External links clicked (eBay comps, Facebook and so on), last {exitDays} days. {exitReport ? exitReport.totalOutbound.toLocaleString() + " clicks" : ""}
+                        </p>
+                    </CardHeader>
+                    <CardContent className="pt-4">
+                        {exitLoading ? (
+                            <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+                        ) : exitReport && exitReport.outbound.length > 0 ? (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Destination</TableHead>
+                                        <TableHead className="text-right">Clicks</TableHead>
+                                        <TableHead>Left from</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {exitReport.outbound.map((row) => (
+                                        <TableRow key={row.host}>
+                                            <TableCell className="max-w-[200px] truncate font-medium" title={row.host + row.samplePath}>
+                                                {row.host}
+                                                {row.samplePath && row.samplePath !== "/" ? <span className="text-muted-foreground">{row.samplePath}</span> : null}
+                                            </TableCell>
+                                            <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
+                                            <TableCell className="max-w-[160px] truncate" title={row.topSourcePath}>{row.topSourcePath}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        ) : (
+                            <EmptyState
+                                icon={<ExternalLink className="h-12 w-12 text-foreground/80" />}
+                                title={exitReport ? "No outbound clicks yet" : "Outbound data unavailable"}
+                                description={exitReport ? "Clicks on external links will show up here." : "Could not load outbound analytics. Sign out and back in as an admin, then retry."}
+                                className="h-[240px]"
                             />
                         )}
                     </CardContent>

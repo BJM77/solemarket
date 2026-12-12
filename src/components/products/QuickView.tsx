@@ -40,7 +40,7 @@ export function QuickView({ product, trigger }: QuickViewProps) {
   }, []);
 
   const isOwner = user && user.uid === product.sellerId;
-  const isSuperAdmin = mounted && user && ((user.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user.email && SUPER_ADMIN_EMAILS.includes(user.email)));
+  const isSuperAdmin = mounted && user && ((user.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase())));
   const canEdit = isOwner || isSuperAdmin;
 
   // Favorite Logic
