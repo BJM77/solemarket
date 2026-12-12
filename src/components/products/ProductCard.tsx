@@ -306,7 +306,7 @@ export default function ProductCard({
 
 
   // Super admin check
-  const isSuperAdmin = mounted && ((user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email)));
+  const isSuperAdmin = mounted && ((user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase())));
   const { showAllViews } = useAdminShowAllViews();
   const isOwner = mounted && Boolean(user?.uid && product.sellerId === user.uid);
   const showViewsPill = isOwner || (isSuperAdmin && showAllViews);

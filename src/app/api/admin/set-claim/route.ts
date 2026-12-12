@@ -19,7 +19,7 @@ export async function POST(request: Request) {
 
         const allowAutoElevate = process.env.ALLOW_AUTO_ADMIN_ELEVATION === 'true';
 
-        if (!email || !SUPER_ADMIN_EMAILS.includes(email)) {
+        if (!email || !SUPER_ADMIN_EMAILS.includes(email.toLowerCase()) || decodedToken.email_verified === false) {
             return NextResponse.json({ error: 'Unauthorized: Email not in super admin list' }, { status: 403 });
         }
 

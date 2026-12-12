@@ -14,6 +14,7 @@ import Footer from '@/components/layout/Footer';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { LazyCartDrawer } from "@/components/cart/LazyCartDrawer";
 import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
+import { ExitTracker } from '@/components/analytics/ExitTracker';
 import { FacebookPixel as FBPixel } from '@/components/analytics/FacebookPixel';
 import { MainSiteOnly } from '@/components/layout/MainSiteOnly';
 
@@ -154,6 +155,7 @@ export default async function RootLayout({
             Skip to main content
           </a>
           <GoogleAnalytics />
+          <ExitTracker />
           <FBPixel />
           {/* Basketball chrome; the coins storefront renders its own (src/app/coins/layout.tsx). */}
           <MainSiteOnly>

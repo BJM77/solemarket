@@ -56,3 +56,28 @@ export async function getRealtimeUsers(): Promise<number> {
         return 0;
     }
 }
+
+export interface ExitReportRow { path: string; exits: number; avgTimeSec: number; avgScrollPct: number }
+export interface OutboundReportRow { host: string; samplePath: string; clicks: number; topSourcePath: string }
+export interface ExitReportData {
+    days: number;
+    totalExits: number;
+    totalOutbound: number;
+    exitPages: ExitReportRow[];
+    outbound: OutboundReportRow[];
+}
+
+/** Exit pages + outbound clicks (admin API, needs the signed-in admin's ID token). Null on failure. */
+export async function getExitReport(days: 7 | 30): Promise<ExitReportData | null> {
+    try {
+        const { getIdTokenLazy } = await import('@/lib/firebase/lazy');
+        const token = await getIdTokenLazy().catch(() => null);
+        if (!token) return null;
+        const response = await fetch('/api/admin/analytics/exits?days=' + days, { headers: { Authorization: 'Bearer ' + token } });
+        if (!response.ok) return null;
+        return (await response.json()) as ExitReportData;
+    } catch (error) {
+        console.error('Failed to fetch exit analytics:', error);
+        return null;
+    }
+}

@@ -27,7 +27,7 @@ export default function MontageGrid({ products, lastProductRef, isAdmin = false,
   const { viewedProductIds } = useViewedProducts();
   const { user } = useUser();
 
-  const isSuperAdmin = (user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email));
+  const isSuperAdmin = (user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase()));
   const canManage = isAdmin || isSuperAdmin;
 
   if (!products || products.length === 0) {

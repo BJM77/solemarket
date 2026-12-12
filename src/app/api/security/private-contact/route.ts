@@ -25,7 +25,7 @@ async function identify(req: NextRequest) {
   if (!h.startsWith('Bearer ')) return null;
   try {
     const d = await authAdmin.verifyIdToken(h.slice(7), true);
-    const superAdmin = isEnvSuperAdmin(d.uid, d.email, SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS) || d.role === 'superadmin';
+    const superAdmin = isEnvSuperAdmin(d.uid, d.email, SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS, d.email_verified) || d.role === 'superadmin';
     return { uid: d.uid, superAdmin };
   } catch {
     return null;

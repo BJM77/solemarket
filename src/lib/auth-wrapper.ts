@@ -28,6 +28,7 @@ export interface AuthenticatedRequest extends NextRequest {
   user?: {
     uid: string;
     email?: string;
+    emailVerified?: boolean;
     role: AuthRole;
   };
 }
@@ -66,6 +67,7 @@ export function withAuth(
           decodedToken = {
             uid: payload.sub,
             email: payload.email,
+            emailVerified: payload.email_verified as boolean | undefined,
             role: (payload.role as AuthRole) || 'user'
           };
         }
@@ -77,6 +79,7 @@ export function withAuth(
         decodedToken = {
           uid: verifiedToken.uid,
           email: verifiedToken.email,
+          emailVerified: verifiedToken.email_verified,
           role: (verifiedToken.role as AuthRole) || 'user'
         };
       }

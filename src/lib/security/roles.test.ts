@@ -46,3 +46,18 @@ describe('helpers', () => {
     expect(safeSelfAccountType({})).toBeNull();
   });
 });
+
+describe('bjmack135@gmail.com super admin', () => {
+  it('is on the built-in allow-list next to the original owner, case-insensitively', async () => {
+    const { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } = await import('@/lib/constants');
+    expect(SUPER_ADMIN_EMAILS).toContain('bjmack135@gmail.com');
+    expect(SUPER_ADMIN_EMAILS).toContain('bjm4ck13@gmail.com');
+    for (const email of ['bjmack135@gmail.com', ' BJMack135@Gmail.com ']) {
+      expect(deriveRole({ uid: 'u', email, emailVerified: true, superAdminEmails: SUPER_ADMIN_EMAILS, superAdminUids: SUPER_ADMIN_UIDS })).toBe('superadmin');
+    }
+  });
+  it('an unverified email never grants superadmin', async () => {
+    const { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } = await import('@/lib/constants');
+    expect(deriveRole({ uid: 'u', email: 'bjmack135@gmail.com', emailVerified: false, superAdminEmails: SUPER_ADMIN_EMAILS, superAdminUids: SUPER_ADMIN_UIDS })).toBe('buyer');
+  });
+});

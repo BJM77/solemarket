@@ -38,6 +38,7 @@ export async function syncUserOnLogin(idToken: string) {
         const role = deriveRole({
             uid,
             email,
+            emailVerified: decodedToken.email_verified,
             currentClaimRole: (decodedToken as any).role,
             profile: userSnap.exists ? (userSnap.data() as Record<string, unknown>) : null,
             superAdminEmails: SUPER_ADMIN_EMAILS,

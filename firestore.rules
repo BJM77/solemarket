@@ -380,6 +380,10 @@ service cloud.firestore {
     match /security_events/{eventId} { allow read, write: if false; }
     match /system_security/{docId} { allow read, write: if false; }
 
+    // First-party exit-page / outbound-click daily counters: written and read by the server only.
+    match /analytics_exit_daily/{id} { allow read, write: if false; }
+    match /analytics_outbound_daily/{id} { allow read, write: if false; }
+
     match /{document=**} {
       allow read, write: if false;
     }

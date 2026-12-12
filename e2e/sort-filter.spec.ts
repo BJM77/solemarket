@@ -13,6 +13,9 @@ test('price low-high sort renders ascending prices', async ({ page }) => {
 });
 
 test('mobile filter drawer contains filters and an apply button', async ({ page }) => {
+  // CI has no reachable Firestore, so the category page's server render waits ~10s on backend
+  // timeouts; the default 30s test timeout was too tight (the trigger just rendered late).
+  test.setTimeout(90000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/category/sneakers');
   await page.getByTestId('mobile-filters-trigger').click();
@@ -22,10 +25,11 @@ test('mobile filter drawer contains filters and an apply button', async ({ page 
 });
 
 test('clear all keeps the category and drops filters', async ({ page }) => {
-  await page.goto('/category/sneakers?sizes=10&priceRange=100,300');
-  // Retry the click (a pre-hydration click is a no-op). Allow a slow RSC fetch: CI has no
-  // reachable Firestore, so each server render waits ~10s on backend timeouts.
+  // Set the budget BEFORE navigating: CI has no reachable Firestore, so the server render waits
+  // ~10s+ on backend timeouts and page.goto itself could hit the default 30s test timeout.
   test.setTimeout(90000);
+  await page.goto('/category/sneakers?sizes=10&priceRange=100,300');
+  // Retry the click (a pre-hydration click is a no-op). Allow a slow RSC fetch.
   await expect(async () => {
     await page.getByTestId('clear-all-filters').click();
     await expect(page).toHaveURL(/\/category\/sneakers(\?view=[^&]+)?$/, { timeout: 20000 });

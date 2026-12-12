@@ -4,14 +4,12 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import { useEffect, Suspense } from 'react';
-import { useFirstInteraction } from '@/hooks/use-first-interaction';
 
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
 function GoogleAnalyticsInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const ready = useFirstInteraction();
 
   useEffect(() => {
     if (!GA_MEASUREMENT_ID || !GA_MEASUREMENT_ID.startsWith('G-')) {
@@ -28,7 +26,7 @@ function GoogleAnalyticsInner() {
     }
   }, [pathname, searchParams]);
 
-  if (!ready || !GA_MEASUREMENT_ID || !GA_MEASUREMENT_ID.startsWith('G-')) {
+  if (!GA_MEASUREMENT_ID || !GA_MEASUREMENT_ID.startsWith('G-')) {
     return null;
   }
 
@@ -36,9 +34,9 @@ function GoogleAnalyticsInner() {
     <>
       <Script
         src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-        strategy="lazyOnload"
+        strategy="afterInteractive"
       />
-      <Script id="google-analytics" strategy="lazyOnload">
+      <Script id="google-analytics" strategy="afterInteractive">
         {`
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}

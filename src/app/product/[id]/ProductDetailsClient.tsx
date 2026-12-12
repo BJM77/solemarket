@@ -87,7 +87,7 @@ export default function ProductDetailsClient({
     const [isGuestMessageOpen, setIsGuestMessageOpen] = useState(false);
 
     // Super admin check
-    const isSuperAdmin = (user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email));
+    const isSuperAdmin = (user?.uid && SUPER_ADMIN_UIDS.includes(user.uid)) || (user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase()));
 
     const productRef = useMemoFirebase(() => doc(db, 'products', productId), [productId]);
     const { data: product, isLoading: isProductLoading } = useDoc<Product>(productRef, {

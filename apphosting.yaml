@@ -26,7 +26,7 @@ env:
       - RUNTIME
 
   - variable: SUPER_ADMIN_EMAILS
-    value: "bjm4ck13@gmail.com"
+    value: "bjm4ck13@gmail.com,bjmack135@gmail.com"
 
   # Firebase Admin SDK (Secrets)
   - variable: FIREBASE_ADMIN_PRIVATE_KEY
