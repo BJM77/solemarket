@@ -4,6 +4,7 @@ import type { Product } from '@/lib/types';
 import { FieldValue } from 'firebase-admin/firestore';
 import { listingPriceError } from '@/lib/listings/listing-price';
 import { memoryRateLimit } from '@/lib/rate-limit-guard';
+import { guardRoute, reportDenied } from '@/lib/security/server';
 
 // Only benched.au pages may call this from a browser. Native / server clients don't need CORS.
 const ALLOWED_ORIGINS = ['https://benched.au', 'https://www.benched.au'];
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
     if (!memoryRateLimit('api-listings:' + ip, 20, 60_000)) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: corsHeaders });
     }
+    const blocked = await guardRoute(request, 'public_api');
+    if (blocked) return NextResponse.json(await blocked.json(), { status: blocked.status, headers: corsHeaders });
     const declared = Number(request.headers.get('content-length') || 0);
     if (declared > MAX_BODY_BYTES) {
       return NextResponse.json({ error: 'Request too large' }, { status: 413, headers: corsHeaders });
@@ -58,6 +61,7 @@ export async function POST(request: Request) {
       decodedToken = await authAdmin.verifyIdToken(idToken);
     } catch (error) {
       console.error('Error verifying ID token:', error);
+      await reportDenied(request, 'public_api', 'Invalid ID token on /api/listings', null, 'invalid_token');
       return NextResponse.json({ error: 'Unauthorized: Invalid token' }, { status: 401, headers: corsHeaders });
     }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { memoryRateLimit } from '@/lib/rate-limit-guard';
+import { guardRoute, reportDenied } from '@/lib/security/server';
 import {
   QUICK_ACTION_COLLECTION, checkQuickActionRecord, hashQuickActionToken, isQuickAction, isWellFormedToken,
   type QuickAction, type QuickActionTokenRecord,
@@ -45,14 +46,18 @@ async function loadRecord(token: string) {
 
 export async function GET(request: NextRequest) {
   if (!memoryRateLimit('quick-action:get:' + ipOf(request), 30, 60_000)) return page('Too many requests', '<p>Please wait a minute and try again.</p>', 429);
+  const blocked = await guardRoute(request, 'auth_sensitive');
+  if (blocked) return page(blocked.status === 503 ? 'Temporarily unavailable' : 'Too many requests', '<p>Please try again later.</p>', blocked.status);
   const sp = request.nextUrl.searchParams;
   const token = sp.get('token');
   const action = sp.get('action');
   if (!isWellFormedToken(token) || !isQuickAction(action)) {
+    await reportDenied(request, 'auth_sensitive', 'Malformed quick-action link', null, 'invalid_token');
     return page('Link not valid', '<p>This link is invalid or has expired. Open your dashboard to update the listing.</p>', 400);
   }
   const { rec } = await loadRecord(token);
   const check = checkQuickActionRecord(rec, action, null);
+  if (!check.ok) await reportDenied(request, 'auth_sensitive', 'Quick-action token ' + check.reason, null, 'invalid_token');
   if (!check.ok) return page('Link not valid', '<p>This link is invalid, already used, or has expired. Open your dashboard to update the listing.</p>', 403);
   return page('Confirm update', `<p style="color:#475569">${esc(LABEL[action])}?</p>
 <form method="POST" action="/api/seller/quick-action">
@@ -62,6 +67,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!memoryRateLimit('quick-action:post:' + ipOf(request), 10, 60_000)) return page('Too many requests', '<p>Please wait a minute and try again.</p>', 429);
+  const blocked = await guardRoute(request, 'auth_sensitive');
+  if (blocked) return page(blocked.status === 503 ? 'Temporarily unavailable' : 'Too many requests', '<p>Please try again later.</p>', blocked.status);
   let token: unknown, action: unknown, confirm: unknown;
   try {
     const len = Number(request.headers.get('content-length') || 0);
@@ -96,6 +103,7 @@ export async function POST(request: NextRequest) {
       tx.update(ref, { usedAtMs: Date.now() });
       return { ok: true as const, productId: rec.productId, heldBy: pSnap.data()?.heldBy as string | undefined };
     });
+    if (!result.ok) await reportDenied(request, 'auth_sensitive', 'Rejected quick-action POST', null, 'invalid_token');
     if (!result.ok) return page('Link not valid', '<p>This link is invalid, already used, or has expired. Open your dashboard to update the listing.</p>', 403);
 
     if (action === 'sold' && result.heldBy) {

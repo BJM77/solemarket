@@ -1,6 +1,7 @@
 import { AuthenticatedRequest, withAuth } from '@/lib/auth-wrapper';
 import { SUPER_ADMIN_EMAILS, SUPER_ADMIN_UIDS } from '@/lib/constants';
 import { NextResponse } from 'next/server';
+import { guardRoute, reportDenied } from '@/lib/security/server';
 
 /**
  * Admin API: Post to Official Facebook Page
@@ -15,8 +16,11 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
         const isEnvSuperAdmin = SUPER_ADMIN_UIDS.includes(decodedToken.uid) ||
                            (!!decodedToken.email && SUPER_ADMIN_EMAILS.includes(decodedToken.email));
         if (!isEnvSuperAdmin && decodedToken.role !== 'admin' && decodedToken.role !== 'superadmin') {
+            await reportDenied(request, 'admin_exports', 'Non-admin tried to post to the Facebook page', decodedToken.uid, 'role_escalation_attempt');
             return NextResponse.json({ error: 'Forbidden: admins only.' }, { status: 403 });
         }
+        const blocked = await guardRoute(request, 'admin_exports', decodedToken.uid);
+        if (blocked) return blocked;
 
         const body = await request.json().catch(() => null);
         const title = typeof body?.title === 'string' ? body.title.slice(0, 200) : '';

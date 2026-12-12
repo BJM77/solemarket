@@ -5,6 +5,8 @@ import type { UserProfile } from '@/lib/types';
 import { toPublicSellerProfile } from '@/lib/security/private-fields';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
 import { clientIp, memoryRateLimit } from '@/lib/rate-limit-guard';
+import { guardAction } from '@/lib/security/server';
+import { readContactPhone } from '@/lib/security/private-contacts-server';
 
 function validId(id: unknown): id is string {
   return typeof id === 'string' && id.length > 0 && id.length <= 128 && !id.includes('/');
@@ -43,6 +45,9 @@ export async function revealSellerPhone(sellerId: string, idToken?: string | nul
     const decoded = await verifyIdToken(idToken).catch(() => null);
     if (decoded?.uid) { who = 'uid:' + decoded.uid; limit = PHONE_REVEAL_LIMITS.signedInPerHour; }
   }
+  // Private contacts zone: lockdown circuit breaker + low-volume transfer limits.
+  const zone = await guardAction('private_contacts', who.startsWith('ip:') ? who.slice(3) : await clientIp(), who.startsWith('uid:') ? who.slice(4) : null, 'revealSellerPhone');
+  if (!zone.ok) return { phoneNumber: null, error: zone.status === 503 ? 'Phone numbers are temporarily unavailable.' : 'Too many requests. Please try again later.' };
   if (!memoryRateLimit('phone-reveal:global', PHONE_REVEAL_LIMITS.globalPerMinute, 60_000) ||
       !memoryRateLimit('phone-reveal:' + who, limit, 3_600_000)) {
     return { phoneNumber: null, error: 'Too many requests. Please try again later.' };
@@ -52,7 +57,8 @@ export async function revealSellerPhone(sellerId: string, idToken?: string | nul
     const d = snap.data() || {};
     const isSeller = d.accountType === 'seller' || ['seller', 'business', 'admin', 'superadmin'].includes(d.role) || d.canSell === true;
     if (!snap.exists || !isSeller) return { phoneNumber: null };
-    return { phoneNumber: typeof d.phoneNumber === 'string' && d.phoneNumber ? d.phoneNumber : null };
+    const phone = await readContactPhone(sellerId);
+    return { phoneNumber: phone || null };
   } catch (error) {
     console.error('revealSellerPhone failed:', error);
     return { phoneNumber: null, error: 'Could not load the phone number.' };

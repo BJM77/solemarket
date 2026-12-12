@@ -12,6 +12,7 @@ import { assertNewListingsAllowed } from '@/lib/super-seller/server';
 import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
 import { issueQuickActionToken, quickActionUrl } from '@/lib/security/quick-action-server';
+import { readContactPhone } from '@/lib/security/private-contacts-server';
 
 
 /** Nudge the want-list alerts worker (watched-listing price drops). Best effort, never throws. */
@@ -277,8 +278,7 @@ export async function recordProductEnquiry(
         // The seller's phone is released only to a buyer who now holds the item.
         let sellerPhone = '';
         try {
-            const sellerSnap = data?.sellerId ? await firestoreDb.collection('users').doc(data.sellerId).get() : null;
-            sellerPhone = (sellerSnap?.data()?.phoneNumber as string) || (data?.phoneNumber as string) || '';
+            sellerPhone = (data?.sellerId ? await readContactPhone(data.sellerId) : '') || (data?.phoneNumber as string) || '';
         } catch { /* phone stays hidden */ }
         return { success: true, expiresAt: holdExpiresAt, sellerPhone, proofOfSaleUrl };
     } catch (error: any) {
