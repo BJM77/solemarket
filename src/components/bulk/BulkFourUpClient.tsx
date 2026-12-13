@@ -21,7 +21,9 @@ import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/firebase';
 import { createCardDraft } from '@/lib/bulk/process-card';
 import {
+  createAutocardQuadrantDetector,
   mirrorFourUpSlots,
+  SLOT_LABELS,
   splitFourUpPhoto,
   type SlicedCardImage,
 } from '@/lib/bulk/grid-4up';
@@ -119,7 +121,9 @@ export default function BulkFourUpClient() {
       if (!ctx) throw new Error('Canvas unavailable');
       ctx.drawImage(v, 0, 0, c.width, c.height);
       const dataUrl = c.toDataURL('image/jpeg', 0.92);
-      const sliced = await splitFourUpPhoto(dataUrl);
+      const sliced = await splitFourUpPhoto(dataUrl, {
+        detect: createAutocardQuadrantDetector(),
+      });
       if (side === 'front') {
         fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
         setFronts(sliced);
@@ -148,7 +152,9 @@ export default function BulkFourUpClient() {
       setSlicing(side);
       const rawUrl = URL.createObjectURL(file);
       try {
-        const sliced = await splitFourUpPhoto(rawUrl);
+        const sliced = await splitFourUpPhoto(rawUrl, {
+          detect: createAutocardQuadrantDetector(),
+        });
         if (side === 'front') {
           fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
           setFronts(sliced);
@@ -294,15 +300,15 @@ export default function BulkFourUpClient() {
                 muted
                 className="w-full h-full object-cover"
               />
-              {/* 2x2 Slot Guide Overlay */}
+              {/* 2x2 Slot Guide Overlay (uses exported SLOT_LABELS single source of truth) */}
               <div className="absolute inset-[3%] grid grid-cols-2 grid-rows-2 gap-[2%] pointer-events-none">
-                {[1, 2, 3, 4].map((num) => (
+                {SLOT_LABELS.map((label, idx) => (
                   <div
-                    key={num}
+                    key={label}
                     className="border-2 border-dashed border-emerald-400/80 rounded-lg flex items-start justify-start p-1.5 bg-black/10"
                   >
-                    <span className="bg-black/70 text-emerald-300 text-[11px] font-black px-1.5 py-0.5 rounded">
-                      {num}
+                    <span className="bg-black/70 text-emerald-300 text-[10px] font-black px-1.5 py-0.5 rounded">
+                      {idx + 1} · {label.replace(/\s*\(\d\)$/, '')}
                     </span>
                   </div>
                 ))}
@@ -467,8 +473,15 @@ export default function BulkFourUpClient() {
                     isOn ? 'border-border bg-card' : 'border-dashed border-border bg-muted/30 opacity-50'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">{front.label}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold">{front.label}</span>
+                      {front.needsReview && (
+                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-amber-500/50 text-amber-700 bg-amber-500/10">
+                          Manual check
+                        </Badge>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() =>

@@ -1,26 +1,113 @@
 import { describe, it, expect } from 'vitest';
-import { getFourUpCropRects, mirrorFourUpSlots } from './grid-4up';
+import {
+  DEFAULT_CONFIDENCE_THRESHOLD,
+  getFourUpCropRects,
+  MIN_INPUT_DIMENSION,
+  mirrorFourUpSlots,
+  resolveFourUpSlotPlans,
+  type DetectedQuad,
+} from './grid-4up';
 
-describe('getFourUpCropRects', () => {
-  it('returns 4 non-overlapping 5:7 rects inside a 4000x3000 photo', () => {
-    const rects = getFourUpCropRects(4000, 3000);
+describe('getFourUpCropRects (table-driven geometry)', () => {
+  it.each([
+    ['landscape 4:3', 4000, 3000],
+    ['landscape 16:9', 3840, 2160],
+    ['portrait 3:4', 3000, 4000],
+    ['square', 2000, 2000],
+    ['odd dimensions', 1999, 1337],
+  ])('returns 4 non-overlapping 5:7 rects for %s (%dx%d)', (_label, w, h) => {
+    const rects = getFourUpCropRects(w, h);
     expect(rects).toHaveLength(4);
 
     for (const r of rects) {
-      expect(r.width).toBeGreaterThan(500);
-      expect(r.height).toBeGreaterThan(700);
       expect(r.x).toBeGreaterThanOrEqual(0);
       expect(r.y).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.width).toBeLessThanOrEqual(4000);
-      expect(r.y + r.height).toBeLessThanOrEqual(3000);
-      // 5:7 ratio (~0.714)
+      expect(r.x + r.width).toBeLessThanOrEqual(w);
+      expect(r.y + r.height).toBeLessThanOrEqual(h);
       expect(r.width / r.height).toBeCloseTo(5 / 7, 1);
     }
 
-    // Top-left does not overlap Top-right
     expect(rects[0].x + rects[0].width).toBeLessThan(rects[1].x);
-    // Top-left does not overlap Bottom-left
     expect(rects[0].y + rects[0].height).toBeLessThan(rects[2].y);
+  });
+
+  it('rejects tiny inputs below MIN_INPUT_DIMENSION', () => {
+    expect(getFourUpCropRects(MIN_INPUT_DIMENSION - 1, 1000)).toEqual([]);
+    expect(getFourUpCropRects(1000, MIN_INPUT_DIMENSION - 1)).toEqual([]);
+    expect(getFourUpCropRects(0, 0)).toEqual([]);
+  });
+});
+
+describe('resolveFourUpSlotPlans (detection contract)', () => {
+  const rects = getFourUpCropRects(4000, 3000);
+  const perfectQuad: DetectedQuad = {
+    corners: [
+      { x: 100, y: 100 },
+      { x: 900, y: 100 },
+      { x: 900, y: 1220 },
+      { x: 100, y: 1220 },
+    ],
+    confidence: 0.92,
+  };
+  const tiltedQuad: DetectedQuad = {
+    corners: [
+      { x: 2100, y: 120 },
+      { x: 2920, y: 90 },
+      { x: 2950, y: 1210 },
+      { x: 2130, y: 1240 },
+    ],
+    confidence: 0.78,
+  };
+  const lowConfidenceQuad: DetectedQuad = {
+    corners: [
+      { x: 2100, y: 1600 },
+      { x: 2900, y: 1620 },
+      { x: 2880, y: 2700 },
+      { x: 2080, y: 2680 },
+    ],
+    confidence: DEFAULT_CONFIDENCE_THRESHOLD - 0.15,
+  };
+
+  it('handles (i) perfect quad, (ii) tilted quad, (iii) null, and (iv) below-threshold confidence per slot', () => {
+    const plans = resolveFourUpSlotPlans(rects, [
+      perfectQuad,
+      tiltedQuad,
+      null,
+      lowConfidenceQuad,
+    ]);
+
+    // (i) Perfect quad -> detected, no review needed
+    expect(plans[0].source).toBe('detected');
+    expect(plans[0].needsReview).toBe(false);
+
+    // (ii) Tilted quad above threshold -> detected, no review needed
+    expect(plans[1].source).toBe('detected');
+    expect(plans[1].needsReview).toBe(false);
+
+    // (iii) Null detection -> fallback, flagged for review
+    expect(plans[2].source).toBe('fallback');
+    expect(plans[2].needsReview).toBe(true);
+
+    // (iv) Low-confidence trapezoid -> warp anyway (detected) AND flag for review
+    expect(plans[3].source).toBe('detected');
+    expect(plans[3].needsReview).toBe(true);
+  });
+
+  it('produces identical integer output dimensions for detected and fallback crops', () => {
+    const fallbackPlans = resolveFourUpSlotPlans(rects, null);
+    const detectedPlans = resolveFourUpSlotPlans(rects, [
+      perfectQuad,
+      tiltedQuad,
+      null,
+      lowConfidenceQuad,
+    ]);
+
+    for (let i = 0; i < 4; i++) {
+      expect(Number.isInteger(detectedPlans[i].outWidth)).toBe(true);
+      expect(Number.isInteger(detectedPlans[i].outHeight)).toBe(true);
+      expect(detectedPlans[i].outWidth).toBe(fallbackPlans[i].outWidth);
+      expect(detectedPlans[i].outHeight).toBe(fallbackPlans[i].outHeight);
+    }
   });
 });
 

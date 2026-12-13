@@ -1,10 +1,30 @@
 /**
- * Pure TypeScript 2x2 ("4-Up") bulk card photo splitter.
- * Slices a single full-res photo of up to 4 cards arranged in a 2x2 grid
- * into 4 individual 5:7 card JPEGs ready for the existing createCardDraft pipeline.
+ * Pure TypeScript 2x2 ("4-Up") bulk card photo splitter with opt-in per-quadrant
+ * card detection and perspective straightening (warpQuad).
+ *
+ * - `getFourUpCropRects` stays pure and detector-free (the deterministic fallback).
+ * - `splitFourUpPhoto` accepts an optional `detect` implementation; when provided,
+ *   each slot is detected independently and perspective-warped into an exact 5:7
+ *   output, falling back per-slot to the fixed rect when no quad is found.
  */
 
+import { detectCardInRoi } from '@/lib/autocard/frame-analysis';
+import type { Background } from '@/lib/autocard/detect';
+import type { Quad } from '@/lib/autocard/geometry';
+import { warpQuad } from '@/lib/autocard/warp';
+
 export type SlotIndex = 0 | 1 | 2 | 3;
+
+export const MIN_INPUT_DIMENSION = 200;
+export const DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
+export const DEFAULT_OUTPUT_WIDTH = 1000;
+
+export const SLOT_LABELS = [
+  'Top Left (1)',
+  'Top Right (2)',
+  'Bottom Left (3)',
+  'Bottom Right (4)',
+] as const;
 
 export interface SlotCropRect {
   slot: SlotIndex;
@@ -15,23 +35,55 @@ export interface SlotCropRect {
   height: number;
 }
 
-const SLOT_LABELS = ['Top Left (1)', 'Top Right (2)', 'Bottom Left (3)', 'Bottom Right (4)'] as const;
+export interface DetectedQuad {
+  corners: Quad;
+  confidence: number;
+}
+
+export interface FourUpQuadDetector {
+  findQuad: (
+    rgba: Uint8ClampedArray,
+    width: number,
+    height: number,
+    rect: SlotCropRect
+  ) => Promise<DetectedQuad | null> | DetectedQuad | null;
+}
+
+export interface SlotCropPlan {
+  slot: SlotIndex;
+  label: string;
+  rect: SlotCropRect;
+  quad: Quad | null;
+  confidence: number;
+  source: 'detected' | 'fallback';
+  needsReview: boolean;
+  outWidth: number;
+  outHeight: number;
+}
 
 /**
  * Compute 4 non-overlapping 5:7 crop rectangles arranged in a 2x2 grid
- * centered inside an image of size (width x height), with a small outer margin
- * and inner gutter so adjacent card edges don't bleed into each other.
+ * centered inside an image of size (width x height).
+ * Returns [] if either dimension is below MIN_INPUT_DIMENSION.
  */
 export function getFourUpCropRects(width: number, height: number): SlotCropRect[] {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < MIN_INPUT_DIMENSION ||
+    height < MIN_INPUT_DIMENSION
+  ) {
+    return [];
+  }
+
   const outerMarginX = Math.round(width * 0.03);
   const outerMarginY = Math.round(height * 0.03);
   const gutterX = Math.round(width * 0.02);
   const gutterY = Math.round(height * 0.02);
 
-  const cellW = Math.max(10, Math.floor((width - outerMarginX * 2 - gutterX) / 2));
-  const cellH = Math.max(10, Math.floor((height - outerMarginY * 2 - gutterY) / 2));
+  const cellW = Math.floor((width - outerMarginX * 2 - gutterX) / 2);
+  const cellH = Math.floor((height - outerMarginY * 2 - gutterY) / 2);
 
-  // Fit a 5:7 card aspect inside each cell
   const targetAspect = 5 / 7;
   let cardW = cellW;
   let cardH = Math.round(cardW / targetAspect);
@@ -61,8 +113,89 @@ export function getFourUpCropRects(width: number, height: number): SlotCropRect[
 }
 
 /**
+ * Resolve per-slot crop plans from geometry rects and optional per-slot detections.
+ * - Detected quad (even low-confidence trapezoid): warp using detected quad; flag `needsReview`
+ *   if `confidence < confidenceThreshold`.
+ * - Null detection: fall back to the fixed rect and flag `needsReview: true` when detection was active.
+ * - Output dimensions (`outWidth`, `outHeight`) are always integers derived from the rect's 5:7 aspect
+ *   so detected and fallback crops share identical output dimensions.
+ */
+export function resolveFourUpSlotPlans(
+  rects: SlotCropRect[],
+  detections: (DetectedQuad | null)[] | null,
+  confidenceThreshold = DEFAULT_CONFIDENCE_THRESHOLD,
+  outWidth = DEFAULT_OUTPUT_WIDTH
+): SlotCropPlan[] {
+  return rects.map((rect, idx) => {
+    const outHeight = Math.round(outWidth / (rect.width / rect.height));
+    if (!detections) {
+      return {
+        slot: rect.slot,
+        label: rect.label,
+        rect,
+        quad: null,
+        confidence: 1,
+        source: 'fallback',
+        needsReview: false,
+        outWidth,
+        outHeight,
+      };
+    }
+
+    const det = detections[idx] ?? null;
+    if (det && det.corners.length === 4) {
+      return {
+        slot: rect.slot,
+        label: rect.label,
+        rect,
+        quad: det.corners,
+        confidence: det.confidence,
+        source: 'detected',
+        needsReview: det.confidence < confidenceThreshold,
+        outWidth,
+        outHeight,
+      };
+    }
+
+    return {
+      slot: rect.slot,
+      label: rect.label,
+      rect,
+      quad: null,
+      confidence: 0,
+      source: 'fallback',
+      needsReview: true,
+      outWidth,
+      outHeight,
+    };
+  });
+}
+
+/**
+ * Default per-quadrant detector backed by AutoCard's `detectCardInRoi`.
+ */
+export function createAutocardQuadrantDetector(bg: Background = 'auto'): FourUpQuadDetector {
+  return {
+    findQuad(rgba, width, height, rect) {
+      const padX = Math.round(rect.width * 0.08);
+      const padY = Math.round(rect.height * 0.08);
+      const roi = {
+        x0: Math.max(0, rect.x - padX),
+        y0: Math.max(0, rect.y - padY),
+        x1: Math.min(width, rect.x + rect.width + padX),
+        y1: Math.min(height, rect.y + rect.height + padY),
+      };
+      const d = detectCardInRoi(rgba, width, height, bg, 'none', roi);
+      if (!d.quad) return null;
+      const confidence = d.clipped ? 0.5 : Math.min(1, Math.max(0.4, d.fill || 0.75));
+      return { corners: d.quad, confidence };
+    },
+  };
+}
+
+/**
  * Swap left/right pairs (0<->1, 2<->3) when a seller flips the entire 2x2 sheet
- * like a page rather than flipping each card individually in place.
+ * left-to-right like a page rather than flipping each card individually in place.
  */
 export function mirrorFourUpSlots<T>(slots: [T, T, T, T]): [T, T, T, T] {
   return [slots[1], slots[0], slots[3], slots[2]];
@@ -73,12 +206,27 @@ export interface SlicedCardImage {
   label: string;
   blob: Blob;
   previewUrl: string;
+  confidence: number;
+  source: 'detected' | 'fallback';
+  needsReview: boolean;
+  outWidth: number;
+  outHeight: number;
+}
+
+export interface SplitFourUpOptions {
+  detect?: FourUpQuadDetector;
+  confidenceThreshold?: number;
+  outWidth?: number;
 }
 
 /**
- * Browser helper: slice a full-res 2x2 photo into 4 individual 1000x1400 JPEG Blobs.
+ * Browser helper: slice a full-res 2x2 photo into up to 4 individual JPEG Blobs.
+ * Opt-in per-slot detection + perspective warp when `opts.detect` is supplied.
  */
-export async function splitFourUpPhoto(sourceUrl: string): Promise<SlicedCardImage[]> {
+export async function splitFourUpPhoto(
+  sourceUrl: string,
+  opts: SplitFourUpOptions = {}
+): Promise<SlicedCardImage[]> {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   await new Promise<void>((resolve, reject) => {
@@ -87,35 +235,101 @@ export async function splitFourUpPhoto(sourceUrl: string): Promise<SlicedCardIma
     img.src = sourceUrl;
   });
 
-  const rects = getFourUpCropRects(img.naturalWidth, img.naturalHeight);
-  const outW = 1000;
-  const outH = 1400;
-  const canvas = document.createElement('canvas');
-  canvas.width = outW;
-  canvas.height = outH;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D context unavailable.');
-
-  const results: SlicedCardImage[] = [];
-  for (const r of rects) {
-    ctx.clearRect(0, 0, outW, outH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, r.x, r.y, r.width, r.height, 0, 0, outW, outH);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('Failed to encode sliced card image.'))),
-        'image/jpeg',
-        0.9
-      );
-    });
-    results.push({
-      slot: r.slot,
-      label: r.label,
-      blob,
-      previewUrl: URL.createObjectURL(blob),
-    });
+  const sw = img.naturalWidth;
+  const sh = img.naturalHeight;
+  const rects = getFourUpCropRects(sw, sh);
+  if (rects.length === 0) {
+    throw new Error(`Photo is too small (minimum ${MIN_INPUT_DIMENSION}×${MIN_INPUT_DIMENSION}px).`);
   }
 
+  // Draw full source once when detection is enabled so we have RGBA pixels for detect + warpQuad
+  let srcRgba: Uint8ClampedArray | null = null;
+  let detections: (DetectedQuad | null)[] | null = null;
+
+  if (opts.detect) {
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = sw;
+    srcCanvas.height = sh;
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    if (srcCtx) {
+      srcCtx.drawImage(img, 0, 0, sw, sh);
+      srcRgba = srcCtx.getImageData(0, 0, sw, sh).data;
+      detections = [];
+      for (const rect of rects) {
+        try {
+          detections.push(await opts.detect.findQuad(srcRgba, sw, sh, rect));
+        } catch {
+          detections.push(null);
+        }
+      }
+    }
+  }
+
+  const plans = resolveFourUpSlotPlans(
+    rects,
+    detections,
+    opts.confidenceThreshold ?? DEFAULT_CONFIDENCE_THRESHOLD,
+    opts.outWidth ?? DEFAULT_OUTPUT_WIDTH
+  );
+
+  const canvas = document.createElement('canvas');
+  const settled = await Promise.allSettled(
+    plans.map(async (plan): Promise<SlicedCardImage> => {
+      canvas.width = plan.outWidth;
+      canvas.height = plan.outHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context unavailable.');
+      ctx.clearRect(0, 0, plan.outWidth, plan.outHeight);
+
+      if (plan.source === 'detected' && plan.quad && srcRgba) {
+        const warped = warpQuad(srcRgba, sw, sh, plan.quad, plan.outWidth, plan.outHeight);
+        const imgData = ctx.createImageData(plan.outWidth, plan.outHeight);
+        imgData.data.set(warped);
+        ctx.putImageData(imgData, 0, 0);
+      } else {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(
+          img,
+          plan.rect.x,
+          plan.rect.y,
+          plan.rect.width,
+          plan.rect.height,
+          0,
+          0,
+          plan.outWidth,
+          plan.outHeight
+        );
+      }
+
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error(`Failed to encode slot ${plan.slot + 1}.`))),
+          'image/jpeg',
+          0.9
+        );
+      });
+
+      return {
+        slot: plan.slot,
+        label: plan.label,
+        blob,
+        previewUrl: URL.createObjectURL(blob),
+        confidence: plan.confidence,
+        source: plan.source,
+        needsReview: plan.needsReview,
+        outWidth: plan.outWidth,
+        outHeight: plan.outHeight,
+      };
+    })
+  );
+
+  const results: SlicedCardImage[] = [];
+  for (const s of settled) {
+    if (s.status === 'fulfilled') results.push(s.value);
+  }
+  if (results.length === 0) {
+    throw new Error('Failed to slice any cards from this photo.');
+  }
   return results;
 }
