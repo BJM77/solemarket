@@ -208,7 +208,8 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                 <div className="flex flex-col pl-11 space-y-1 mt-1">
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-primary hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/tools')}>All Seller Tools</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/shoecam')}>Snap Shoes (ShoeCam)</Button>
-                                    <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/sell/autofast')}>Scan Cards (Autofast)</Button>
+                                    <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/sell/autofast')}>AutoCard (Single)</Button>
+                                    <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/sell/bulk-4up')}>Bulk Cards (4-Up)</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-emerald-700 hover:text-emerald-700 hover:bg-emerald-500/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/sell/proload')}>Import from FB (Proload)</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/loupe')}>Card Loupe (Event Check)</Button>
                                     <Button variant="ghost" size="sm" className="justify-start h-11 text-muted-foreground hover:text-primary hover:bg-primary/5 text-xs font-bold transition-all" onClick={() => handleLinkClick('/value')}>What&apos;s It Worth?</Button>
@@ -450,7 +451,10 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                             />
                                         </div>
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/sell/autofast')}>
-                                            <ScanLine className="mr-3 h-4 w-4" /> Autofast (AutoCard)
+                                            <ScanLine className="mr-3 h-4 w-4" /> AutoCard (Single)
+                                        </Button>
+                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/sell/bulk-4up')}>
+                                            <Layers className="mr-3 h-4 w-4" /> Bulk Cards (4-Up)
                                         </Button>
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/samcam')}>
                                             <Camera className="mr-3 h-4 w-4" /> SamCam Studio
