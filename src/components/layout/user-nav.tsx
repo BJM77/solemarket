@@ -212,7 +212,13 @@ export function UserNav() {
             <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/sell/bulk-4up') && "bg-accent text-primary")}>
               <Link href="/sell/bulk-4up" className="flex items-center">
                 <Layers className="mr-3 h-4 w-4" />
-                <span className="font-medium">Bulk Cards (4-Up)</span>
+                <span className="font-medium">Bulk Cards (4/6-Up)</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/sell/lock-stage') && "bg-accent text-primary")}>
+              <Link href="/sell/lock-stage" className="flex items-center">
+                <ScanLine className="mr-3 h-4 w-4" />
+                <span className="font-medium">Lock Stage</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/samcam') && "bg-accent text-primary")}>
