@@ -60,6 +60,15 @@ const PRIMARY_TOOLS: SellerTool[] = [
 
 const ADVANCED_TOOLS: SellerTool[] = [
     {
+        title: '4-Up Bulk Grid',
+        badge: '4 Cards / Shot',
+        description: 'Lay 4 cards in a 2×2 grid, snap fronts & backs, and auto-slice into 4 drafts.',
+        bestFor: 'Fast $2–$20 bulk & Bronze/Silver bundle cards',
+        href: '/sell/bulk-4up',
+        icon: Layers,
+        color: 'bg-indigo-600',
+    },
+    {
         title: 'Fast Bulk',
         badge: 'Batch Cards',
         description: 'Upload hundreds of card photos at once to pair front/back and draft in bulk.',
