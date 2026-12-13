@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/firebase';
 import { createCardDraft } from '@/lib/bulk/process-card';
@@ -37,6 +39,8 @@ export default function BulkFourUpClient() {
   const [fronts, setFronts] = useState<SlicedCardImage[] | null>(null);
   const [backs, setBacks] = useState<SlicedCardImage[] | null>(null);
   const [mirrorBacks, setMirrorBacks] = useState(false);
+  const [tier, setTier] = useState<'bronze' | 'silver'>('bronze');
+  const [batchPrice, setBatchPrice] = useState<string>('5');
   const [enabled, setEnabled] = useState<[boolean, boolean, boolean, boolean]>([
     true,
     true,
@@ -101,6 +105,16 @@ export default function BulkFourUpClient() {
     }
     if (!fronts || fronts.length !== 4 || selectedCount === 0) return;
 
+    const parsedPrice = Number(batchPrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      toast({
+        title: 'Set a batch price',
+        description: 'Enter a valid price greater than $0 for this batch.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
     setSaving(true);
     const created: string[] = [];
     let failed = 0;
@@ -109,10 +123,12 @@ export default function BulkFourUpClient() {
       for (let i = 0; i < 4; i++) {
         if (!enabled[i]) continue;
         const frontBlob = fronts[i].blob;
-        // If no back sheet was captured, reuse front blob as placeholder back so draft pipeline succeeds
-        const backBlob = orderedBacks ? orderedBacks[i].blob : frontBlob;
+        const backBlob = orderedBacks ? orderedBacks[i].blob : null;
         try {
-          const res = await createCardDraft(user.uid, frontBlob, backBlob, {});
+          const res = await createCardDraft(user.uid, frontBlob, backBlob, {
+            price: parsedPrice,
+            multiCardTier: tier,
+          });
           if (res?.draftId) created.push(res.draftId);
         } catch {
           failed++;
@@ -193,6 +209,52 @@ export default function BulkFourUpClient() {
               Review drafts ({savedDraftIds.length})
             </Button>
           )}
+        </div>
+      </div>
+
+      {/* Batch Price & Package Group (persists across batches) */}
+      <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Package Group (applies to all 4 cards)
+          </Label>
+          <div className="flex items-center gap-2" role="radiogroup" aria-label="Package tier">
+            {(['bronze', 'silver'] as const).map((t) => (
+              <Button
+                key={t}
+                type="button"
+                size="sm"
+                variant={tier === t ? 'default' : 'outline'}
+                onClick={() => {
+                  setTier(t);
+                  if (t === 'bronze' && batchPrice === '10') setBatchPrice('5');
+                  if (t === 'silver' && batchPrice === '5') setBatchPrice('10');
+                }}
+                className="font-bold capitalize"
+                aria-pressed={tier === t}
+              >
+                {t} Pack
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5 sm:w-44">
+          <Label htmlFor="bulk-4up-price" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Price per Card (AUD)
+          </Label>
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">$</span>
+            <Input
+              id="bulk-4up-price"
+              type="number"
+              min="1"
+              step="0.5"
+              value={batchPrice}
+              onChange={(e) => setBatchPrice(e.target.value)}
+              className="pl-7 h-9 font-bold bg-background"
+            />
+          </div>
         </div>
       </div>
 
