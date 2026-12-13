@@ -5,6 +5,8 @@ import {
   MIN_INPUT_DIMENSION,
   mirrorFourUpSlots,
   resolveFourUpSlotPlans,
+  settleFourUpSlices,
+  SLOT_LABELS,
   type DetectedQuad,
 } from './grid-4up';
 
@@ -108,6 +110,44 @@ describe('resolveFourUpSlotPlans (detection contract)', () => {
       expect(detectedPlans[i].outWidth).toBe(fallbackPlans[i].outWidth);
       expect(detectedPlans[i].outHeight).toBe(fallbackPlans[i].outHeight);
     }
+  });
+});
+
+describe('settleFourUpSlices (partial-failure contract)', () => {
+  it('fulfills 3 slots with distinct previewUrls and attributes slot 2 rejection cleanly', async () => {
+    const rects = getFourUpCropRects(4000, 3000);
+    const plans = resolveFourUpSlotPlans(rects, null);
+
+    const { fulfilled, failed } = await settleFourUpSlices(plans, async (plan) => {
+      if (plan.slot === 2) {
+        throw new Error('Canvas encode failed on slot 2');
+      }
+      return {
+        slot: plan.slot,
+        label: plan.label,
+        blob: new Blob(['ok'], { type: 'image/jpeg' }),
+        previewUrl: `blob:slot-${plan.slot}`,
+        confidence: plan.confidence,
+        source: plan.source,
+        needsReview: plan.needsReview,
+        outWidth: plan.outWidth,
+        outHeight: plan.outHeight,
+      };
+    });
+
+    expect(fulfilled).toHaveLength(3);
+    expect(fulfilled.map((f) => f.slot)).toEqual([0, 1, 3]);
+    expect(fulfilled.some((f) => f.slot === 2)).toBe(false);
+
+    // Distinct object URLs per fulfilled slot
+    const uniqueUrls = new Set(fulfilled.map((f) => f.previewUrl));
+    expect(uniqueUrls.size).toBe(3);
+
+    // Rejection attributed to slot 2 with exported SLOT_LABELS name
+    expect(failed).toHaveLength(1);
+    expect(failed[0].slot).toBe(2);
+    expect(failed[0].label).toBe(SLOT_LABELS[2]);
+    expect(failed[0].reason).toContain('slot 2');
   });
 });
 

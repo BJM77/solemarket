@@ -52,6 +52,7 @@ export default function BulkFourUpClient() {
     true,
     true,
   ]);
+  const [acceptedReview, setAcceptedReview] = useState<Record<number, boolean>>({});
   const [slicing, setSlicing] = useState<'front' | 'back' | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedDraftIds, setSavedDraftIds] = useState<string[]>([]);
@@ -476,10 +477,17 @@ export default function BulkFourUpClient() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold">{front.label}</span>
-                      {front.needsReview && (
-                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-amber-500/50 text-amber-700 bg-amber-500/10">
-                          Manual check
-                        </Badge>
+                      {front.needsReview && !acceptedReview[front.slot] && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAcceptedReview((prev) => ({ ...prev, [front.slot]: true }))
+                          }
+                          title="Tilt or low confidence detected — verify crop or retake. Click to accept."
+                          className="inline-flex items-center rounded-md border border-amber-500/50 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 hover:bg-amber-500/20 transition-colors"
+                        >
+                          Manual check · Accept
+                        </button>
                       )}
                     </div>
                     <button

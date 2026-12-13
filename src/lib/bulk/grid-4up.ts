@@ -173,6 +173,7 @@ export function resolveFourUpSlotPlans(
 
 /**
  * Default per-quadrant detector backed by AutoCard's `detectCardInRoi`.
+ * TODO: move into `src/lib/autocard/` if a second bulk/import caller needs it.
  */
 export function createAutocardQuadrantDetector(bg: Background = 'auto'): FourUpQuadDetector {
   return {
@@ -211,6 +212,45 @@ export interface SlicedCardImage {
   needsReview: boolean;
   outWidth: number;
   outHeight: number;
+}
+
+export interface FailedSlotSlice {
+  slot: SlotIndex;
+  label: string;
+  reason: string;
+}
+
+export interface SettledFourUpResult {
+  fulfilled: SlicedCardImage[];
+  failed: FailedSlotSlice[];
+}
+
+/**
+ * Execute per-slot rendering with Promise.allSettled so one failed slot never
+ * aborts the other three, while preserving exact slot attribution for failures.
+ */
+export async function settleFourUpSlices(
+  plans: SlotCropPlan[],
+  renderSlot: (plan: SlotCropPlan) => Promise<SlicedCardImage>
+): Promise<SettledFourUpResult> {
+  const settled = await Promise.allSettled(plans.map((plan) => renderSlot(plan)));
+  const fulfilled: SlicedCardImage[] = [];
+  const failed: FailedSlotSlice[] = [];
+
+  settled.forEach((res, idx) => {
+    const plan = plans[idx];
+    if (res.status === 'fulfilled') {
+      fulfilled.push(res.value);
+    } else {
+      failed.push({
+        slot: plan.slot,
+        label: plan.label,
+        reason: res.reason instanceof Error ? res.reason.message : String(res.reason || 'Slice failed'),
+      });
+    }
+  });
+
+  return { fulfilled, failed };
 }
 
 export interface SplitFourUpOptions {
@@ -273,63 +313,57 @@ export async function splitFourUpPhoto(
   );
 
   const canvas = document.createElement('canvas');
-  const settled = await Promise.allSettled(
-    plans.map(async (plan): Promise<SlicedCardImage> => {
-      canvas.width = plan.outWidth;
-      canvas.height = plan.outHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas 2D context unavailable.');
-      ctx.clearRect(0, 0, plan.outWidth, plan.outHeight);
+  const { fulfilled } = await settleFourUpSlices(plans, async (plan): Promise<SlicedCardImage> => {
+    canvas.width = plan.outWidth;
+    canvas.height = plan.outHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable.');
+    ctx.clearRect(0, 0, plan.outWidth, plan.outHeight);
 
-      if (plan.source === 'detected' && plan.quad && srcRgba) {
-        const warped = warpQuad(srcRgba, sw, sh, plan.quad, plan.outWidth, plan.outHeight);
-        const imgData = ctx.createImageData(plan.outWidth, plan.outHeight);
-        imgData.data.set(warped);
-        ctx.putImageData(imgData, 0, 0);
-      } else {
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(
-          img,
-          plan.rect.x,
-          plan.rect.y,
-          plan.rect.width,
-          plan.rect.height,
-          0,
-          0,
-          plan.outWidth,
-          plan.outHeight
-        );
-      }
+    if (plan.source === 'detected' && plan.quad && srcRgba) {
+      const warped = warpQuad(srcRgba, sw, sh, plan.quad, plan.outWidth, plan.outHeight);
+      const imgData = ctx.createImageData(plan.outWidth, plan.outHeight);
+      imgData.data.set(warped);
+      ctx.putImageData(imgData, 0, 0);
+    } else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        img,
+        plan.rect.x,
+        plan.rect.y,
+        plan.rect.width,
+        plan.rect.height,
+        0,
+        0,
+        plan.outWidth,
+        plan.outHeight
+      );
+    }
 
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error(`Failed to encode slot ${plan.slot + 1}.`))),
-          'image/jpeg',
-          0.9
-        );
-      });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error(`Failed to encode ${plan.label}.`))),
+        'image/jpeg',
+        0.9
+      );
+    });
 
-      return {
-        slot: plan.slot,
-        label: plan.label,
-        blob,
-        previewUrl: URL.createObjectURL(blob),
-        confidence: plan.confidence,
-        source: plan.source,
-        needsReview: plan.needsReview,
-        outWidth: plan.outWidth,
-        outHeight: plan.outHeight,
-      };
-    })
-  );
+    return {
+      slot: plan.slot,
+      label: plan.label,
+      blob,
+      previewUrl: URL.createObjectURL(blob),
+      confidence: plan.confidence,
+      source: plan.source,
+      needsReview: plan.needsReview,
+      outWidth: plan.outWidth,
+      outHeight: plan.outHeight,
+    };
+  });
 
-  const results: SlicedCardImage[] = [];
-  for (const s of settled) {
-    if (s.status === 'fulfilled') results.push(s.value);
-  }
-  if (results.length === 0) {
+  if (fulfilled.length === 0) {
     throw new Error('Failed to slice any cards from this photo.');
   }
-  return results;
+  return fulfilled;
 }
