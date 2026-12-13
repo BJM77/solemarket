@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Camera,
@@ -11,6 +11,7 @@ import {
   Loader2,
   RotateCcw,
   Upload,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -31,11 +32,13 @@ export default function BulkFourUpClient() {
   const router = useRouter();
   const { toast } = useToast();
 
-  const frontCamRef = useRef<HTMLInputElement>(null);
   const frontLibRef = useRef<HTMLInputElement>(null);
-  const backCamRef = useRef<HTMLInputElement>(null);
   const backLibRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
+  const [cameraSide, setCameraSide] = useState<'front' | 'back' | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [fronts, setFronts] = useState<SlicedCardImage[] | null>(null);
   const [backs, setBacks] = useState<SlicedCardImage[] | null>(null);
   const [mirrorBacks, setMirrorBacks] = useState(false);
@@ -52,13 +55,89 @@ export default function BulkFourUpClient() {
   const [savedDraftIds, setSavedDraftIds] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
 
-  // Revoke preview URLs on unmount
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraSide(null);
+    setCameraError(null);
+  }, []);
+
+  const openCamera = useCallback(async (side: 'front' | 'back') => {
+    setCameraError(null);
+    setCameraSide(side);
+    try {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 3840 },
+          height: { ideal: 2160 },
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch {
+      setCameraError('Could not access camera. Check browser permissions or use Pick Photo.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (cameraSide && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [cameraSide]);
+
+  // Revoke preview URLs and stop camera on unmount
   useEffect(() => {
     return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
       fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
       backs?.forEach((b) => URL.revokeObjectURL(b.previewUrl));
     };
   }, [fronts, backs]);
+
+  const captureFromCamera = async () => {
+    const v = videoRef.current;
+    const side = cameraSide;
+    if (!v || !side || v.videoWidth <= 0 || v.videoHeight <= 0) return;
+
+    setSlicing(side);
+    try {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.drawImage(v, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      const sliced = await splitFourUpPhoto(dataUrl);
+      if (side === 'front') {
+        fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+        setFronts(sliced);
+      } else {
+        backs?.forEach((b) => URL.revokeObjectURL(b.previewUrl));
+        setBacks(sliced);
+      }
+      stopCamera();
+    } catch (err: any) {
+      toast({
+        title: 'Capture failed',
+        description: err?.message || 'Could not capture from camera.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSlicing(null);
+    }
+  };
 
   const handlePhotoPick =
     (side: 'front' | 'back') => async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -185,11 +264,70 @@ export default function BulkFourUpClient() {
 
   return (
     <div className="space-y-6">
-      {/* Hidden native camera & library inputs */}
-      <input ref={frontCamRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoPick('front')} className="hidden" />
+      {/* Hidden library file inputs */}
       <input ref={frontLibRef} type="file" accept="image/*" onChange={handlePhotoPick('front')} className="hidden" />
-      <input ref={backCamRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoPick('back')} className="hidden" />
       <input ref={backLibRef} type="file" accept="image/*" onChange={handlePhotoPick('back')} className="hidden" />
+
+      {/* Live 2x2 Camera Viewfinder */}
+      {cameraSide && (
+        <div className="rounded-2xl border border-primary/30 bg-slate-950 p-4 space-y-3 text-white shadow-lg">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-bold flex items-center gap-2">
+              <Camera className="h-4 w-4 text-primary" />
+              Align 4 {cameraSide === 'front' ? 'Fronts' : 'Backs'} in the 2×2 Grid
+            </div>
+            <Button type="button" variant="ghost" size="icon" className="text-white hover:bg-white/10 h-8 w-8" onClick={stopCamera}>
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {cameraError ? (
+            <div className="rounded-xl bg-rose-950/60 border border-rose-500/40 p-4 text-xs text-rose-100">
+              {cameraError}
+            </div>
+          ) : (
+            <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-black border border-white/15">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+              />
+              {/* 2x2 Slot Guide Overlay */}
+              <div className="absolute inset-[3%] grid grid-cols-2 grid-rows-2 gap-[2%] pointer-events-none">
+                {[1, 2, 3, 4].map((num) => (
+                  <div
+                    key={num}
+                    className="border-2 border-dashed border-emerald-400/80 rounded-lg flex items-start justify-start p-1.5 bg-black/10"
+                  >
+                    <span className="bg-black/70 text-emerald-300 text-[11px] font-black px-1.5 py-0.5 rounded">
+                      {num}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" className="text-white hover:bg-white/10" onClick={stopCamera}>
+              Cancel
+            </Button>
+            {!cameraError && (
+              <Button
+                type="button"
+                className="font-bold"
+                onClick={captureFromCamera}
+                disabled={slicing !== null}
+              >
+                {slicing ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Camera className="h-4 w-4 mr-1.5" />}
+                Capture 4 {cameraSide === 'front' ? 'Fronts' : 'Backs'}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Top Status Bar */}
       <div className="rounded-xl border border-border bg-card p-3 flex flex-wrap items-center justify-between gap-2">
@@ -269,7 +407,7 @@ export default function BulkFourUpClient() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="button" size="sm" onClick={() => frontCamRef.current?.click()} disabled={slicing !== null || saving}>
+            <Button type="button" size="sm" onClick={() => openCamera('front')} disabled={slicing !== null || saving}>
               {slicing === 'front' ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Camera className="h-4 w-4 mr-1.5" />}
               {fronts ? 'Retake Fronts' : 'Snap 4 Fronts'}
             </Button>
@@ -291,7 +429,7 @@ export default function BulkFourUpClient() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant={backs ? 'outline' : 'default'} onClick={() => backCamRef.current?.click()} disabled={slicing !== null || saving}>
+              <Button type="button" size="sm" variant={backs ? 'outline' : 'default'} onClick={() => openCamera('back')} disabled={slicing !== null || saving}>
                 {slicing === 'back' ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Camera className="h-4 w-4 mr-1.5" />}
                 {backs ? 'Retake Backs' : 'Snap 4 Backs'}
               </Button>
