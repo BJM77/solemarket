@@ -37,6 +37,7 @@ import { armCaption, armKey, CaptureArming, DEFAULT_CAPTURE_SETTINGS, loadCaptur
 import { FLASH_MS, loadMuted, saveMuted, ShutterSound, tapToFocus, vibrate } from '@/lib/autocard/capture-feedback';
 import { applyZoom, loadZoom, saveZoom, ZOOM_HINT, zoomSupport, type ZoomLevel, type ZoomRange } from '@/lib/autocard/camera-zoom';
 import { PhotoBoothSetupHelper } from './PhotoBoothSetupHelper';
+import { clearCalibratedMat, loadCalibratedMat, sampleEmptyMatFromRgba, saveCalibratedMat, type CalibratedMat } from '@/lib/autocard/mat-calibration';
 
 type Side = 'front' | 'back';
 const ANALYSIS_W = 320;
@@ -200,6 +201,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const [dims, setDims] = useState({ w: ANALYSIS_W, h: 427 });
   const [gate, setGate] = useState<GateState | null>(null);
   const [bg, setBg] = useState<Background>('auto');
+  const [calibratedMat, setCalibratedMat] = useState<CalibratedMat | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const detectRef = useRef<DetectClient | null>(null);
@@ -332,7 +334,44 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
 
   const setSleeve = (s: Sleeve) => { setSleeveState(s); saveSleeve(window.localStorage, s); };
 
-  useEffect(() => { setCaptureSettings(loadCaptureSettings(window.localStorage)); }, []);
+  useEffect(() => {
+    setCaptureSettings(loadCaptureSettings(window.localStorage));
+    const savedMat = loadCalibratedMat(window.localStorage);
+    if (savedMat) {
+      setCalibratedMat(savedMat);
+      setBg(savedMat.background);
+    }
+  }, []);
+
+  const captureEmptyBackground = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || v.videoWidth <= 0 || v.videoHeight <= 0) {
+      toast({ title: 'Camera not ready', description: 'Wait for the camera preview before sampling the background.', variant: 'destructive' });
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = ANALYSIS_W;
+    c.height = Math.max(1, Math.round((ANALYSIS_W * v.videoHeight) / v.videoWidth));
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
+    const mat = sampleEmptyMatFromRgba(rgba, c.width, c.height);
+    setCalibratedMat(mat);
+    setBg(mat.background);
+    saveCalibratedMat(window.localStorage, mat);
+    gateRef.current.resetAll();
+    toast({
+      title: 'Background calibrated',
+      description: `Sampled ${mat.hex} (${mat.background} surface) for cleaner edge alignment.`,
+    });
+  }, [toast]);
+
+  const resetBackgroundCalibration = useCallback(() => {
+    clearCalibratedMat(window.localStorage);
+    setCalibratedMat(null);
+    setBg('auto');
+  }, []);
   useEffect(() => {
     armingRef.current.mode = captureSettings.mode;
     armingRef.current.settleMs = captureSettings.settleMs;
@@ -738,13 +777,49 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       )}
 
       {showPacing && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm" data-testid="autocard-pacing">
-          <label htmlFor="autocard-settle" className="font-medium">Pause between shots:</label>
-          <select id="autocard-settle" className="h-8 rounded-md border bg-background px-2" value={captureSettings.settleMs}
-            onChange={(e) => updateCaptureSettings({ settleMs: Number(e.target.value) })} data-testid="autocard-settle">
-            {SETTLE_OPTIONS_MS.map((ms) => <option key={ms} value={ms}>{ms === 0 ? 'None' : `${ms / 1000} s`}</option>)}
-          </select>
-          <span className="text-xs text-muted-foreground">Time to flip the card before the next auto shot. After the back, Autofast also waits for you to lift the card.</span>
+        <div className="space-y-3 rounded-md border p-3 text-sm" data-testid="autocard-pacing">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="autocard-settle" className="font-medium">Pause between shots:</label>
+            <select id="autocard-settle" className="h-8 rounded-md border bg-background px-2" value={captureSettings.settleMs}
+              onChange={(e) => updateCaptureSettings({ settleMs: Number(e.target.value) })} data-testid="autocard-settle">
+              {SETTLE_OPTIONS_MS.map((ms) => <option key={ms} value={ms}>{ms === 0 ? 'None' : `${ms / 1000} s`}</option>)}
+            </select>
+            <span className="text-xs text-muted-foreground">Time to flip the card before the next auto shot. After the back, Autofast also waits for you to lift the card.</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+            <span className="font-medium">Background calibration:</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={captureEmptyBackground}
+              disabled={!!cameraError}
+              data-testid="autocard-calibrate-bg"
+            >
+              Sample empty surface (no card)
+            </Button>
+            {calibratedMat && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span
+                  className="inline-block h-3.5 w-3.5 rounded-full border border-border"
+                  style={{ backgroundColor: calibratedMat.hex }}
+                />
+                <span className="font-mono">{calibratedMat.hex}</span>
+                <span>({calibratedMat.background})</span>
+                <button
+                  type="button"
+                  onClick={resetBackgroundCalibration}
+                  className="underline hover:text-foreground ml-1"
+                >
+                  Reset
+                </button>
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground w-full">
+              Remove any card from the mat and tap Sample so edge detection locks onto your exact table colour.
+            </span>
+          </div>
         </div>
       )}
 
