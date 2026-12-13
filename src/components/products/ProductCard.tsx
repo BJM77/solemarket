@@ -24,7 +24,7 @@ import { useCartActions } from '@/context/CartContext';
 import { useToast } from '@/hooks/use-toast';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { formatDistanceToNow } from 'date-fns';
-const QuickView = dynamic(() => import('./QuickView').then((m) => m.QuickView));
+const QuickView = dynamic(() => import('./QuickView').then((m) => m.QuickView), { ssr: false });
 import { useUser, useDoc, useFirebaseRef } from '@/firebase';
 import { loadFirebase, getIdTokenLazy as getCurrentUserIdToken } from '@/lib/firebase/lazy';
 import { deleteProductByAdmin, renewProductByAdmin } from '@/app/actions/admin/admin';
