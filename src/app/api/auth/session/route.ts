@@ -1,7 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { memoryRateLimit } from "@/lib/rate-limit-guard";
+import {
+    SESSION_RATE_LIMIT_GLOBAL,
+    SESSION_RATE_LIMIT_PER_IP,
+    SESSION_RATE_WINDOW_MS,
+} from "./limits";
 
 export async function POST(request: NextRequest) {
+    const ip = (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
+    const retryAfterSec = String(Math.ceil(SESSION_RATE_WINDOW_MS / 1000));
+    if (
+        !memoryRateLimit(`auth-session:ip:${ip}`, SESSION_RATE_LIMIT_PER_IP, SESSION_RATE_WINDOW_MS) ||
+        !memoryRateLimit("auth-session:global", SESSION_RATE_LIMIT_GLOBAL, SESSION_RATE_WINDOW_MS)
+    ) {
+        return NextResponse.json(
+            { error: "Too many session requests. Please try again shortly." },
+            { status: 429, headers: { "Retry-After": retryAfterSec } }
+        );
+    }
+
     try {
         let idToken = null;
         try {

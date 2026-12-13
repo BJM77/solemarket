@@ -1,3 +1,5 @@
+import { serializeJsonLd } from '@/lib/seo/json-ld';
+
 export default function FAQSchema({ questions }: { questions: { question: string; answer: string }[] }) {
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -15,7 +17,7 @@ export default function FAQSchema({ questions }: { questions: { question: string
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
     />
   );
 }

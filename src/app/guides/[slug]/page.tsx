@@ -1,3 +1,4 @@
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 import { Metadata } from 'next';
 import { pageAlternates } from '@/lib/seo/alternates';
 import { notFound } from 'next/navigation';
@@ -89,7 +90,7 @@ export default async function GuideArticlePage({ params }: Props) {
             />
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+                dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
             />
             <div className="min-h-screen bg-background pb-20">
                 <div className="bg-card border-b border-border">

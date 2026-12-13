@@ -3,6 +3,7 @@ import { pageAlternates } from '@/lib/seo/alternates';
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Search, ShoppingCart, Shield, Upload, DollarSign, Package } from "lucide-react";
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -84,7 +85,7 @@ export default function HowItWorksPage() {
     <div className="bg-gray-50/50">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }}
       />
       <div className="container py-12 md:py-16">
         <PageHeader

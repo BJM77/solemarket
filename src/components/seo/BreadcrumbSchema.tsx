@@ -1,4 +1,5 @@
 import React from 'react';
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 import { SITE_URL } from '@/config/brand';
 
 interface BreadcrumbItem {
@@ -32,7 +33,7 @@ export default function BreadcrumbSchema({ items }: BreadcrumbSchemaProps) {
     return (
         <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
     );
 }

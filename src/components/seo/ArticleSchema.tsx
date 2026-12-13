@@ -1,4 +1,5 @@
 import React from 'react';
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 
 interface ArticleSchemaProps {
     title: string;
@@ -52,7 +53,7 @@ export function ArticleSchema({
     return (
         <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
     );
 }
