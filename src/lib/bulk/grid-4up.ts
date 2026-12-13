@@ -13,7 +13,8 @@ import type { Background } from '@/lib/autocard/detect';
 import type { Quad } from '@/lib/autocard/geometry';
 import { warpQuad } from '@/lib/autocard/warp';
 
-export type SlotIndex = 0 | 1 | 2 | 3;
+export type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5;
+export type BulkGridLayout = '4up' | '6up';
 
 export const MIN_INPUT_DIMENSION = 200;
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
@@ -25,6 +26,19 @@ export const SLOT_LABELS = [
   'Bottom Left (3)',
   'Bottom Right (4)',
 ] as const;
+
+export const SLOT_LABELS_6UP = [
+  'Top Left (1)',
+  'Top Mid (2)',
+  'Top Right (3)',
+  'Bot Left (4)',
+  'Bot Mid (5)',
+  'Bot Right (6)',
+] as const;
+
+export function getGridSlotLabels(layout: BulkGridLayout): readonly string[] {
+  return layout === '6up' ? SLOT_LABELS_6UP : SLOT_LABELS;
+}
 
 export interface SlotCropRect {
   slot: SlotIndex;
@@ -62,11 +76,15 @@ export interface SlotCropPlan {
 }
 
 /**
- * Compute 4 non-overlapping 5:7 crop rectangles arranged in a 2x2 grid
- * centered inside an image of size (width x height).
+ * Compute non-overlapping 5:7 crop rectangles arranged in a 2x2 ('4up') or 3x2 ('6up')
+ * grid centered inside an image of size (width x height).
  * Returns [] if either dimension is below MIN_INPUT_DIMENSION.
  */
-export function getFourUpCropRects(width: number, height: number): SlotCropRect[] {
+export function getGridCropRects(
+  width: number,
+  height: number,
+  layout: BulkGridLayout = '4up'
+): SlotCropRect[] {
   if (
     !Number.isFinite(width) ||
     !Number.isFinite(height) ||
@@ -76,13 +94,17 @@ export function getFourUpCropRects(width: number, height: number): SlotCropRect[
     return [];
   }
 
+  const cols = layout === '6up' ? 3 : 2;
+  const rows = 2;
+  const labels = getGridSlotLabels(layout);
+
   const outerMarginX = Math.round(width * 0.03);
   const outerMarginY = Math.round(height * 0.03);
   const gutterX = Math.round(width * 0.02);
   const gutterY = Math.round(height * 0.02);
 
-  const cellW = Math.floor((width - outerMarginX * 2 - gutterX) / 2);
-  const cellH = Math.floor((height - outerMarginY * 2 - gutterY) / 2);
+  const cellW = Math.floor((width - outerMarginX * 2 - gutterX * (cols - 1)) / cols);
+  const cellH = Math.floor((height - outerMarginY * 2 - gutterY * (rows - 1)) / rows);
 
   const targetAspect = 5 / 7;
   let cardW = cellW;
@@ -95,21 +117,27 @@ export function getFourUpCropRects(width: number, height: number): SlotCropRect[
   const padX = Math.floor((cellW - cardW) / 2);
   const padY = Math.floor((cellH - cardH) / 2);
 
-  const origins: [number, number][] = [
-    [outerMarginX + padX, outerMarginY + padY],
-    [outerMarginX + cellW + gutterX + padX, outerMarginY + padY],
-    [outerMarginX + padX, outerMarginY + cellH + gutterY + padY],
-    [outerMarginX + cellW + gutterX + padX, outerMarginY + cellH + gutterY + padY],
-  ];
+  const rects: SlotCropRect[] = [];
+  let idx = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      rects.push({
+        slot: idx as SlotIndex,
+        label: labels[idx],
+        x: outerMarginX + c * (cellW + gutterX) + padX,
+        y: outerMarginY + r * (cellH + gutterY) + padY,
+        width: cardW,
+        height: cardH,
+      });
+      idx++;
+    }
+  }
+  return rects;
+}
 
-  return origins.map(([x, y], idx) => ({
-    slot: idx as SlotIndex,
-    label: SLOT_LABELS[idx],
-    x,
-    y,
-    width: cardW,
-    height: cardH,
-  }));
+/** Backwards-compatible alias for 2x2 ('4up') crop rectangles. */
+export function getFourUpCropRects(width: number, height: number): SlotCropRect[] {
+  return getGridCropRects(width, height, '4up');
 }
 
 /**
@@ -195,11 +223,22 @@ export function createAutocardQuadrantDetector(bg: Background = 'auto'): FourUpQ
 }
 
 /**
- * Swap left/right pairs (0<->1, 2<->3) when a seller flips the entire 2x2 sheet
- * left-to-right like a page rather than flipping each card individually in place.
+ * Reverse each row horizontally when a seller flips the entire sheet left-to-right
+ * like a page rather than flipping each card individually in place.
+ * - 4up (2x2): [0,1, 2,3] -> [1,0, 3,2]
+ * - 6up (3x2): [0,1,2, 3,4,5] -> [2,1,0, 5,4,3]
  */
+export function mirrorGridSlots<T>(slots: T[], layout: BulkGridLayout): T[] {
+  const cols = layout === '6up' ? 3 : 2;
+  const out: T[] = [];
+  for (let i = 0; i < slots.length; i += cols) {
+    out.push(...slots.slice(i, i + cols).reverse());
+  }
+  return out;
+}
+
 export function mirrorFourUpSlots<T>(slots: [T, T, T, T]): [T, T, T, T] {
-  return [slots[1], slots[0], slots[3], slots[2]];
+  return mirrorGridSlots(slots, '4up') as [T, T, T, T];
 }
 
 export interface SlicedCardImage {
@@ -254,6 +293,7 @@ export async function settleFourUpSlices(
 }
 
 export interface SplitFourUpOptions {
+  layout?: BulkGridLayout;
   detect?: FourUpQuadDetector;
   confidenceThreshold?: number;
   outWidth?: number;
@@ -277,7 +317,7 @@ export async function splitFourUpPhoto(
 
   const sw = img.naturalWidth;
   const sh = img.naturalHeight;
-  const rects = getFourUpCropRects(sw, sh);
+  const rects = getGridCropRects(sw, sh, opts.layout ?? '4up');
   if (rects.length === 0) {
     throw new Error(`Photo is too small (minimum ${MIN_INPUT_DIMENSION}×${MIN_INPUT_DIMENSION}px).`);
   }

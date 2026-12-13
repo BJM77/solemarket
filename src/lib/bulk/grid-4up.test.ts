@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_CONFIDENCE_THRESHOLD,
   getFourUpCropRects,
+  getGridCropRects,
   MIN_INPUT_DIMENSION,
   mirrorFourUpSlots,
+  mirrorGridSlots,
   resolveFourUpSlotPlans,
   settleFourUpSlices,
   SLOT_LABELS,
@@ -151,8 +153,19 @@ describe('settleFourUpSlices (partial-failure contract)', () => {
   });
 });
 
-describe('mirrorFourUpSlots', () => {
-  it('swaps left and right columns for page-flipped back sheets', () => {
+describe('mirrorFourUpSlots & 6-up grid', () => {
+  it('swaps left and right columns for page-flipped 4-up back sheets', () => {
     expect(mirrorFourUpSlots(['A', 'B', 'C', 'D'])).toEqual(['B', 'A', 'D', 'C']);
+  });
+
+  it('returns 6 non-overlapping 5:7 rects for 6-up (3x2) and mirrors rows cleanly', () => {
+    const rects = getGridCropRects(4000, 3000, '6up');
+    expect(rects).toHaveLength(6);
+    expect(rects[0].x + rects[0].width).toBeLessThan(rects[1].x);
+    expect(rects[1].x + rects[1].width).toBeLessThan(rects[2].x);
+    expect(rects[0].y + rects[0].height).toBeLessThan(rects[3].y);
+    expect(mirrorGridSlots(['A', 'B', 'C', 'D', 'E', 'F'], '6up')).toEqual([
+      'C', 'B', 'A', 'F', 'E', 'D',
+    ]);
   });
 });

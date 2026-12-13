@@ -22,9 +22,10 @@ import { useUser } from '@/firebase';
 import { createCardDraft } from '@/lib/bulk/process-card';
 import {
   createAutocardQuadrantDetector,
-  mirrorFourUpSlots,
-  SLOT_LABELS,
+  getGridSlotLabels,
+  mirrorGridSlots,
   splitFourUpPhoto,
+  type BulkGridLayout,
   type SlicedCardImage,
 } from '@/lib/bulk/grid-4up';
 import { loadCalibratedMat } from '@/lib/autocard/mat-calibration';
@@ -40,6 +41,10 @@ export default function BulkFourUpClient() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
+  const [layout, setLayout] = useState<BulkGridLayout>('6up');
+  const slotCount = layout === '6up' ? 6 : 4;
+  const slotLabels = getGridSlotLabels(layout);
+
   const [cameraSide, setCameraSide] = useState<'front' | 'back' | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [fronts, setFronts] = useState<SlicedCardImage[] | null>(null);
@@ -47,12 +52,7 @@ export default function BulkFourUpClient() {
   const [mirrorBacks, setMirrorBacks] = useState(false);
   const [tier, setTier] = useState<'bronze' | 'silver'>('bronze');
   const [batchPrice, setBatchPrice] = useState<string>('5');
-  const [enabled, setEnabled] = useState<[boolean, boolean, boolean, boolean]>([
-    true,
-    true,
-    true,
-    true,
-  ]);
+  const [enabled, setEnabled] = useState<boolean[]>([true, true, true, true, true, true]);
   const [acceptedReview, setAcceptedReview] = useState<Record<number, boolean>>({});
   const [slicing, setSlicing] = useState<'front' | 'back' | null>(null);
   const [saving, setSaving] = useState(false);
@@ -125,6 +125,7 @@ export default function BulkFourUpClient() {
       const dataUrl = c.toDataURL('image/jpeg', 0.92);
       const savedBg = loadCalibratedMat(window.localStorage)?.background ?? 'auto';
       const sliced = await splitFourUpPhoto(dataUrl, {
+        layout,
         detect: createAutocardQuadrantDetector(savedBg),
       });
       if (side === 'front') {
@@ -157,6 +158,7 @@ export default function BulkFourUpClient() {
       try {
         const savedBg = loadCalibratedMat(window.localStorage)?.background ?? 'auto';
         const sliced = await splitFourUpPhoto(rawUrl, {
+          layout,
           detect: createAutocardQuadrantDetector(savedBg),
         });
         if (side === 'front') {
@@ -179,20 +181,32 @@ export default function BulkFourUpClient() {
     };
 
   const orderedBacks =
-    backs && backs.length === 4
+    backs && backs.length === slotCount
       ? mirrorBacks
-        ? mirrorFourUpSlots([backs[0], backs[1], backs[2], backs[3]])
+        ? mirrorGridSlots(backs, layout)
         : backs
       : null;
 
-  const selectedCount = enabled.filter(Boolean).length;
+  const selectedCount = enabled.slice(0, slotCount).filter(Boolean).length;
+
+  const handleLayoutChange = (next: BulkGridLayout) => {
+    if (next === layout) return;
+    fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+    backs?.forEach((b) => URL.revokeObjectURL(b.previewUrl));
+    setLayout(next);
+    setFronts(null);
+    setBacks(null);
+    setMirrorBacks(false);
+    setAcceptedReview({});
+    setEnabled(Array(next === '6up' ? 6 : 4).fill(true));
+  };
 
   const handleSaveBatch = async () => {
     if (!user) {
       router.push('/sign-in?redirect=%2Fsell%2Fbulk-4up');
       return;
     }
-    if (!fronts || fronts.length !== 4 || selectedCount === 0) return;
+    if (!fronts || fronts.length === 0 || selectedCount === 0) return;
 
     const parsedPrice = Number(batchPrice);
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
@@ -209,7 +223,7 @@ export default function BulkFourUpClient() {
     let failed = 0;
 
     try {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < fronts.length; i++) {
         if (!enabled[i]) continue;
         const frontBlob = fronts[i].blob;
         const backBlob = orderedBacks ? orderedBacks[i].blob : null;
@@ -239,7 +253,8 @@ export default function BulkFourUpClient() {
         setFronts(null);
         setBacks(null);
         setMirrorBacks(false);
-        setEnabled([true, true, true, true]);
+        setAcceptedReview({});
+        setEnabled(Array(slotCount).fill(true));
       } else {
         toast({
           title: 'Save failed',
@@ -258,7 +273,8 @@ export default function BulkFourUpClient() {
     setFronts(null);
     setBacks(null);
     setMirrorBacks(false);
-    setEnabled([true, true, true, true]);
+    setAcceptedReview({});
+    setEnabled(Array(slotCount).fill(true));
   };
 
   if (reviewing) {
@@ -284,7 +300,7 @@ export default function BulkFourUpClient() {
           <div className="flex items-center justify-between">
             <div className="text-sm font-bold flex items-center gap-2">
               <Camera className="h-4 w-4 text-primary" />
-              Align 4 {cameraSide === 'front' ? 'Fronts' : 'Backs'} in the 2×2 Grid
+              Align {slotCount} {cameraSide === 'front' ? 'Fronts' : 'Backs'} in the {layout === '6up' ? '3×2' : '2×2'} Grid
             </div>
             <Button type="button" variant="ghost" size="icon" className="text-white hover:bg-white/10 h-8 w-8" onClick={stopCamera}>
               <X className="h-4 w-4" />
@@ -304,9 +320,13 @@ export default function BulkFourUpClient() {
                 muted
                 className="w-full h-full object-cover"
               />
-              {/* Exact 5:7 Card Outlines matching getFourUpCropRects (SLOT_LABELS single source of truth) */}
-              <div className="absolute inset-[3%] grid grid-cols-2 grid-rows-2 gap-[2%] pointer-events-none">
-                {SLOT_LABELS.map((label, idx) => (
+              {/* Exact 5:7 Card Outlines matching getGridCropRects */}
+              <div
+                className={`absolute inset-[3%] grid ${
+                  layout === '6up' ? 'grid-cols-3' : 'grid-cols-2'
+                } grid-rows-2 gap-[2%] pointer-events-none`}
+              >
+                {slotLabels.map((label, idx) => (
                   <div key={label} className="flex items-center justify-center w-full h-full">
                     <div className="relative h-full max-w-full aspect-[5/7] border-2 border-dashed border-emerald-400/85 rounded-lg bg-black/10 p-1.5 flex items-start justify-start">
                       {/* Corner alignment brackets */}
@@ -336,18 +356,41 @@ export default function BulkFourUpClient() {
                 disabled={slicing !== null}
               >
                 {slicing ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                Capture 4 {cameraSide === 'front' ? 'Fronts' : 'Backs'}
+                Capture {slotCount} {cameraSide === 'front' ? 'Fronts' : 'Backs'}
               </Button>
             )}
           </div>
         </div>
       )}
 
-      {/* Top Status Bar */}
+      {/* Top Status Bar + 1-Tap 4/6 Card Grid Toggle */}
       <div className="rounded-xl border border-border bg-card p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Grid2x2 className="h-4 w-4 text-primary" />
-          <span>{savedDraftIds.length} drafts saved this session</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1 rounded-lg border border-border p-0.5 text-xs" role="radiogroup" aria-label="Cards per shot">
+            {([
+              ['6up', '6 Cards (3×2)'],
+              ['4up', '4 Cards (2×2)'],
+            ] as const).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                role="radio"
+                aria-checked={layout === val}
+                onClick={() => handleLayoutChange(val)}
+                className={`rounded-md px-2.5 py-1 font-bold transition-colors ${
+                  layout === val
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 text-sm font-semibold">
+            <Grid2x2 className="h-4 w-4 text-primary" />
+            <span>{savedDraftIds.length} drafts saved</span>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {fronts && (
@@ -415,7 +458,9 @@ export default function BulkFourUpClient() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <Badge variant="secondary" className="text-[10px] mb-1">Step 1</Badge>
-            <h2 className="text-base font-bold">Place 4 cards in a 2×2 grid &amp; snap the fronts</h2>
+            <h2 className="text-base font-bold">
+              Place {slotCount} cards in a {layout === '6up' ? '3×2' : '2×2'} grid &amp; snap the fronts
+            </h2>
             <p className="text-xs text-muted-foreground">
               Best for $2–$20 bulk &amp; bundle cards. Keep a small gap between cards on a plain mat.
             </p>
@@ -423,7 +468,7 @@ export default function BulkFourUpClient() {
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" onClick={() => openCamera('front')} disabled={slicing !== null || saving}>
               {slicing === 'front' ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Camera className="h-4 w-4 mr-1.5" />}
-              {fronts ? 'Retake Fronts' : 'Snap 4 Fronts'}
+              {fronts ? 'Retake Fronts' : `Snap ${slotCount} Fronts`}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => frontLibRef.current?.click()} disabled={slicing !== null || saving}>
               <ImagePlus className="h-4 w-4 mr-1.5" />
@@ -445,7 +490,7 @@ export default function BulkFourUpClient() {
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" variant={backs ? 'outline' : 'default'} onClick={() => openCamera('back')} disabled={slicing !== null || saving}>
                 {slicing === 'back' ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Camera className="h-4 w-4 mr-1.5" />}
-                {backs ? 'Retake Backs' : 'Snap 4 Backs'}
+                {backs ? 'Retake Backs' : `Snap ${slotCount} Backs`}
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => backLibRef.current?.click()} disabled={slicing !== null || saving}>
                 <ImagePlus className="h-4 w-4 mr-1.5" />
@@ -501,7 +546,7 @@ export default function BulkFourUpClient() {
                       type="button"
                       onClick={() =>
                         setEnabled((prev) => {
-                          const next = [...prev] as [boolean, boolean, boolean, boolean];
+                          const next = [...prev];
                           next[i] = !next[i];
                           return next;
                         })
