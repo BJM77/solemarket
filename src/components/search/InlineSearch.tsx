@@ -401,7 +401,7 @@ function useCloseOnRouteChange(close: () => void) {
 function useGlobalShortcut(handler: () => void) {
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); handler(); }
+      if (e.key?.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); handler(); }
     };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
