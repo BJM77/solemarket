@@ -27,6 +27,7 @@ import {
   splitFourUpPhoto,
   type SlicedCardImage,
 } from '@/lib/bulk/grid-4up';
+import { loadCalibratedMat } from '@/lib/autocard/mat-calibration';
 import DraftReviewGrid from './DraftReviewGrid';
 
 export default function BulkFourUpClient() {
@@ -122,8 +123,9 @@ export default function BulkFourUpClient() {
       if (!ctx) throw new Error('Canvas unavailable');
       ctx.drawImage(v, 0, 0, c.width, c.height);
       const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      const savedBg = loadCalibratedMat(window.localStorage)?.background ?? 'auto';
       const sliced = await splitFourUpPhoto(dataUrl, {
-        detect: createAutocardQuadrantDetector(),
+        detect: createAutocardQuadrantDetector(savedBg),
       });
       if (side === 'front') {
         fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
@@ -153,8 +155,9 @@ export default function BulkFourUpClient() {
       setSlicing(side);
       const rawUrl = URL.createObjectURL(file);
       try {
+        const savedBg = loadCalibratedMat(window.localStorage)?.background ?? 'auto';
         const sliced = await splitFourUpPhoto(rawUrl, {
-          detect: createAutocardQuadrantDetector(),
+          detect: createAutocardQuadrantDetector(savedBg),
         });
         if (side === 'front') {
           fronts?.forEach((f) => URL.revokeObjectURL(f.previewUrl));
@@ -301,16 +304,20 @@ export default function BulkFourUpClient() {
                 muted
                 className="w-full h-full object-cover"
               />
-              {/* 2x2 Slot Guide Overlay (uses exported SLOT_LABELS single source of truth) */}
+              {/* Exact 5:7 Card Outlines matching getFourUpCropRects (SLOT_LABELS single source of truth) */}
               <div className="absolute inset-[3%] grid grid-cols-2 grid-rows-2 gap-[2%] pointer-events-none">
                 {SLOT_LABELS.map((label, idx) => (
-                  <div
-                    key={label}
-                    className="border-2 border-dashed border-emerald-400/80 rounded-lg flex items-start justify-start p-1.5 bg-black/10"
-                  >
-                    <span className="bg-black/70 text-emerald-300 text-[10px] font-black px-1.5 py-0.5 rounded">
-                      {idx + 1} · {label.replace(/\s*\(\d\)$/, '')}
-                    </span>
+                  <div key={label} className="flex items-center justify-center w-full h-full">
+                    <div className="relative h-full max-w-full aspect-[5/7] border-2 border-dashed border-emerald-400/85 rounded-lg bg-black/10 p-1.5 flex items-start justify-start">
+                      {/* Corner alignment brackets */}
+                      <span className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-emerald-300 rounded-tl-md" />
+                      <span className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-300 rounded-tr-md" />
+                      <span className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-emerald-300 rounded-bl-md" />
+                      <span className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-emerald-300 rounded-br-md" />
+                      <span className="bg-black/75 text-emerald-300 text-[10px] font-black px-1.5 py-0.5 rounded">
+                        {idx + 1} · {label.replace(/\s*\(\d\)$/, '')}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
