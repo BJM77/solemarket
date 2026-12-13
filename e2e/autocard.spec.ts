@@ -50,8 +50,8 @@ test.describe('Autofast capture', () => {
     await expect(page.getByTestId('autocard-outline')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('autocard-front')).toBeVisible({ timeout: 15000 });
     const size = await page.getByTestId('autocard-front').evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
-    // Card (63:88) plus a 3 mm border on every side: 69:94 overall, at the card's native size.
-    expect(size[0] / size[1]).toBeCloseTo(69 / 94, 2);
+    // Card (65 x 89 mm) plus a 2 mm bleed on every side: 69 x 93 mm overall, at native size.
+    expect(size[0] / size[1]).toBeCloseTo(69 / 93, 2);
     // Rapid mode saves the pair in the background and resets for the next card.
     await expect(page.getByText('Card saved ✓').first()).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('autofast-status')).toBeVisible();
