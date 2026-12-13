@@ -53,7 +53,10 @@ export function locateCard(g: Uint8Array, w: number, h: number, bg: Background =
   // inside the outer card blob: a refined quad much smaller than the blob is rejected.
   // In hard mode it also may not grow outward onto the plastic outline.
   const coarseArea = polygonArea(coarse);
-  const shrunk = (q: Quad) => polygonArea(q) < coarseArea * 0.9 || (hard && polygonArea(q) > coarseArea * 1.1);
+  // The guard is tight (5% of area, ~2.5% per side) so a refined edge can never creep further
+  // inside the card than the 2 mm capture bleed covers; past that the outer blob quad is kept.
+  const minShare = hard ? 0.9 : 0.95;
+  const shrunk = (q: Quad) => polygonArea(q) < coarseArea * minShare || (hard && polygonArea(q) > coarseArea * 1.1);
   const refinedOk = r.ok && !shrunk(r.quad);
   const base = refinedOk ? r.quad : coarse;
   const v = verifyAndCorrect(g, w, h, base, hard ? { searchFrac: 0.4 } : {});

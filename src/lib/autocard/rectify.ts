@@ -4,13 +4,16 @@
 import { dist, orderCorners, type Quad } from './geometry';
 import { MAX_UNIT } from './hires-capture';
 import { warpQuad } from './warp';
+import { CARD_BLEED_MM, CARD_H_MM, CARD_W_MM } from './capture-frame';
 
-/** Margin kept around the card in the listing image, in mm per side, so buyers see the full card and its edges. */
-export const CARD_BORDER_MM = 3;
-/** Standard card size, mm. */
-export const CARD_W_MM = 63;
-export const CARD_H_MM = 88;
-/** Output cap (unchanged from before the border): 1890 x 2640. */
+/**
+ * Margin kept around the card in the listing image, in mm per side, so buyers see the full card
+ * and its edges: an 89 x 65 mm card is saved as a 93 x 69 mm capture (+2 mm on every edge).
+ */
+export const CARD_BORDER_MM = CARD_BLEED_MM;
+/** Card size, mm (Ben's cards: 65 x 89). */
+export { CARD_W_MM, CARD_H_MM };
+/** Output cap: 1950 x 2670 for the card itself. */
 export const MAX_OUT_W = MAX_UNIT * CARD_W_MM;
 export const MAX_OUT_H = MAX_UNIT * CARD_H_MM;
 
@@ -27,7 +30,7 @@ export interface Rectified {
 /**
  * Output size for a card quad with `borderMm` of margin each side: `unit` px per mm, where
  * unit is the card's own pixel scale (never upscaled), capped so the padded image still fits
- * MAX_OUT_W x MAX_OUT_H. Integer units keep the card exactly 63:88 and the border the same
+ * MAX_OUT_W x MAX_OUT_H. Integer units keep the card exactly 65:89 and the border the same
  * width in mm on all four sides.
  */
 export function paddedOutputSize(quad: Quad, borderMm = CARD_BORDER_MM): { ow: number; oh: number; unit: number; pad: number } {

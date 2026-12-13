@@ -28,6 +28,9 @@ import { Input } from '@/components/ui/input';
 import { GuidanceSmoother, tiltCaption, type Dir, type Guidance, type Zoom } from '@/lib/autocard/guidance';
 import { loadSleeve, saveSleeve, SLEEVES, type Sleeve } from '@/lib/autocard/sleeve';
 import { QuadSmoother } from '@/lib/autocard/smooth';
+import { CornerLock, shouldAutoCapture, type CornerLockState } from '@/lib/autocard/corner-lock';
+import { CAPTURE_H_MM, CAPTURE_W_MM, expandQuad } from '@/lib/autocard/capture-frame';
+import { coverMap, viewToVideo } from '@/lib/autocard/viewport-map';
 import { DetectClient } from '@/lib/autocard/detect-client';
 import { GUIDE_PROMPT, guideQuads, guideRoi, guideState } from '@/lib/autocard/ghost-guide';
 import { detectCardInRoi } from '@/lib/autocard/frame-analysis';
@@ -118,7 +121,7 @@ function GuidanceOverlay({ guidance, zoom, holding, progress, glare }: { guidanc
         const p = ARROW_POS[d], on = lit(d);
         return (
           <g key={d} transform={`translate(${p.x} ${p.y})`} opacity={on ? 0.45 : 0.12} filter="url(#ac-shadow)" data-testid={`autocard-arrow-${d}`} data-active={on ? (isTilt(d) ? 'tilt' : 'move') : 'off'}>
-            <g className={on ? 'motion-safe:animate-pulse' : undefined}>
+            <g>
               <path d={ARROW_PATH} transform={`rotate(${p.rot})`} fill="#fff" />
               {on && isTilt(d) && (
                 <text x="0" y="3.2" textAnchor="middle" fontSize="9" fontWeight="900" fill="#111" fillOpacity="0.9" style={{ fontFamily: 'system-ui, sans-serif' }}>T</text>
@@ -171,6 +174,9 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   // Corners are already EMA-smoothed (QuadSmoother), so the guidance smoother can be quicker.
   const guideRef = useRef(new GuidanceSmoother(0.6));
   const smoothRef = useRef(new QuadSmoother());
+  // Steady on-screen lock: smoothed corners with hysteresis, so the outline never flashes.
+  const lockRef = useRef(new CornerLock());
+  const [lockState, setLockState] = useState<CornerLockState>(() => lockRef.current.state);
   const glareRef = useRef(new GlareHint());
   const [glareHint, setGlareHint] = useState(false);
   const [sleeve, setSleeveState] = useState<Sleeve>('none');
@@ -298,7 +304,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   useEffect(() => { setSleeveState(loadSleeve(window.localStorage)); }, []);
   useEffect(() => {
     gateRef.current.setConfig(gateConfigFor(sleeve));
-    smoothRef.current.reset(); guideRef.current.reset(); glareRef.current.reset();
+    smoothRef.current.reset(); lockRef.current.reset(); guideRef.current.reset(); glareRef.current.reset();
   }, [sleeve]);
   useEffect(() => {
     setMuted(loadMuted(window.localStorage));
@@ -329,7 +335,15 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const onViewfinderTap = (e: React.PointerEvent<HTMLDivElement>) => {
     unlockAudio();
     const r = e.currentTarget.getBoundingClientRect();
-    void tapToFocus(trackRef.current, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    const v = videoRef.current;
+    // The <video> is object-cover: map the tap into the raw camera frame before focusing.
+    if (v?.videoWidth && v.videoHeight) {
+      const m = coverMap(r.width, r.height, v.videoWidth, v.videoHeight);
+      const p = viewToVideo(m, { x: e.clientX - r.left, y: e.clientY - r.top });
+      void tapToFocus(trackRef.current, Math.min(1, Math.max(0, p.x / v.videoWidth)), Math.min(1, Math.max(0, p.y / v.videoHeight)));
+    } else {
+      void tapToFocus(trackRef.current, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    }
   };
 
   const setSleeve = (s: Sleeve) => { setSleeveState(s); saveSleeve(window.localStorage, s); };
@@ -396,7 +410,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     if (!zoomRange) return;
     if (await applyZoom(trackRef.current, level, zoomRange)) {
       setZoomLevel(level); saveZoom(window.localStorage, level);
-      gateRef.current.reset(); smoothRef.current.reset(); guideRef.current.reset();
+      gateRef.current.reset(); smoothRef.current.reset(); lockRef.current.reset(); guideRef.current.reset();
     } else if (level !== 1) {
       setZoomRange(null); setZoomLevel(1); // browser refused: hide the chip
     }
@@ -519,9 +533,9 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       }
       // White balance reference: the mat around the card, sampled on the full-res frame.
       const mat = sampleMat(src.data, f.w, f.h, fq);
-      // Straighten at the card's real pixel size (exactly 63:88, never upscaled, corners
-      // re-ordered so a rotated card still comes out upright), keeping CARD_BORDER_MM of the
-      // surroundings on every side so buyers see the whole card and its edges.
+      // Straighten at the card's real pixel size (89 x 65 mm, never upscaled, corners re-ordered
+      // so a rotated card still comes out upright), keeping a 2 mm bleed on every edge: the
+      // saved photo covers 93 x 69 mm so the whole card and its edges always show.
       const { px: out, ow, oh, quad: rq, cardRect } = rectifyCard(src.data, f.w, f.h, fq);
       fq = rq;
       // Post-warp sanity at low res on the card ONLY (no border): uniform card border on all
@@ -558,7 +572,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       armingRef.current.afterCapture(performance.now(), side === 'back');
       gateRef.current.resetAll();
       guideRef.current.reset();
-      smoothRef.current.reset();
+      smoothRef.current.reset(); lockRef.current.reset();
     } catch (e: any) {
       toast({ title: 'Capture failed', description: e?.message || 'Try again', variant: 'destructive' });
     } finally {
@@ -606,14 +620,18 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         const a = armingRef.current.update(t, !!d.quad);
         setArm((prev) => (armKey(prev) === armKey(a) ? prev : a));
         if (!a.armed) gateRef.current.resetAll();
-        lastQuadRef.current = d.quad;
-        // Keep the frame on screen through a brief missed detection while the gate is in grace.
-        const shown = sq ?? (gateRef.current.isTracking ? gateRef.current.heldQuad : null);
+        // Steady corner lock (EMA + hysteresis): drives the outline, so a missed frame or a
+        // couple of pixels of detector jitter never flashes or jumps the lines on screen.
+        const ls = lockRef.current.update(d.quad, aw, ah);
+        setLockState(ls);
+        lastQuadRef.current = d.quad ?? ls.quad;
+        const shown = ls.quad;
         setQuad(shown);
         setGuidance(guideRef.current.update(shown, aw, ah));
         setGlareHint(glareRef.current.update(light, cfg.maxGlare, cfg.maxEdgeGlare));
         setGate(st);
-        if (st.ok && a.armed) void capture(d.quad, aw, ah);
+        // Fire on the strict gate, or once the corners are confirmed and holding still.
+        if (shouldAutoCapture({ gate: st, lock: ls, armed: a.armed, motion })) void capture(d.quad ?? ls.quad, aw, ah);
       }, () => { inFlight = false; });
     };
     raf = requestAnimationFrame(tick);
@@ -627,7 +645,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     armingRef.current.reset();
     gateRef.current.resetAll();
     guideRef.current.reset();
-    smoothRef.current.reset();
+    smoothRef.current.reset(); lockRef.current.reset();
   };
 
   const manualShutter = () => void capture(lastQuadRef.current, dims.w, dims.h, true);
@@ -710,7 +728,7 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     }
   };
 
-  const nextProduct = () => { setCornerWarn(null); setGate(null); setQuad(null); setGuidance(null); lastQuadRef.current = null; (['front', 'back'] as Side[]).forEach((s) => shots[s] && URL.revokeObjectURL(shots[s]!.url)); setShots({}); setSide('front'); frontSigRef.current = null; gateRef.current.resetAll(); guideRef.current.reset(); smoothRef.current.reset(); };
+  const nextProduct = () => { setCornerWarn(null); setGate(null); setQuad(null); setGuidance(null); lastQuadRef.current = null; (['front', 'back'] as Side[]).forEach((s) => shots[s] && URL.revokeObjectURL(shots[s]!.url)); setShots({}); setSide('front'); frontSigRef.current = null; gateRef.current.resetAll(); guideRef.current.reset(); smoothRef.current.reset(); lockRef.current.reset(); };
 
   // Autofast: hand the pair off to the background queue and reset for the next card.
   const handedRef = useRef<string | null>(null);
@@ -725,10 +743,11 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rapid, onPair, shots]);
 
-  const ready = gate?.ok || (gate?.reason === 'unstable' && gate.progress > 0);
-  const stroke = gate?.ok ? '#22c55e' : ready ? '#facc15' : '#ef4444';
-  // "All good": geometry passes and the gate is only waiting for the card to hold still / focus.
-  const holding = !!quad && !!gate && (gate.ok || gate.reason === 'unstable' || gate.reason === 'blurry');
+  // Colours follow the lock phase only (with hysteresis), never per-frame gate reasons.
+  const locked = lockState.phase === 'locked' && !!quad;
+  const stroke = locked ? '#22c55e' : lockState.phase === 'acquiring' ? '#facc15' : '#ffffff';
+  // "All good": corners confirmed, or the gate is only waiting for the card to hold still / focus.
+  const holding = locked || (!!quad && !!gate && (gate.ok || gate.reason === 'unstable' || gate.reason === 'blurry'));
   const gateZoom: Zoom = !gate || gate.ok ? null
     : gate.reason === 'clipped' || gate.reason === 'too_close' || gate.reason === 'surround' ? 'back'
     : gate.reason === 'too_small' || (gate.reason === 'background' && gate.message === 'Move closer') ? 'closer' : null;
@@ -736,7 +755,9 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const tiltText = gate && !gate.ok && (gate.reason === 'tilted' || gate.reason === 'shape' || gate.reason === 'aspect') ? tiltCaption(guidance) : null;
   const guide = guideQuads(dims.w, dims.h, sleeve);
   const gState = guideState(quad, dims.w, dims.h, sleeve);
-  const showGuide = !cameraError && !processing && (gState === 'idle' || (gState === 'matched' && !holding));
+  const showGuide = !cameraError && !processing;
+  const captureFrame = locked && quad ? expandQuad(quad, { frameW: dims.w, frameH: dims.h }) : null;
+  const lockProgress = locked ? Math.min(1, lockState.stableFrames / 10) : 0;
   const armText = armCaption(arm);
   const caption = cameraError ? `Camera unavailable: ${cameraError}` : cameraStalled ? 'Camera paused. Tap Restart camera.' : armText ? armText : noCardLong && !quad ? NO_CARD_HINT : tiltText ?? (gState === 'idle' && gate && !gate.ok && (gate.reason === 'no_card' || gate.reason === 'not_portrait') ? GUIDE_PROMPT : gate?.message) ?? 'Starting camera…';
 
@@ -844,23 +865,42 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
       {/* Always mounted (only hidden between cards) so the <video> keeps its camera stream.
           Unmounting it here used to leave a blank white box after each card in Autofast. */}
         <div className={`relative mx-auto w-[70%] overflow-hidden rounded-xl bg-slate-900 ${done ? 'hidden' : ''}`} style={{ aspectRatio: `${dims.w} / ${dims.h}` }} onPointerDown={onViewfinderTap} data-testid="autocard-viewfinder">
-          <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-cover" data-testid="autocard-video" />
+          <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-cover" data-testid="autocard-video"
+            onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) setDims({ w: ANALYSIS_W, h: Math.round((ANALYSIS_W * v.videoHeight) / v.videoWidth) }); }} />
           {frozen && <img src={frozen} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" data-testid="autocard-frozen" />}
           {showGuide && (
-            <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="none" aria-hidden data-testid="autocard-ghost" data-state={gState}>
-              {(() => { const o = guide.outline; const gw = o[1].x - o[0].x; const on = gState === 'matched'; return (
-                <rect x={o[0].x} y={o[0].y} width={gw} height={o[3].y - o[0].y} rx={gw * 0.05} fill="none"
-                  stroke={on ? '#22c55e' : '#fff'} strokeOpacity={on ? 0.9 : 0.45} strokeWidth={2} strokeDasharray="8 6" className="motion-safe:transition-colors" />
+            // Steady 89 x 65 mm target with corner brackets. viewBox in raw-frame (analysis)
+            // coordinates + "xMidYMid slice" = exactly the <video>'s object-cover transform.
+            <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid slice" aria-hidden data-testid="autocard-ghost" data-state={gState} data-lock={lockState.phase}>
+              {(() => { const o = guide.outline; const gw = o[1].x - o[0].x, gh = o[3].y - o[0].y; const bl = gw * 0.16; const col = locked ? '#22c55e' : lockState.phase === 'acquiring' ? '#facc15' : '#fff'; return (
+                <g className="motion-safe:transition-colors">
+                  <rect x={o[0].x} y={o[0].y} width={gw} height={gh} rx={gw * 0.05} fill="none" stroke={col} strokeOpacity={locked ? 0.35 : 0.4} strokeWidth={1.5} strokeDasharray="6 6" />
+                  {[[o[0].x, o[0].y, 1, 1], [o[1].x, o[1].y, -1, 1], [o[2].x, o[2].y, -1, -1], [o[3].x, o[3].y, 1, -1]].map(([x, y, sx, sy], i) => (
+                    <path key={i} d={`M${x},${y + sy * bl} L${x},${y} L${x + sx * bl},${y}`} fill="none" stroke={col} strokeOpacity={0.9} strokeWidth={3} strokeLinecap="round" />
+                  ))}
+                </g>
               ); })()}
             </svg>
           )}
           {flashKey > 0 && <div key={flashKey} className="ac-flash pointer-events-none absolute inset-0 bg-white" data-testid="autocard-flash" />}
           <style>{`@keyframes ac-flash{from{opacity:1}to{opacity:0}}@keyframes ac-flash-soft{from{opacity:.35}to{opacity:0}}.ac-flash{opacity:0;animation:ac-flash ${FLASH_MS}ms ease-out forwards}@media (prefers-reduced-motion: reduce){.ac-flash{animation:ac-flash-soft 300ms linear forwards}}`}</style>
-          <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="none" aria-hidden>
-            {quad && <polygon data-testid="autocard-outline" points={quad.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={stroke} strokeWidth={3} />}
-            {quad && <circle cx={(quad[0].x + quad[1].x) / 2} cy={(quad[0].y + quad[1].y) / 2} r={4} fill={stroke} />}
+          <svg className="absolute inset-0 h-full w-full pointer-events-none" viewBox={`0 0 ${dims.w} ${dims.h}`} preserveAspectRatio="xMidYMid slice" aria-hidden>
+            {/* Only confirmed corners are drawn (no flickering search polygon): the card's
+                smoothed corners as brackets, and the 93 x 69 mm capture area (+2 mm bleed). */}
+            {quad && lockState.phase !== 'searching' && !processing && (
+              <g data-testid="autocard-outline" data-lock={lockState.phase}>
+                <polygon points={quad.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={stroke} strokeOpacity={locked ? 0.85 : 0.35} strokeWidth={locked ? 2 : 1.5} />
+                {locked && quad.map((p, i) => {
+                  const n = quad[(i + 1) % 4], c = quad[(i + 3) % 4], k = 0.18;
+                  return <path key={i} d={`M${p.x + (c.x - p.x) * k},${p.y + (c.y - p.y) * k} L${p.x},${p.y} L${p.x + (n.x - p.x) * k},${p.y + (n.y - p.y) * k}`} fill="none" stroke="#22c55e" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />;
+                })}
+              </g>
+            )}
+            {captureFrame && !processing && (
+              <polygon data-testid="autocard-capture-frame" points={captureFrame.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#fff" strokeOpacity={0.6} strokeWidth={1} strokeDasharray="4 4" />
+            )}
           </svg>
-          {!cameraError && !processing && gState !== 'idle' && <GuidanceOverlay guidance={guidance} zoom={zoom} holding={holding} progress={gate?.progress ?? 0} glare={glareHint && !holding} />}
+          {!cameraError && !processing && gState !== 'idle' && <GuidanceOverlay guidance={guidance} zoom={zoom} holding={holding} progress={gate?.ok ? 1 : Math.max(gate?.progress ?? 0, lockProgress)} glare={glareHint && !holding} />}
           <div className="absolute top-2 left-2 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">
             {side === 'front' ? '1 / 2 Front' : '2 / 2 Back'}
           </div>
@@ -918,8 +958,8 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         {(['front', 'back'] as Side[]).map((s) => (
           <div key={s} className="space-y-2">
             <div className="text-sm font-medium capitalize">{s}</div>
-            <div className="aspect-[5/7] rounded-lg border bg-muted overflow-hidden">
-              {shots[s] ? <img src={shots[s]!.url} alt={`Captured ${s} of card`} className="h-full w-full object-cover" data-testid={`autocard-${s}`} /> : null}
+            <div className="rounded-lg border bg-muted overflow-hidden" style={{ aspectRatio: `${CAPTURE_W_MM} / ${CAPTURE_H_MM}` }}>
+              {shots[s] ? <img src={shots[s]!.url} alt={`Captured ${s} of card`} className="h-full w-full object-contain" data-testid={`autocard-${s}`} /> : null}
             </div>
             {shots[s] && <Button size="sm" variant="outline" className="w-full" onClick={() => retake(s)}>Retake {s}</Button>}
           </div>
