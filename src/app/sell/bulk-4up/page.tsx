@@ -11,7 +11,7 @@ export default function BulkFourUpPage() {
     <main className="container mx-auto max-w-4xl px-4 py-6 bg-white">
       <h1 className="text-2xl font-bold mb-1">4-Up Bulk Grid</h1>
       <p className="text-sm text-muted-foreground mb-5">
-        Lay out 4 cards in a 2×2 grid on your mat, snap fronts and backs, and we&apos;ll slice them into 4 individual drafts automatically. Best for $2–$20 bulk &amp; bundle cards — use Autofast for high-value singles.
+        The camera opens by itself. Lay out your cards in a grid on your mat, snap the fronts then the backs (or tap Upload), choose the package and price, then tap Review &amp; Live. Best for $2–$20 bulk &amp; bundle cards — use Autofast for high-value singles.
       </p>
       <BulkFourUpClient />
     </main>

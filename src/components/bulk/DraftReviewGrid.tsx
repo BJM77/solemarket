@@ -62,7 +62,19 @@ type Confirm =
 interface Report { title: string; items: SkippedDraft[] }
 
 /** Review grid for Fast Bulk / Autofast drafts: inline edit, batch edit, sold-comp price suggestions, bulk publish and discard. */
-export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[] }) {
+export default function DraftReviewGrid({
+  ids: extraIds = [],
+  exclusive = false,
+  goLive = false,
+  emptyMessage,
+}: {
+  ids?: string[];
+  /** Show only the given ids (4-Up Bulk batch) instead of every bulk draft remembered on this device. */
+  exclusive?: boolean;
+  /** Label the main publish button "Go Live". */
+  goLive?: boolean;
+  emptyMessage?: string;
+}) {
   const { toast } = useToast();
   const { user, isUserLoading } = useUser();
   const [rows, setRows] = useState<Row[]>([]);
@@ -100,7 +112,7 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
 
   const load = useCallback(async () => {
     setLoading(true);
-    const ids = Array.from(new Set([...loadDraftIds(), ...idKey.split(',').filter(Boolean)]));
+    const ids = Array.from(new Set([...(exclusive ? [] : loadDraftIds()), ...idKey.split(',').filter(Boolean)]));
     const token = (await getCurrentUserIdToken()) ?? '';
     if (!token) { setRows([]); setLoading(false); return; }
     const gone: string[] = [];
@@ -132,7 +144,7 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
     if (gone.length) removeDraftIds(gone);
     setRows(loaded.filter((r): r is Row => !!r).reverse());
     setLoading(false);
-  }, [idKey, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [idKey, exclusive, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!isUserLoading) void load(); }, [load, isUserLoading]);
 
@@ -409,7 +421,7 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
 
   if (!isUserLoading && !user) return <p className="text-sm"><Link href="/sign-in?redirect=/sell/drafts-review" className="text-primary underline">Sign in</Link> to review your drafts.</p>;
   if (loading) return <p className="text-sm text-muted-foreground">Loading drafts…</p>;
-  if (!rows.length) return <p className="text-sm text-muted-foreground">No Fast Bulk or Autofast drafts on this device yet.</p>;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">{emptyMessage ?? 'No Fast Bulk or Autofast drafts on this device yet.'}</p>;
 
   const readyCount = rows.filter((r) => !publishBlocker(r)).length;
   const missingPrice = rows.filter((r) => !r.isReverseBidding && !(r.price > 0));
@@ -472,7 +484,7 @@ export default function DraftReviewGrid({ ids: extraIds = [] }: { ids?: string[]
           data-testid="publish-all-background-btn"
         >
           <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-          {publishing ? 'Publishing…' : `Publish all ready (${readyCount} of ${rows.length})`}
+          {publishing ? 'Publishing…' : `${goLive ? 'Go Live' : 'Publish all ready'} (${readyCount} of ${rows.length})`}
         </Button>
         {selected.size > 0 && (
           <Button size="sm" variant="outline" className="text-red-700 border-red-200 hover:bg-red-50" onClick={() => setConfirm({ kind: 'discard', ids: [...selected] })} disabled={busy} data-testid="discard-selected-btn">
