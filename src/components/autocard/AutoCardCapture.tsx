@@ -357,13 +357,21 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
     ctx.drawImage(v, 0, 0, c.width, c.height);
     const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
     const mat = sampleEmptyMatFromRgba(rgba, c.width, c.height);
+    if (!mat.isUniform) {
+      toast({
+        title: 'Surface not uniform',
+        description: `Detected high colour spread (${mat.spread}). Clear any card or glare from the mat and sample again.`,
+        variant: 'destructive',
+      });
+      return;
+    }
     setCalibratedMat(mat);
     setBg(mat.background);
     saveCalibratedMat(window.localStorage, mat);
     gateRef.current.resetAll();
     toast({
       title: 'Background calibrated',
-      description: `Sampled ${mat.hex} (${mat.background} surface) for cleaner edge alignment.`,
+      description: `Sampled ${mat.hex} (${mat.maskMode}, ${mat.sampleCount} px) for cleaner edge alignment.`,
     });
   }, [toast]);
 
