@@ -10,9 +10,14 @@ import {
 export async function POST(request: NextRequest) {
     const ip = (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
     const retryAfterSec = String(Math.ceil(SESSION_RATE_WINDOW_MS / 1000));
+    // The e2e emulator build (CI only; never set in production) has every browser on one IP and signs in
+    // dozens of times a minute, so the per-IP limit would randomly fail sign-ins there.
+    const limiterOff =
+        process.env.NEXT_PUBLIC_E2E_EMULATORS === 'true' && (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '').startsWith('demo-');
     if (
+        !limiterOff && (
         !memoryRateLimit(`auth-session:ip:${ip}`, SESSION_RATE_LIMIT_PER_IP, SESSION_RATE_WINDOW_MS) ||
-        !memoryRateLimit("auth-session:global", SESSION_RATE_LIMIT_GLOBAL, SESSION_RATE_WINDOW_MS)
+        !memoryRateLimit("auth-session:global", SESSION_RATE_LIMIT_GLOBAL, SESSION_RATE_WINDOW_MS))
     ) {
         return NextResponse.json(
             { error: "Too many session requests. Please try again shortly." },
