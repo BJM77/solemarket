@@ -75,28 +75,6 @@ export default function AutofastClient({ initialDest = 'listing' }: { initialDes
 
   return (
     <div className="space-y-3">
-      <div className="sticky top-0 z-10 rounded-xl border border-border bg-white p-3 flex flex-wrap items-center gap-2" data-testid="autofast-status" data-cards={list.length}>
-        <div className="flex items-center gap-1 rounded-lg border border-border p-0.5 text-xs" role="radiogroup" aria-label="Save to" data-testid="autofast-dest">
-          <span className="px-1.5 text-muted-foreground">Save to:</span>
-          {(['listing', 'collection'] as const).map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={dest === d} data-dest={d}
-              onClick={() => setDest(d)}
-              className={`rounded-md px-2 py-1 font-semibold ${dest === d ? 'bg-primary text-slate-900' : 'text-muted-foreground hover:bg-muted'}`}>
-              {d === 'listing' ? 'Listing' : 'Collection'}
-            </button>
-          ))}
-        </div>
-        <span className="text-sm font-semibold mr-auto">{c.done} saved{c.busy ? ` · ${c.busy} processing` : ''}{c.error ? ` · ${c.error} failed` : ''}</span>
-        {c.error > 0 && <Button variant="outline" size="sm" onClick={() => list.filter((s) => s.status === 'error').forEach((s) => run(s.id))}>Retry failed</Button>}
-        {lastFrontUrl && (
-          <Button variant="outline" size="sm" onClick={() => setShowCentering((v) => !v)} data-testid="autofast-centering-toggle">
-            <Ruler className="h-3.5 w-3.5 mr-1" />
-            {showCentering ? 'Hide centering' : 'Check centering'}
-          </Button>
-        )}
-        {collectionSaved > 0 && <Button asChild variant="outline" size="sm"><Link href="/collection">My Collection ({collectionSaved})</Link></Button>}
-        {(draftIds.length > 0 || dest === 'listing') && <Button size="sm" className="text-slate-900 font-semibold" onClick={() => setReviewing(true)}>Review drafts</Button>}
-      </div>
       {showCentering && lastFrontUrl && (
         <CenteringTool
           imageUrl={lastFrontUrl}
@@ -105,7 +83,40 @@ export default function AutofastClient({ initialDest = 'listing' }: { initialDes
         />
       )}
       <ScannerErrorBoundary label="scanner" note={c.done || c.busy ? 'Cards you already scanned are still saving in the background.' : undefined}>
-        <AutoCardCapture rapid onPair={onPair} />
+        <AutoCardCapture
+          rapid
+          onPair={onPair}
+          dest={dest}
+          onDestChange={setDest}
+          topBarActions={
+            <>
+              <span className="text-xs font-semibold text-muted-foreground px-1" data-testid="autofast-status" data-cards={list.length}>
+                {c.done} saved{c.busy ? ` · ${c.busy}…` : ''}{c.error ? ` · ${c.error} err` : ''}
+              </span>
+              {c.error > 0 && (
+                <Button variant="outline" size="sm" onClick={() => list.filter((s) => s.status === 'error').forEach((s) => run(s.id))}>
+                  Retry
+                </Button>
+              )}
+              {lastFrontUrl && (
+                <Button variant="outline" size="sm" onClick={() => setShowCentering((v) => !v)} data-testid="autofast-centering-toggle">
+                  <Ruler className="h-3.5 w-3.5 mr-1" />
+                  {showCentering ? 'Hide' : 'Centering'}
+                </Button>
+              )}
+              {collectionSaved > 0 && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/collection">Collection ({collectionSaved})</Link>
+                </Button>
+              )}
+              {(draftIds.length > 0 || dest === 'listing') && (
+                <Button size="sm" className="text-slate-900 font-semibold" onClick={() => setReviewing(true)}>
+                  Review
+                </Button>
+              )}
+            </>
+          }
+        />
       </ScannerErrorBoundary>
     </div>
   );

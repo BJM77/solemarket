@@ -1,7 +1,7 @@
 'use client';
 
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/firebase';
@@ -167,7 +167,21 @@ function GuidanceOverlay({ guidance, zoom, holding, progress, glare }: { guidanc
   );
 }
 
-export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boolean; onPair?: (front: Blob, back: Blob, originals?: PairOriginals) => void } = {}) {
+const TIMER_PRESETS_MS = [3000, 5000, 8000] as const;
+
+export default function AutoCardCapture({
+  rapid = false,
+  onPair,
+  dest,
+  onDestChange,
+  topBarActions,
+}: {
+  rapid?: boolean;
+  onPair?: (front: Blob, back: Blob, originals?: PairOriginals) => void;
+  dest?: 'listing' | 'collection';
+  onDestChange?: (dest: 'listing' | 'collection') => void;
+  topBarActions?: ReactNode;
+} = {}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const analysisRef = useRef<HTMLCanvasElement | null>(null);
   const gateRef = useRef(new CaptureGate());
@@ -185,6 +199,8 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const [showBoothSetup, setShowBoothSetup] = useState(false);
   const [paused, setPaused] = useState(false);
   const [showPacing, setShowPacing] = useState(false);
+  const [customTimerOpen, setCustomTimerOpen] = useState(false);
+  const [customTimerSec, setCustomTimerSec] = useState('');
   const [arm, setArm] = useState<ArmState>({ armed: true });
   const armingRef = useRef(new CaptureArming());
   const [zoomRange, setZoomRange] = useState<ZoomRange | null>(null);
@@ -775,27 +791,26 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const armText = armCaption(arm);
   const caption = cameraError ? `Camera unavailable: ${cameraError}` : cameraStalled ? 'Camera paused. Tap Restart camera.' : armText ? armText : noCardLong && !quad ? NO_CARD_HINT : tiltText ?? (gState === 'idle' && gate && !gate.ok && (gate.reason === 'no_card' || gate.reason === 'not_portrait') ? GUIDE_PROMPT : gate?.message) ?? 'Starting camera…';
 
+  const isPresetTimer = (TIMER_PRESETS_MS as readonly number[]).includes(captureSettings.settleMs);
+  const showCustomTimer = customTimerOpen || !isPresetTimer;
+
   return (
-    <div className="space-y-4" onPointerDownCapture={unlockAudio}>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">Background:</span>
-        <span className="contents" role="group" aria-label="Background">
-          {(['auto', 'white', 'black'] as Background[]).map((b) => (
-            <Button key={b} size="sm" variant={bg === b ? 'default' : 'outline'} onClick={() => setBg(b)} aria-pressed={bg === b}>{b[0].toUpperCase() + b.slice(1)}</Button>
-          ))}
-        </span>
-        <span className="ml-2 font-medium">Sleeve:</span>
-        <span className="contents" role="group" aria-label="Sleeve">
-          {SLEEVES.map((o) => (
-            <Button key={o.id} size="sm" variant={sleeve === o.id ? 'default' : 'outline'} onClick={() => setSleeve(o.id)} aria-pressed={sleeve === o.id} data-testid={`autocard-sleeve-${o.id}`}>{o.label}</Button>
-          ))}
-        </span>
-        <span className="ml-2 font-medium">Mode:</span>
-        <span className="contents" role="group" aria-label="Capture mode">
-          {(['auto', 'manual'] as CaptureMode[]).map((m) => (
-            <Button key={m} size="sm" variant={captureSettings.mode === m ? 'default' : 'outline'} onClick={() => setMode(m)} aria-pressed={captureSettings.mode === m} data-testid={`autocard-mode-${m}`}>{m === 'auto' ? 'Auto' : 'Manual'}</Button>
-          ))}
-        </span>
+    <div className="space-y-3" onPointerDownCapture={unlockAudio}>
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setCustomTimerSec(String(captureSettings.settleMs / 1000));
+            setCustomTimerOpen(!(TIMER_PRESETS_MS as readonly number[]).includes(captureSettings.settleMs));
+            setShowPacing(true);
+          }}
+          aria-expanded={showPacing}
+          aria-label="Capture options"
+          data-testid="autocard-settings"
+        >
+          ⚙ Options
+        </Button>
         <Button
           size="sm"
           variant={showBoothSetup ? 'default' : 'outline'}
@@ -803,12 +818,24 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
           aria-expanded={showBoothSetup}
           data-testid="autocard-booth-toggle"
         >
-          📐 Booth Setup
+          📐 Booth
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setShowPacing((v) => !v)} aria-expanded={showPacing} aria-label="Capture settings" data-testid="autocard-settings">⚙</Button>
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? 'Unmute shutter sound' : 'Mute shutter sound'} data-testid="autocard-mute">
-          {muted ? '🔇 Sound off' : '🔊 Sound on'}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="px-2"
+          onClick={toggleMute}
+          aria-pressed={muted}
+          aria-label={muted ? 'Unmute shutter sound' : 'Mute shutter sound'}
+          data-testid="autocard-mute"
+        >
+          {muted ? '🔇' : '🔊'}
         </Button>
+        {topBarActions && (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {topBarActions}
+          </div>
+        )}
       </div>
 
       {showBoothSetup && (
@@ -819,52 +846,167 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
         />
       )}
 
-      {showPacing && (
-        <div className="space-y-3 rounded-md border p-3 text-sm" data-testid="autocard-pacing">
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="autocard-settle" className="font-medium">Pause between shots:</label>
-            <select id="autocard-settle" className="h-8 rounded-md border bg-background px-2" value={captureSettings.settleMs}
-              onChange={(e) => updateCaptureSettings({ settleMs: Number(e.target.value) })} data-testid="autocard-settle">
-              {SETTLE_OPTIONS_MS.map((ms) => <option key={ms} value={ms}>{ms === 0 ? 'None' : `${ms / 1000} s`}</option>)}
-            </select>
-            <span className="text-xs text-muted-foreground">Time to flip the card before the next auto shot. After the back, Autofast also waits for you to lift the card.</span>
+      <Dialog open={showPacing} onOpenChange={setShowPacing}>
+        <DialogContent className="max-w-md" data-testid="autocard-pacing">
+          <DialogHeader>
+            <DialogTitle>Scanner Options</DialogTitle>
+            <DialogDescription>Configure save destination, background, sleeve, mode, and timer.</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 text-sm">
+            {dest && onDestChange && (
+              <div className="space-y-1.5">
+                <div className="font-medium">Save to</div>
+                <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Save to" data-testid="autofast-dest">
+                  {(['listing', 'collection'] as const).map((d) => (
+                    <Button
+                      key={d}
+                      type="button"
+                      size="sm"
+                      role="radio"
+                      aria-checked={dest === d}
+                      data-dest={d}
+                      variant={dest === d ? 'default' : 'outline'}
+                      onClick={() => onDestChange(d)}
+                    >
+                      {d === 'listing' ? 'Listing' : 'Collection'}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="font-medium">Background</div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Background">
+                {(['auto', 'white', 'black'] as Background[]).map((b) => (
+                  <Button key={b} type="button" size="sm" variant={bg === b ? 'default' : 'outline'} onClick={() => setBg(b)} aria-pressed={bg === b}>
+                    {b[0].toUpperCase() + b.slice(1)}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={captureEmptyBackground}
+                  disabled={!!cameraError}
+                  data-testid="autocard-calibrate-bg"
+                >
+                  Sample empty surface (no card)
+                </Button>
+                {calibratedMat && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span
+                      className="inline-block h-3.5 w-3.5 rounded-full border border-border"
+                      style={{ backgroundColor: calibratedMat.hex }}
+                    />
+                    <span className="font-mono">{calibratedMat.hex}</span>
+                    <span>({calibratedMat.background})</span>
+                    <button
+                      type="button"
+                      onClick={resetBackgroundCalibration}
+                      className="underline hover:text-foreground ml-1"
+                    >
+                      Reset
+                    </button>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-medium">Sleeve</div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sleeve">
+                {SLEEVES.map((o) => (
+                  <Button key={o.id} type="button" size="sm" variant={sleeve === o.id ? 'default' : 'outline'} onClick={() => setSleeve(o.id)} aria-pressed={sleeve === o.id} data-testid={`autocard-sleeve-${o.id}`}>
+                    {o.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-medium">Mode</div>
+              <div className="flex items-center gap-1.5" role="group" aria-label="Capture mode">
+                {(['auto', 'manual'] as CaptureMode[]).map((m) => (
+                  <Button key={m} type="button" size="sm" variant={captureSettings.mode === m ? 'default' : 'outline'} onClick={() => setMode(m)} aria-pressed={captureSettings.mode === m} data-testid={`autocard-mode-${m}`}>
+                    {m === 'auto' ? 'Auto' : 'Manual'}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-medium">Timer (between cards)</div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Timer between cards" data-testid="autocard-settle">
+                {TIMER_PRESETS_MS.map((ms) => {
+                  const active = !customTimerOpen && captureSettings.settleMs === ms;
+                  return (
+                    <Button
+                      key={ms}
+                      type="button"
+                      size="sm"
+                      variant={active ? 'default' : 'outline'}
+                      aria-pressed={active}
+                      onClick={() => {
+                        setCustomTimerOpen(false);
+                        updateCaptureSettings({ settleMs: ms });
+                      }}
+                    >
+                      {ms / 1000}s
+                    </Button>
+                  );
+                })}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showCustomTimer ? 'default' : 'outline'}
+                  aria-pressed={showCustomTimer}
+                  onClick={() => {
+                    setCustomTimerSec(String(captureSettings.settleMs / 1000));
+                    setCustomTimerOpen(true);
+                  }}
+                >
+                  Other
+                </Button>
+              </div>
+              {showCustomTimer && (
+                <div className="flex items-center gap-2 pt-1">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={60}
+                    step={0.5}
+                    value={customTimerSec}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomTimerSec(val);
+                      const num = Number(val);
+                      if (Number.isFinite(num) && num >= 0) {
+                        updateCaptureSettings({ settleMs: Math.round(num * 1000) });
+                      }
+                    }}
+                    className="h-8 w-24"
+                    placeholder="Seconds"
+                    aria-label="Custom timer in seconds"
+                    data-testid="autocard-settle-custom"
+                  />
+                  <span className="text-xs text-muted-foreground">seconds before next auto shot</span>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Time to flip or swap the card before the next auto shot.
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
-            <span className="font-medium">Background calibration:</span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={captureEmptyBackground}
-              disabled={!!cameraError}
-              data-testid="autocard-calibrate-bg"
-            >
-              Sample empty surface (no card)
-            </Button>
-            {calibratedMat && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span
-                  className="inline-block h-3.5 w-3.5 rounded-full border border-border"
-                  style={{ backgroundColor: calibratedMat.hex }}
-                />
-                <span className="font-mono">{calibratedMat.hex}</span>
-                <span>({calibratedMat.background})</span>
-                <button
-                  type="button"
-                  onClick={resetBackgroundCalibration}
-                  className="underline hover:text-foreground ml-1"
-                >
-                  Reset
-                </button>
-              </span>
-            )}
-            <span className="text-xs text-muted-foreground w-full">
-              Remove any card from the mat and tap Sample so edge detection locks onto your exact table colour.
-            </span>
-          </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button type="button" onClick={() => setShowPacing(false)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {zoomRange && !done && (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Camera zoom" data-testid="autocard-zoom-chip">

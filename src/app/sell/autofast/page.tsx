@@ -7,9 +7,8 @@ export default async function AutofastPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const dest = (Array.isArray(sp?.dest) ? sp.dest[0] : sp?.dest) === 'collection' ? 'collection' : 'listing';
   return (
-    <main className="container mx-auto max-w-3xl px-4 py-6 bg-white">
-      <h1 className="text-2xl font-bold mb-1">Autofast</h1>
-      <p className="text-sm text-muted-foreground mb-4">Scan the front, flip, scan the back. Each card saves automatically (as a draft listing, or to My Collection) and the camera moves on to the next one. AI fills the details in the background.</p>
+    <main className="container mx-auto max-w-3xl px-4 py-4 bg-white">
+      <h1 className="text-2xl font-bold mb-2">Autofast</h1>
       <AutofastClient initialDest={dest} />
     </main>
   );
