@@ -2,15 +2,15 @@
 
 import Link from 'next/link';
 import {
-    Camera,
     Footprints,
     Layers,
     ScanLine,
     Search,
     Sparkles,
-    Upload,
+    PlusCircle,
     ArrowRight,
     Wrench,
+    Zap,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,15 @@ interface SellerTool {
 
 const PRIMARY_TOOLS: SellerTool[] = [
     {
+        title: 'Scan Cards',
+        badge: 'AutoCard',
+        description: 'Auto-capture straight front & back card photos with crash-recovery queuing, centering checks, and background AI drafting.',
+        bestFor: 'Rapid basketball card scanning & centering checks',
+        href: '/sell/autofast',
+        icon: ScanLine,
+        color: 'bg-amber-600',
+    },
+    {
         title: 'Snap Shoes',
         badge: 'ShoeCam',
         description: 'Snap your basketball sneakers with the 4-shot Court-Ready checklist and let AI fill brand, model, and size.',
@@ -37,15 +46,6 @@ const PRIMARY_TOOLS: SellerTool[] = [
         href: '/shoecam',
         icon: Footprints,
         color: 'bg-orange-500',
-    },
-    {
-        title: 'Scan Cards',
-        badge: 'Autofast',
-        description: 'Auto-capture straight front & back card photos, check centering, and let AI draft your listings in the background.',
-        bestFor: 'Rapid basketball card scanning & centering checks',
-        href: '/sell/autofast',
-        icon: ScanLine,
-        color: 'bg-amber-600',
     },
     {
         title: 'Import from FB',
@@ -60,31 +60,13 @@ const PRIMARY_TOOLS: SellerTool[] = [
 
 const ADVANCED_TOOLS: SellerTool[] = [
     {
-        title: '4-Up Bulk Grid',
-        badge: '4 Cards / Shot',
-        description: 'Lay 4 cards in a 2×2 grid, snap fronts & backs, and auto-slice into 4 drafts.',
-        bestFor: 'Fast $2–$20 bulk & Bronze/Silver bundle cards',
-        href: '/sell/bulk-4up',
-        icon: Layers,
-        color: 'bg-indigo-600',
-    },
-    {
-        title: 'Fast Bulk',
-        badge: 'Batch Cards',
-        description: 'Upload hundreds of card photos at once to pair front/back and draft in bulk.',
-        bestFor: 'Large card stacks already on your device',
-        href: '/sell/fast-bulk',
-        icon: Upload,
-        color: 'bg-blue-600',
-    },
-    {
-        title: 'SamCam Booth',
-        badge: 'Studio',
-        description: 'Dedicated camera booth workspace with review queues and batch export.',
-        bestFor: 'High-volume card booths & team workflows',
-        href: '/samcam',
-        icon: Camera,
-        color: 'bg-violet-600',
+        title: 'Single Item Form',
+        badge: 'Standard',
+        description: 'Full listing form with custom photos, pricing, bundle tiers, and delivery options.',
+        bestFor: 'One-off graded slabs, rare pairs, or desktop uploads',
+        href: '/sell/create',
+        icon: PlusCircle,
+        color: 'bg-primary',
     },
     {
         title: 'Card Loupe',
@@ -136,8 +118,22 @@ export default function SellerToolsHubPage() {
         <div className="container mx-auto max-w-6xl py-8 px-4 space-y-10">
             <PageHeader
                 title="Seller Tools"
-                description="Three fast ways to list your basketball shoes and cards on Benched."
+                description="Three clear ways to list your basketball cards and sneakers on Benched."
             />
+
+            {isSuperAdmin && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                    <div className="flex items-center gap-2 font-medium text-amber-950">
+                        <Zap className="h-4 w-4 text-amber-700 shrink-0" />
+                        <span>
+                            <strong>Super Admin:</strong> Experimental &amp; legacy scanners (4-Up Bulk, Lock Stage, SamCam, ProCam, Fast Bulk, CSV) are preserved in the Admin Listing Lab.
+                        </span>
+                    </div>
+                    <Button asChild size="sm" variant="outline" className="font-semibold">
+                        <Link href="/admin/power-tools">Open Admin Listing Lab →</Link>
+                    </Button>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {PRIMARY_TOOLS.map((tool) => {

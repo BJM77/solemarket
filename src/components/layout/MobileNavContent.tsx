@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { features } from '@/lib/features';
 import {
-    LayoutGrid, Tag, User, Heart, ShoppingBag, LayoutDashboard, Shield, LogOut, LogIn,
+    LayoutGrid, Tag, User, Heart, ShoppingBag, LayoutDashboard, Shield, LogOut, LogIn, PlusCircle,
     Footprints, Watch, Zap, Search, Scan, X, CreditCard, Gem, Calendar, BookOpen, TrendingUp, Camera, ScanLine, Coins, Layers, BellRing, Link as LinkIcon
 } from 'lucide-react';
 import type { Category } from '@/lib/types';
@@ -438,7 +438,7 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                             <Shield className="mr-3 h-4 w-4 text-primary" /> Admin Dashboard
                                         </Button>
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/admin/power-tools')}>
-                                            <Zap className="mr-3 h-4 w-4 text-amber-700" /> Power Tools
+                                            <Zap className="mr-3 h-4 w-4 text-amber-700" /> Listing Lab &amp; Power Tools
                                         </Button>
                                         <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-muted/40 mb-1">
                                             <label htmlFor="admin-show-all-views-mobile" className="text-sm font-bold cursor-pointer">
@@ -451,27 +451,6 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                                 aria-label="Show views on all listings"
                                             />
                                         </div>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/sell/autofast')}>
-                                            <ScanLine className="mr-3 h-4 w-4" /> AutoCard (Single)
-                                        </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/sell/bulk-4up')}>
-                                            <Layers className="mr-3 h-4 w-4" /> Bulk Cards (4/6-Up)
-                                        </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/sell/lock-stage')}>
-                                            <ScanLine className="mr-3 h-4 w-4" /> Lock Stage
-                                        </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/samcam')}>
-                                            <Camera className="mr-3 h-4 w-4" /> SamCam Studio
-                                        </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/shoecam')}>
-                                            <Footprints className="mr-3 h-4 w-4" /> ShoeCam Studio
-                                        </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/procam')}>
-                                            <Layers className="mr-3 h-4 w-4" /> ProCam Studio
-                                        </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-emerald-700 hover:bg-emerald-500/5" onClick={() => handleLinkClick('/sell/proload')}>
-                                            <Layers className="mr-3 h-4 w-4 text-emerald-700" /> Proload (FB Import)
-                                        </Button>
                                     </>
                                 ) : null}
 
@@ -502,9 +481,26 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                 </Button>
 
                                 {canSell && (
-                                    <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/profile/listings')}>
-                                        <Tag className="mr-3 h-4 w-4 text-primary" /> My Listings
-                                    </Button>
+                                    <>
+                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/profile/listings')}>
+                                            <Tag className="mr-3 h-4 w-4 text-primary" /> My Listings
+                                        </Button>
+                                        <div className="pt-2">
+                                            <h4 className="px-4 text-[10px] font-bold text-muted-foreground uppercase tracking-[0.2em] mb-1">Sell</h4>
+                                            <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary" onClick={() => handleLinkClick('/sell/autofast')}>
+                                                <ScanLine className="mr-3 h-4 w-4" /> Scan Cards (AutoCard)
+                                            </Button>
+                                            <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary" onClick={() => handleLinkClick('/shoecam')}>
+                                                <Footprints className="mr-3 h-4 w-4" /> Snap Shoes (ShoeCam)
+                                            </Button>
+                                            <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl" onClick={() => handleLinkClick('/sell/create')}>
+                                                <PlusCircle className="mr-3 h-4 w-4 text-primary" /> Sell Single Item
+                                            </Button>
+                                            <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-emerald-700 hover:bg-emerald-500/5" onClick={() => handleLinkClick('/sell/proload')}>
+                                                <Layers className="mr-3 h-4 w-4 text-emerald-700" /> Import from FB (Proload)
+                                            </Button>
+                                        </div>
+                                    </>
                                 )}
                             </div>
 

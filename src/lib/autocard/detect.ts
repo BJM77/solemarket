@@ -48,6 +48,14 @@ function borderLuma(g: Uint8Array, w: number, h: number): number {
   return vals[vals.length >> 1];
 }
 
+export interface CalibratedMatColor {
+  r: number;
+  g: number;
+  b: number;
+  threshold?: number;
+  maskMode?: 'lightOnDark' | 'darkOnLight' | 'colorDistance';
+}
+
 export interface DetectOptions {
   /** 'hard' = toploader / slab: find the card's own boundary inside the plastic outline. */
   sleeve?: Sleeve;
@@ -58,6 +66,8 @@ export interface DetectOptions {
    * surface or a shadow band does, and would otherwise merge with the card's bottom edge.
    */
   trimBands?: boolean;
+  /** Exact calibrated surface RGB from empty-mat sampling. */
+  mat?: CalibratedMatColor | null;
 }
 
 /** In place: zero mask rows/columns that touch both opposite edges and are >= `share` foreground. */
@@ -266,30 +276,49 @@ export function laplacianVariance(g: Uint8Array, w: number, h: number, rect?: { 
  * 0-255 map where the background is near 0. Luma-only detection cannot separate a cream or
  * yellow card border from a pale bench top (similar brightness), but their colours differ.
  */
-export function colourDistanceMap(rgba: Uint8ClampedArray, w: number, h: number): Uint8Array {
-  const rs: number[] = [], gs: number[] = [], bs: number[] = [];
-  const step = Math.max(1, Math.floor(Math.min(w, h) / 80));
-  const push = (i: number) => { rs.push(rgba[i * 4]); gs.push(rgba[i * 4 + 1]); bs.push(rgba[i * 4 + 2]); };
-  for (let x = 0; x < w; x += step) { push(x); push((h - 1) * w + x); }
-  for (let y = 0; y < h; y += step) { push(y * w); push(y * w + w - 1); }
-  const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
-  const R = med(rs), G = med(gs), B = med(bs);
+export function colourDistanceMap(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  mat?: CalibratedMatColor | null
+): Uint8Array {
+  let R: number, G: number, B: number;
+  if (mat) {
+    R = mat.r;
+    G = mat.g;
+    B = mat.b;
+  } else {
+    const rs: number[] = [], gs: number[] = [], bs: number[] = [];
+    const step = Math.max(1, Math.floor(Math.min(w, h) / 80));
+    const push = (i: number) => { rs.push(rgba[i * 4]); gs.push(rgba[i * 4 + 1]); bs.push(rgba[i * 4 + 2]); };
+    for (let x = 0; x < w; x += step) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y += step) { push(y * w); push(y * w + w - 1); }
+    const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+    R = med(rs); G = med(gs); B = med(bs);
+  }
   const out = new Uint8Array(w * h);
   for (let i = 0, j = 0; i < out.length; i++, j += 4) {
     const dr = rgba[j] - R, dg = rgba[j + 1] - G, db = rgba[j + 2] - B;
-    out[i] = Math.min(255, Math.round(Math.sqrt(dr * dr + dg * dg + db * db) * 0.75));
+    // Perceptual luma-weighted RGB distance scaled to 0-255
+    out[i] = Math.min(255, Math.round(Math.sqrt(0.299 * dr * dr + 0.587 * dg * dg + 0.114 * db * db) * 1.35));
   }
   return out;
 }
 
 /**
  * detectCard on the gray image, falling back to the colour-distance map when brightness
- * alone finds no card (light card on a light, possibly speckled surface). Hard-sleeve mode
- * stays luma-only: its nested plastic/card logic is calibrated on brightness.
+ * alone finds no card (light card on a light, possibly speckled surface). When a calibrated
+ * coloured mat (`maskMode === 'colorDistance'`) is provided, runs colour-distance primary first.
+ * Hard-sleeve mode stays luma-only: its nested plastic/card logic is calibrated on brightness.
  */
 export function detectCardRgba(rgba: Uint8ClampedArray, g: Uint8Array, w: number, h: number, bg: Background = 'auto', threshold = 40, opts: DetectOptions = {}): Detection & { colour?: boolean } {
+  const colorThresh = opts.mat?.threshold ? Math.max(22, Math.min(65, Math.round(opts.mat.threshold * 1.25))) : threshold;
+  if (opts.sleeve !== 'hard' && opts.mat?.maskMode === 'colorDistance') {
+    const c = detectCard(colourDistanceMap(rgba, w, h, opts.mat), w, h, 'black', colorThresh, opts);
+    if (c.quad) return { ...c, colour: true };
+  }
   const d = detectCard(g, w, h, bg, threshold, opts);
   if (d.quad || opts.sleeve === 'hard') return d;
-  const c = detectCard(colourDistanceMap(rgba, w, h), w, h, 'black', threshold, opts);
+  const c = detectCard(colourDistanceMap(rgba, w, h, opts.mat), w, h, 'black', colorThresh, opts);
   return c.quad ? { ...c, colour: true } : d;
 }

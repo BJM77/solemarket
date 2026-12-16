@@ -12,6 +12,9 @@ import {
     Settings,
     Package2,
     Layers,
+    ScanLine,
+    Footprints,
+    PlusCircle,
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { cn } from "@/lib/utils/ui";
@@ -28,9 +31,12 @@ const navItems = [
 ];
 
 const aiTools = [
-    { href: '/sell/fast-bulk', label: 'Fast Bulk Lister', icon: Layers },
+    { href: '/sell/autofast', label: 'Scan Cards (AutoCard)', icon: ScanLine },
+    { href: '/shoecam', label: 'Snap Shoes (ShoeCam)', icon: Footprints },
+    { href: '/sell/create', label: 'Sell Single Item', icon: PlusCircle },
+    { href: '/sell/proload', label: 'Import from FB', icon: Layers },
     { href: '/sell/bundle-tiers', label: 'Bundle Tiers', icon: Layers },
-]
+];
 
 export default function DashboardSidebar() {
     const pathname = usePathname();

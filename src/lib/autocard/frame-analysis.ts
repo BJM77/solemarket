@@ -1,4 +1,4 @@
-import { detectCardRgba, toGray, type Background, type Detection } from './detect';
+import { detectCardRgba, toGray, type Background, type CalibratedMatColor, type Detection } from './detect';
 import { polygonArea, type Quad } from './geometry';
 import type { Roi } from './ghost-guide';
 import { findGuidedCard } from './guided-rect';
@@ -40,12 +40,12 @@ const offsetQuad = (q: Quad, dx: number, dy: number): Quad => q.map((p) => ({ x:
  * ROI border is `clipped`, so it is never auto-captured with an edge borrowed from outside.
  * Without an ROI (or a degenerate one) this is plain whole-frame detection.
  */
-export function detectCardInRoi(rgba: Uint8ClampedArray, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null, g?: Uint8Array): Detection {
+export function detectCardInRoi(rgba: Uint8ClampedArray, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null, g?: Uint8Array, mat?: CalibratedMatColor | null): Detection {
   const r = roi && roi.x1 - roi.x0 >= 16 && roi.y1 - roi.y0 >= 16 && !(roi.x0 <= 0 && roi.y0 <= 0 && roi.x1 >= w && roi.y1 >= h) ? roi : null;
-  if (!r) return detectCardRgba(rgba, g ?? toGray(rgba, w, h), w, h, bg, 40, { sleeve });
+  if (!r) return detectCardRgba(rgba, g ?? toGray(rgba, w, h), w, h, bg, 40, { sleeve, mat });
   const cw = r.x1 - r.x0, ch = r.y1 - r.y0;
   const crop = cropRgba(rgba, w, r);
-  const d = detectCardRgba(crop, toGray(crop, cw, ch), cw, ch, bg, 40, { sleeve, trimBands: true });
+  const d = detectCardRgba(crop, toGray(crop, cw, ch), cw, ch, bg, 40, { sleeve, trimBands: true, mat });
   const cropShare = (cw * ch) / (w * h);
   const out: Detection & { outer?: Quad } = {
     ...d,
@@ -90,9 +90,9 @@ export function detectCardInRoi(rgba: Uint8ClampedArray, w: number, h: number, b
  * Per-frame preview analysis (gray, detect, preview-scale corner refinement, lighting and
  * sharpness). Pure, so it runs identically on the main thread or inside the detection worker.
  */
-export function analyseFrame(rgba: Uint8ClampedArray, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null): FrameAnalysis {
+export function analyseFrame(rgba: Uint8ClampedArray, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null, mat?: CalibratedMatColor | null): FrameAnalysis {
   const g = toGray(rgba, w, h);
-  const d = detectCardInRoi(rgba, w, h, bg, sleeve, roi, g);
+  const d = detectCardInRoi(rgba, w, h, bg, sleeve, roi, g, mat);
   if (d.quad) {
     // Line-fit corners even at preview scale so the tilt gate and outline are accurate.
     const r = refineCorners(g, w, h, d.quad, { samples: 24, radiusFrac: REFINE_RADIUS_FRAC[sleeve] });

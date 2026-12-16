@@ -1,10 +1,10 @@
-import type { Background } from './detect';
+import type { Background, CalibratedMatColor } from './detect';
 import { analyseFrame, type FrameAnalysis } from './frame-analysis';
 import type { Sleeve } from './sleeve';
 import type { Roi } from './ghost-guide';
 import { MotionMeter } from './quality';
 
-export interface WorkerRequest { id: number; w: number; h: number; bg: Background; sleeve: Sleeve; roi?: Roi | null; buffer?: ArrayBuffer; bitmap?: ImageBitmap }
+export interface WorkerRequest { id: number; w: number; h: number; bg: Background; sleeve: Sleeve; roi?: Roi | null; mat?: CalibratedMatColor | null; buffer?: ArrayBuffer; bitmap?: ImageBitmap }
 export type WorkerResponse = { id: number; ok: true; result: FrameAnalysis } | { id: number; ok: false; error: string };
 
 /**
@@ -45,18 +45,18 @@ export class DetectClient {
   }
 
   /** Analyse one video frame. `ctx` is the main-thread analysis canvas (used for the buffer path and fallback). */
-  async analyse(video: CanvasImageSource, ctx: CanvasRenderingContext2D, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null): Promise<FrameAnalysis> {
+  async analyse(video: CanvasImageSource, ctx: CanvasRenderingContext2D, w: number, h: number, bg: Background, sleeve: Sleeve, roi?: Roi | null, mat?: CalibratedMatColor | null): Promise<FrameAnalysis> {
     if (this.worker) {
       const id = ++this.seq;
       try {
         let msg: WorkerRequest, transfer: Transferable[];
         if (this.useBitmap) {
           const bitmap = await createImageBitmap(video as ImageBitmapSource);
-          msg = { id, w, h, bg, sleeve, roi, bitmap }; transfer = [bitmap];
+          msg = { id, w, h, bg, sleeve, roi, mat, bitmap }; transfer = [bitmap];
         } else {
           ctx.drawImage(video, 0, 0, w, h);
           const buffer = ctx.getImageData(0, 0, w, h).data.buffer as ArrayBuffer;
-          msg = { id, w, h, bg, sleeve, roi, buffer }; transfer = [buffer];
+          msg = { id, w, h, bg, sleeve, roi, mat, buffer }; transfer = [buffer];
         }
         // A worker that never answers (failed to load, crashed silently) would freeze auto
         // capture for good, so give up on it after a timeout and analyse on the main thread.
@@ -71,7 +71,7 @@ export class DetectClient {
     }
     ctx.drawImage(video, 0, 0, w, h);
     const px = ctx.getImageData(0, 0, w, h).data;
-    const res = analyseFrame(px, w, h, bg, sleeve, roi);
+    const res = analyseFrame(px, w, h, bg, sleeve, roi, mat);
     res.motion = this.motion.update(px, w, h);
     return res;
   }

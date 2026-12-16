@@ -20,7 +20,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     } else {
       rgba = new Uint8ClampedArray(m.buffer!);
     }
-    const result = analyseFrame(rgba, m.w, m.h, m.bg, m.sleeve, m.roi);
+    const result = analyseFrame(rgba, m.w, m.h, m.bg, m.sleeve, m.roi, m.mat);
     result.motion = motion.update(rgba, m.w, m.h);
     const res: WorkerResponse = { id: m.id, ok: true, result };
     (self as unknown as Worker).postMessage(res);

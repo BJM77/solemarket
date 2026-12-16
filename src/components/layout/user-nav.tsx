@@ -185,7 +185,7 @@ export function UserNav() {
             <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg mb-1", isActive('/admin/power-tools') && "bg-accent text-accent-foreground")}>
               <Link href="/admin/power-tools" className="flex items-center">
                 <Zap className="mr-3 h-4 w-4 text-amber-700" />
-                <span className="font-medium">Power Tools</span>
+                <span className="font-medium">Listing Lab &amp; Power Tools</span>
               </Link>
             </DropdownMenuItem>
             <div
@@ -203,48 +203,6 @@ export function UserNav() {
                 aria-label="Show views on all listings"
               />
             </div>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/sell/autofast') && "bg-accent text-primary")}>
-              <Link href="/sell/autofast" className="flex items-center">
-                <ScanLine className="mr-3 h-4 w-4" />
-                <span className="font-medium">AutoCard (Single)</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/sell/bulk-4up') && "bg-accent text-primary")}>
-              <Link href="/sell/bulk-4up" className="flex items-center">
-                <Layers className="mr-3 h-4 w-4" />
-                <span className="font-medium">Bulk Cards (4/6-Up)</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/sell/lock-stage') && "bg-accent text-primary")}>
-              <Link href="/sell/lock-stage" className="flex items-center">
-                <ScanLine className="mr-3 h-4 w-4" />
-                <span className="font-medium">Lock Stage</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/samcam') && "bg-accent text-primary")}>
-              <Link href="/samcam" className="flex items-center">
-                <Camera className="mr-3 h-4 w-4" />
-                <span className="font-medium">SamCam Studio</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/shoecam') && "bg-accent text-primary")}>
-              <Link href="/shoecam" className="flex items-center">
-                <Footprints className="mr-3 h-4 w-4" />
-                <span className="font-medium">ShoeCam Studio</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-primary hover:text-primary mb-1", isActive('/procam') && "bg-accent text-primary")}>
-              <Link href="/procam" className="flex items-center">
-                <Layers className="mr-3 h-4 w-4" />
-                <span className="font-medium">ProCam Studio</span>
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg text-emerald-700 hover:text-emerald-700 hover:bg-emerald-500/5", isActive('/sell/proload') && "bg-accent text-emerald-700")}>
-              <Link href="/sell/proload" className="flex items-center">
-                <Layers className="mr-3 h-4 w-4 text-emerald-700" />
-                <span className="font-medium">Proload (FB Import)</span>
-              </Link>
-            </DropdownMenuItem>
             <DropdownMenuSeparator className="my-2" />
           </DropdownMenuGroup>
         )}
@@ -308,16 +266,28 @@ export function UserNav() {
 
         {canSell && (
           <DropdownMenuGroup>
-            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg bg-primary/5 text-primary focus:bg-primary/10 focus:text-primary mb-1", isActive('/sell/create') && "bg-primary/10")}>
+            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg bg-primary/5 text-primary focus:bg-primary/10 focus:text-primary mb-1", isActive('/sell/autofast') && "bg-primary/10")}>
+              <Link href="/sell/autofast" className="flex items-center">
+                <ScanLine className="mr-3 h-4 w-4" />
+                <span className="font-bold">Scan Cards (AutoCard)</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg bg-primary/5 text-primary focus:bg-primary/10 focus:text-primary mb-1", isActive('/shoecam') && "bg-primary/10")}>
+              <Link href="/shoecam" className="flex items-center">
+                <Footprints className="mr-3 h-4 w-4" />
+                <span className="font-bold">Snap Shoes (ShoeCam)</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg mb-1", isActive('/sell/create') && "bg-accent")}>
               <Link href="/sell/create" className="flex items-center">
-                <PlusCircle className="mr-3 h-4 w-4" />
-                <span className="font-bold">Sell an Item</span>
+                <PlusCircle className="mr-3 h-4 w-4 text-primary" />
+                <span className="font-semibold">Sell Single Item</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild className={cn("cursor-pointer w-full py-2.5 rounded-lg bg-emerald-500/5 text-emerald-700 focus:bg-emerald-500/10 focus:text-emerald-700", isActive('/sell/proload') && "bg-emerald-500/10")}>
               <Link href="/sell/proload" className="flex items-center">
                 <Layers className="mr-3 h-4 w-4 text-emerald-700" />
-                <span className="font-bold">Proload (FB Import)</span>
+                <span className="font-bold">Import from FB (Proload)</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator className="my-2" />

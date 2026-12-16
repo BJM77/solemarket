@@ -297,10 +297,17 @@ export default function AutoCardCapture({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [attachStream]);
   const [cameraStalled, setCameraStalled] = useState(false);
-  const restartCamera = () => { stopCamera(); setCameraError(null); setCameraStalled(false); setCameraEpoch((n) => n + 1); };
+  const autoHealedRef = useRef(false);
+  const restartCamera = useCallback(() => {
+    stopCamera();
+    setCameraError(null);
+    setCameraStalled(false);
+    setCameraEpoch((n) => n + 1);
+  }, [stopCamera]);
 
   // Watchdog: while scanning, keep the stream on the <video> (self-heals a re-mounted or
-  // paused element) and offer "Restart camera" if no frames arrive for a few seconds.
+  // paused element), attempt one automatic camera restart if frames stall, and surface
+  // "Restart camera" if it still fails.
   useEffect(() => {
     if (done || cameraError) { setCameraStalled(false); return; }
     attachStream(); // straight away when a new card starts, not on the first tick
@@ -309,12 +316,19 @@ export default function AutoCardCapture({
       attachStream();
       const v = videoRef.current;
       const live = !!v && !!v.srcObject && v.videoWidth > 0 && v.readyState >= 2;
-      if (live) { badSince = null; setCameraStalled(false); return; }
+      if (live) { badSince = null; autoHealedRef.current = false; setCameraStalled(false); return; }
       badSince ??= Date.now();
-      if (Date.now() - badSince > 4000) setCameraStalled(true);
+      const elapsed = Date.now() - badSince;
+      if (elapsed > 3200 && !autoHealedRef.current) {
+        autoHealedRef.current = true;
+        badSince = Date.now();
+        restartCamera();
+        return;
+      }
+      if (elapsed > 4500) setCameraStalled(true);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [done, cameraError, attachStream]);
+  }, [done, cameraError, attachStream, restartCamera]);
 
   // Sleeve setting: restore the last choice, and keep the gate in step with it.
   useEffect(() => { setSleeveState(loadSleeve(window.localStorage)); }, []);
@@ -621,9 +635,13 @@ export default function AutoCardCapture({
   const [compatMode, setCompatMode] = useState(false);
   useEffect(() => {
     if (done) return;
-    let raf = 0, last = 0, inFlight = false, alive = true;
+    let raf = 0, last = 0, inFlight = false, inFlightSince = 0, alive = true;
+    const matHint = calibratedMat && calibratedMat.isUniform !== false
+      ? { r: calibratedMat.r, g: calibratedMat.g, b: calibratedMat.b, threshold: calibratedMat.threshold, maskMode: calibratedMat.maskMode }
+      : null;
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
+      if (inFlight && t - inFlightSince > 2500) inFlight = false;
       const v = videoRef.current;
       if (!v || !v.videoWidth || t - last < FRAME_INTERVAL_MS || busyRef.current || inFlight) return;
       last = t;
@@ -633,7 +651,8 @@ export default function AutoCardCapture({
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       const client = (detectRef.current ??= new DetectClient());
       inFlight = true;
-      void client.analyse(v, ctx, aw, ah, bg, sleeve, guideRoi(aw, ah, sleeve)).then(({ d, light, sharp, motion, cornerBlurry }) => {
+      inFlightSince = t;
+      void client.analyse(v, ctx, aw, ah, bg, sleeve, guideRoi(aw, ah, sleeve), matHint).then(({ d, light, sharp, motion, cornerBlurry }) => {
         inFlight = false;
         if (!alive || busyRef.current) return;
         if (client.workerFailed) setCompatMode(true);
@@ -666,7 +685,7 @@ export default function AutoCardCapture({
     };
     raf = requestAnimationFrame(tick);
     return () => { alive = false; cancelAnimationFrame(raf); };
-  }, [bg, sleeve, capture, done]);
+  }, [bg, sleeve, capture, done, calibratedMat]);
 
   const retake = (s: Side) => {
     setCornerWarn(null);
