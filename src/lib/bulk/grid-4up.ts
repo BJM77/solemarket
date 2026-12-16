@@ -116,25 +116,28 @@ export function getGridCropRects(
   const rows = layout === 'row4' ? 1 : layout === 'col4' ? 4 : 2;
   const labels = getGridSlotLabels(layout);
 
-  const outerMarginX = Math.round(width * 0.03);
-  const outerMarginY = Math.round(height * 0.03);
-  const gutterX = Math.round(width * 0.02);
-  const gutterY = Math.round(height * 0.02);
+  const outerMarginX = Math.round(width * 0.04);
+  const outerMarginY = Math.round(height * 0.04);
+  const gutter = Math.max(4, Math.round(Math.min(width, height) * 0.025));
 
-  const cellW = Math.floor((width - outerMarginX * 2 - gutterX * (cols - 1)) / cols);
-  const cellH = Math.floor((height - outerMarginY * 2 - gutterY * (rows - 1)) / rows);
+  const maxCellW = Math.floor((width - outerMarginX * 2 - gutter * (cols - 1)) / cols);
+  const maxCellH = Math.floor((height - outerMarginY * 2 - gutter * (rows - 1)) / rows);
 
-  // Portrait column ('col4') holds cards sideways (7:5); all other layouts hold upright 5:7 cards.
+  // Standard sporting cards are 2.5" × 3.5" (5:7).
+  // Portrait column ('col4') lays each 5:7 card sideways (7:5); all other layouts hold upright 5:7 cards.
   const targetAspect = layout === 'col4' ? 7 / 5 : 5 / 7;
-  let cardW = cellW;
+  let cardW = maxCellW;
   let cardH = Math.round(cardW / targetAspect);
-  if (cardH > cellH) {
-    cardH = cellH;
+  if (cardH > maxCellH) {
+    cardH = maxCellH;
     cardW = Math.round(cardH * targetAspect);
   }
 
-  const padX = Math.floor((cellW - cardW) / 2);
-  const padY = Math.floor((cellH - cardH) / 2);
+  // Center the entire cols × rows card cluster inside the frame with uniform gutters.
+  const totalW = cols * cardW + (cols - 1) * gutter;
+  const totalH = rows * cardH + (rows - 1) * gutter;
+  const startX = Math.floor((width - totalW) / 2);
+  const startY = Math.floor((height - totalH) / 2);
 
   const rects: SlotCropRect[] = [];
   let idx = 0;
@@ -143,8 +146,8 @@ export function getGridCropRects(
       rects.push({
         slot: idx as SlotIndex,
         label: labels[idx],
-        x: outerMarginX + c * (cellW + gutterX) + padX,
-        y: outerMarginY + r * (cellH + gutterY) + padY,
+        x: startX + c * (cardW + gutter),
+        y: startY + r * (cardH + gutter),
         width: cardW,
         height: cardH,
       });

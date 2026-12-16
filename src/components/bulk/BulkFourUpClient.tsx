@@ -24,6 +24,7 @@ import { TaskQueue } from '@/lib/bulk/queue';
 import { getTierSettings } from '@/app/actions/marketplace/tier-actions';
 import {
   createAutocardQuadrantDetector,
+  getGridCropRects,
   getGridSlotLabels,
   splitFourUpPhoto,
   type BulkGridLayout,
@@ -529,73 +530,169 @@ export default function BulkFourUpClient() {
                 Retry Camera
               </Button>
             </div>
-          ) : (
-            <div
-              className="relative w-full mx-auto rounded-xl overflow-hidden bg-black border border-white/15"
-              style={{
-                aspectRatio: videoDims ? `${videoDims.w} / ${videoDims.h}` : layout === 'col4' ? '3 / 4' : '4 / 3',
-                maxHeight: '72vh',
-              }}
-            >
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                onLoadedMetadata={(e) => {
-                  const v = e.currentTarget;
-                  if (v.videoWidth > 0 && v.videoHeight > 0) {
-                    setVideoDims({ w: v.videoWidth, h: v.videoHeight });
-                  }
-                  setCameraReady(true);
-                }}
-                className="w-full h-full object-contain"
-                data-testid="bulk-camera-video"
-              />
-              {!cameraReady && (
-                <div className="absolute inset-0 flex items-center justify-center text-xs text-white/80 gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Starting camera…
-                </div>
-              )}
-              {/* Exact card outlines matching getGridCropRects */}
-              <div
-                className={
-                  'absolute inset-[3%] grid gap-[2%] pointer-events-none ' +
-                  (layout === '6up'
-                    ? 'grid-cols-3 grid-rows-2'
-                    : layout === 'row4'
-                      ? 'grid-cols-4 grid-rows-1'
-                      : layout === 'col4'
-                        ? 'grid-cols-1 grid-rows-4'
-                        : 'grid-cols-2 grid-rows-2')
-                }
-              >
-                {slotLabels.map((label, idx) => (
-                  <div key={label} className="flex items-center justify-center w-full h-full">
-                    <div
-                      className={
-                        'relative max-w-full max-h-full border-2 border-dashed border-emerald-400/85 rounded-lg bg-black/10 p-1.5 flex items-start justify-between ' +
-                        (layout === 'col4' ? 'w-full aspect-[7/5]' : 'h-full aspect-[5/7]')
+          ) : (() => {
+            const vw = videoDims?.w ?? (layout === 'col4' ? 1080 : 1920);
+            const vh = videoDims?.h ?? (layout === 'col4' ? 1920 : 1080);
+            const guideRects = getGridCropRects(vw, vh, layout);
+            const isPortraitStream = vw < vh;
+            const orientationHint =
+              layout === 'row4' && isPortraitStream
+                ? 'Your camera is streaming in Portrait — rotate your phone sideways for bigger 4-Row cards, or switch to 4 Grid (2×2) / 4 Column (Portrait).'
+                : layout === 'col4' && !isPortraitStream
+                  ? 'Your camera is streaming in Landscape — hold your phone upright for bigger 4-Column cards, or switch to 4 Row (Landscape) / 4 Grid (2×2).'
+                  : null;
+            const strokeW = Math.max(2, Math.round(Math.min(vw, vh) * 0.0035));
+            const cornerLen = Math.max(12, Math.round(Math.min(vw, vh) * 0.022));
+            const fontSize = Math.max(14, Math.round(Math.min(vw, vh) * 0.018));
+
+            return (
+              <div className="space-y-2">
+                {cameraReady && orientationHint && (
+                  <p className="rounded-lg bg-amber-500/15 border border-amber-400/30 px-3 py-1.5 text-[11px] text-amber-200">
+                    {orientationHint}
+                  </p>
+                )}
+                <div
+                  className="relative mx-auto rounded-xl overflow-hidden bg-black border border-white/15"
+                  style={{
+                    aspectRatio: `${vw} / ${vh}`,
+                    maxHeight: '72vh',
+                    width: `min(100%, calc(72vh * ${vw} / ${vh}))`,
+                  }}
+                >
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget;
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoDims({ w: v.videoWidth, h: v.videoHeight });
                       }
-                    >
-                      <span className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-emerald-300 rounded-tl-md" />
-                      <span className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-300 rounded-tr-md" />
-                      <span className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-emerald-300 rounded-bl-md" />
-                      <span className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-emerald-300 rounded-br-md" />
-                      <span className="bg-black/75 text-emerald-300 text-[10px] font-black px-1.5 py-0.5 rounded">
-                        {idx + 1} · {label.replace(/\s*\(\d\)$/, '')}
-                      </span>
-                      {layout === 'col4' && (
-                        <span className="bg-amber-500/90 text-slate-950 text-[9px] font-black px-1.5 py-0.5 rounded">
-                          {portraitTopSide === 'left' ? '← TOP' : 'TOP →'}
-                        </span>
-                      )}
+                      setCameraReady(true);
+                    }}
+                    onResize={(e) => {
+                      const v = e.currentTarget;
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoDims({ w: v.videoWidth, h: v.videoHeight });
+                      }
+                    }}
+                    className="w-full h-full object-contain"
+                    data-testid="bulk-camera-video"
+                  />
+                  {!cameraReady && (
+                    <div className="absolute inset-0 flex items-center justify-center text-xs text-white/80 gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Starting camera…
                     </div>
-                  </div>
-                ))}
+                  )}
+                  {/* SVG guide locked 1:1 to video pixel coordinates (vw × vh) so every box is an exact 5:7 sporting card */}
+                  <svg
+                    viewBox={`0 0 ${vw} ${vh}`}
+                    preserveAspectRatio="xMidYMid meet"
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    {guideRects.map((r, idx) => {
+                      const rx = Math.round(Math.min(r.width, r.height) * 0.04);
+                      const shortLabel = `${idx + 1} · ${r.label.replace(/\s*\(\d\)$/, '')}`;
+                      const pillW = Math.min(r.width - 12, Math.round(shortLabel.length * fontSize * 0.62 + 18));
+                      const pillH = Math.round(fontSize * 1.65);
+                      const topTag = portraitTopSide === 'left' ? '← TOP' : 'TOP →';
+                      const topTagW = Math.round(topTag.length * fontSize * 0.62 + 16);
+                      return (
+                        <g key={r.slot}>
+                          <rect
+                            x={r.x}
+                            y={r.y}
+                            width={r.width}
+                            height={r.height}
+                            rx={rx}
+                            fill="rgba(0,0,0,0.12)"
+                            stroke="#34d399"
+                            strokeOpacity={0.85}
+                            strokeWidth={strokeW}
+                            strokeDasharray={`${strokeW * 3} ${strokeW * 2.5}`}
+                          />
+                          {/* Corner brackets */}
+                          <path
+                            d={`M${r.x},${r.y + cornerLen} L${r.x},${r.y} L${r.x + cornerLen},${r.y}`}
+                            fill="none"
+                            stroke="#6ee7b7"
+                            strokeWidth={strokeW * 1.4}
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={`M${r.x + r.width - cornerLen},${r.y} L${r.x + r.width},${r.y} L${r.x + r.width},${r.y + cornerLen}`}
+                            fill="none"
+                            stroke="#6ee7b7"
+                            strokeWidth={strokeW * 1.4}
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={`M${r.x},${r.y + r.height - cornerLen} L${r.x},${r.y + r.height} L${r.x + cornerLen},${r.y + r.height}`}
+                            fill="none"
+                            stroke="#6ee7b7"
+                            strokeWidth={strokeW * 1.4}
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={`M${r.x + r.width - cornerLen},${r.y + r.height} L${r.x + r.width},${r.y + r.height} L${r.x + r.width},${r.y + r.height - cornerLen}`}
+                            fill="none"
+                            stroke="#6ee7b7"
+                            strokeWidth={strokeW * 1.4}
+                            strokeLinecap="round"
+                          />
+                          {/* Slot label pill */}
+                          <rect
+                            x={r.x + 8}
+                            y={r.y + 8}
+                            width={pillW}
+                            height={pillH}
+                            rx={6}
+                            fill="rgba(0,0,0,0.78)"
+                          />
+                          <text
+                            x={r.x + 16}
+                            y={r.y + 8 + pillH * 0.72}
+                            fill="#6ee7b7"
+                            fontSize={fontSize}
+                            fontWeight="800"
+                            fontFamily="system-ui, sans-serif"
+                          >
+                            {shortLabel}
+                          </text>
+                          {/* Portrait top-of-card direction pill */}
+                          {layout === 'col4' && (
+                            <g>
+                              <rect
+                                x={r.x + r.width - topTagW - 8}
+                                y={r.y + 8}
+                                width={topTagW}
+                                height={pillH}
+                                rx={6}
+                                fill="rgba(245,158,11,0.92)"
+                              />
+                              <text
+                                x={r.x + r.width - topTagW}
+                                y={r.y + 8 + pillH * 0.72}
+                                fill="#020617"
+                                fontSize={Math.round(fontSize * 0.9)}
+                                fontWeight="900"
+                                fontFamily="system-ui, sans-serif"
+                              >
+                                {topTag}
+                              </text>
+                            </g>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">

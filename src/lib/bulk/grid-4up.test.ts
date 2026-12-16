@@ -168,4 +168,21 @@ describe('mirrorFourUpSlots & 6-up grid', () => {
       'C', 'B', 'A', 'F', 'E', 'D',
     ]);
   });
+
+  it.each([
+    ['row4 in landscape 16:9', 1920, 1080, 'row4' as const, 5 / 7],
+    ['row4 in portrait 9:16', 1080, 1920, 'row4' as const, 5 / 7],
+    ['col4 in portrait 9:16', 1080, 1920, 'col4' as const, 7 / 5],
+    ['col4 in landscape 16:9', 1920, 1080, 'col4' as const, 7 / 5],
+  ])('locks exact standard 5:7 sporting-card proportions for %s', (_label, w, h, layout, expectedAspect) => {
+    const rects = getGridCropRects(w, h, layout);
+    expect(rects).toHaveLength(4);
+    for (const r of rects) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(w);
+      expect(r.y + r.height).toBeLessThanOrEqual(h);
+      expect(r.width / r.height).toBeCloseTo(expectedAspect, 2);
+    }
+  });
 });
