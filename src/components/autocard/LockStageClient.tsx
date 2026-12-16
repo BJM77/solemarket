@@ -20,13 +20,22 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/firebase';
 import { createCardDraft } from '@/lib/bulk/process-card';
+import { openHiResCamera } from '@/lib/autocard/hires-capture';
+import { tapToFocus } from '@/lib/autocard/capture-feedback';
+import { coverMap, viewToVideo } from '@/lib/autocard/viewport-map';
+import { detectCardInRoi } from '@/lib/autocard/frame-analysis';
+import { warpQuad } from '@/lib/autocard/warp';
+import { loadCalibratedMat } from '@/lib/autocard/mat-calibration';
 import {
   buildStageBoxFromTwoTaps,
+  centeredCardStageBox,
   clearStageBox,
+  fitStageBoxToCardAspect,
   framePixelDiff,
   loadStageBox,
   pairFrontsAndBacks,
   saveStageBox,
+  STANDARD_CARD_ASPECT,
   type NormPoint,
   type StageBox,
 } from '@/lib/autocard/lock-stage';
@@ -38,6 +47,17 @@ interface CapturedSide {
 }
 
 type PassMode = 'fronts' | 'backs';
+type BoothView = 'portrait' | 'wide';
+type StagePresetSize = 'compact' | 'standard' | 'large';
+
+const PRESET_FILL: Record<StagePresetSize, number> = {
+  compact: 0.62,
+  standard: 0.78,
+  large: 0.9,
+};
+
+const TARGET_OUT_WIDTH = 1000;
+const TARGET_OUT_HEIGHT = Math.round(TARGET_OUT_WIDTH / STANDARD_CARD_ASPECT); // 1400 (5:7)
 
 function playBeep() {
   try {
@@ -65,53 +85,56 @@ export default function LockStageClient() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
   const prevGrayRef = useRef<Uint8Array | null>(null);
   const motionPhaseRef = useRef<'armed' | 'settling'>('armed');
   const stillFramesRef = useRef(0);
   const lastSnapAtRef = useRef(0);
 
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [videoDims, setVideoDims] = useState<{ w: number; h: number }>({ w: 1920, h: 1080 });
+  const [cameraReady, setCameraReady] = useState(false);
+
+  const [boothView, setBoothView] = useState<BoothView>('portrait');
+  const [presetSize, setPresetSize] = useState<StagePresetSize>('standard');
+  const [calibratingTwoTap, setCalibratingTwoTap] = useState(false);
   const [stageBox, setStageBox] = useState<StageBox | null>(null);
   const [tapFirst, setTapFirst] = useState<NormPoint | null>(null);
   const [autoSnap, setAutoSnap] = useState(true);
+  const [autoStraighten, setAutoStraighten] = useState(true);
   const [motionStatus, setMotionStatus] = useState<'waiting' | 'settling' | 'snapped'>('waiting');
   const [flash, setFlash] = useState(false);
 
   const [pass, setPass] = useState<PassMode>('fronts');
   const [fronts, setFronts] = useState<CapturedSide[]>([]);
   const [backs, setBacks] = useState<CapturedSide[]>([]);
+  const frontsRef = useRef(fronts);
+  const backsRef = useRef(backs);
+  frontsRef.current = fronts;
+  backsRef.current = backs;
   const [reverseBacks, setReverseBacks] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [savedDraftIds, setSavedDraftIds] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
 
-  // Load saved stage box
-  useEffect(() => {
-    const saved = loadStageBox(window.localStorage);
-    if (saved) setStageBox(saved);
-  }, []);
+  const viewportAspect = boothView === 'portrait' ? 3 / 4 : 4 / 3;
 
-  // Start rear camera on mount
+  // Start hi-res rear camera (4K -> 1440p -> 1080p with continuous autofocus)
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 3840 },
-            height: { ideal: 2160 },
-          },
-          audio: false,
-        });
+        const stream = await openHiResCamera();
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         streamRef.current = stream;
+        trackRef.current = stream.getVideoTracks()[0] ?? null;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => undefined);
         }
       } catch {
         if (active) {
@@ -126,46 +149,118 @@ export default function LockStageClient() {
     };
   }, []);
 
-  // Cleanup preview URLs on unmount
+  // Only revoke remaining preview URLs when leaving the page (never when adding new cards!)
   useEffect(() => {
     return () => {
-      fronts.forEach((f) => URL.revokeObjectURL(f.previewUrl));
-      backs.forEach((b) => URL.revokeObjectURL(b.previewUrl));
+      frontsRef.current.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+      backsRef.current.forEach((b) => URL.revokeObjectURL(b.previewUrl));
     };
-  }, [fronts, backs]);
+  }, []);
+
+  // Sync or initialize a true 5:7 card stage once video dimensions are known
+  const applyPresetStage = useCallback(
+    (w: number, h: number, view: BoothView, size: StagePresetSize) => {
+      const box = centeredCardStageBox(w, h, view === 'portrait' ? 3 / 4 : 4 / 3, PRESET_FILL[size]);
+      setStageBox(box);
+      saveStageBox(window.localStorage, box);
+      setCalibratingTwoTap(false);
+      setTapFirst(null);
+    },
+    []
+  );
+
+  const onVideoMetadata = useCallback(
+    (v: HTMLVideoElement) => {
+      if (v.videoWidth <= 0 || v.videoHeight <= 0) return;
+      const w = v.videoWidth;
+      const h = v.videoHeight;
+      setVideoDims({ w, h });
+      setCameraReady(true);
+
+      const saved = loadStageBox(window.localStorage);
+      if (saved) {
+        // Ensure saved box always matches 5:7 card proportions on this camera sensor
+        const fitted = fitStageBoxToCardAspect(saved, w, h);
+        setStageBox(fitted);
+      } else {
+        const initial = centeredCardStageBox(w, h, viewportAspect, PRESET_FILL[presetSize]);
+        setStageBox(initial);
+        saveStageBox(window.localStorage, initial);
+      }
+    },
+    [presetSize, viewportAspect]
+  );
 
   const snapCurrentStage = useCallback(async () => {
     const v = videoRef.current;
-    if (!v || !stageBox || v.videoWidth <= 0 || v.videoHeight <= 0) return;
+    if (!v || !stageBox || v.videoWidth <= 0 || v.videoHeight <= 0 || calibratingTwoTap) return;
 
-    // Prevent double-firing within 900ms
     const now = Date.now();
     if (now - lastSnapAtRef.current < 900) return;
     lastSnapAtRef.current = now;
 
-    // In backs pass, stop automatically once we have matched all fronts
     if (pass === 'backs' && backs.length >= fronts.length) return;
 
-    const sx = Math.round(stageBox.x * v.videoWidth);
-    const sy = Math.round(stageBox.y * v.videoHeight);
-    const sw = Math.max(16, Math.round(stageBox.width * v.videoWidth));
-    const sh = Math.max(16, Math.round(stageBox.height * v.videoHeight));
+    const vw = v.videoWidth;
+    const vh = v.videoHeight;
+    const sx = Math.max(0, Math.round(stageBox.x * vw));
+    const sy = Math.max(0, Math.round(stageBox.y * vh));
+    const sw = Math.max(32, Math.min(vw - sx, Math.round(stageBox.width * vw)));
+    const sh = Math.max(32, Math.min(vh - sy, Math.round(stageBox.height * vh)));
 
-    const outW = Math.min(1400, sw);
-    const outH = Math.round(outW * (sh / sw));
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = TARGET_OUT_WIDTH;
+    outCanvas.height = TARGET_OUT_HEIGHT;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    let straightened = false;
+    if (autoStraighten) {
+      try {
+        // Sample full-res region with a small 10% margin so tilted corners are never clipped
+        const padX = Math.round(sw * 0.1);
+        const padY = Math.round(sh * 0.1);
+        const rx0 = Math.max(0, sx - padX);
+        const ry0 = Math.max(0, sy - padY);
+        const rx1 = Math.min(vw, sx + sw + padX);
+        const ry1 = Math.min(vh, sy + sh + padY);
+        const rw = rx1 - rx0;
+        const rh = ry1 - ry0;
 
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, outW, outH);
+        const srcCanvas = document.createElement('canvas');
+        srcCanvas.width = rw;
+        srcCanvas.height = rh;
+        const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+        if (srcCtx) {
+          srcCtx.drawImage(v, rx0, ry0, rw, rh, 0, 0, rw, rh);
+          const rgba = srcCtx.getImageData(0, 0, rw, rh).data;
+          const savedMat = loadCalibratedMat(window.localStorage);
+          const bg = savedMat?.background ?? 'auto';
+          const matHint = savedMat && savedMat.isUniform !== false
+            ? { r: savedMat.r, g: savedMat.g, b: savedMat.b, threshold: savedMat.threshold, maskMode: savedMat.maskMode }
+            : null;
+          const det = detectCardInRoi(rgba, rw, rh, bg, 'none', null, undefined, matHint);
+          if (det.quad && !det.clipped && det.fill > 0.25) {
+            const warped = warpQuad(rgba, rw, rh, det.quad, TARGET_OUT_WIDTH, TARGET_OUT_HEIGHT);
+            const imgData = outCtx.createImageData(TARGET_OUT_WIDTH, TARGET_OUT_HEIGHT);
+            imgData.data.set(warped);
+            outCtx.putImageData(imgData, 0, 0);
+            straightened = true;
+          }
+        }
+      } catch {
+        straightened = false;
+      }
+    }
+
+    if (!straightened) {
+      outCtx.imageSmoothingEnabled = true;
+      outCtx.imageSmoothingQuality = 'high';
+      outCtx.drawImage(v, sx, sy, sw, sh, 0, 0, TARGET_OUT_WIDTH, TARGET_OUT_HEIGHT);
+    }
 
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
+      outCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.93)
     );
     if (!blob) return;
 
@@ -187,11 +282,11 @@ export default function LockStageClient() {
     } else {
       setBacks((prev) => [...prev, captured]);
     }
-  }, [stageBox, pass, backs.length, fronts.length]);
+  }, [stageBox, calibratingTwoTap, pass, backs.length, fronts.length, autoStraighten]);
 
   // Hands-free motion-settle loop when Stage is locked and Auto-Snap is ON
   useEffect(() => {
-    if (!stageBox || !autoSnap || reviewing || saving) return;
+    if (!stageBox || calibratingTwoTap || !autoSnap || reviewing || saving) return;
     if (pass === 'backs' && backs.length >= fronts.length) return;
 
     const sampleCanvas = document.createElement('canvas');
@@ -248,36 +343,50 @@ export default function LockStageClient() {
     }, 150);
 
     return () => window.clearInterval(interval);
-  }, [stageBox, autoSnap, reviewing, saving, pass, backs.length, fronts.length, snapCurrentStage]);
+  }, [stageBox, calibratingTwoTap, autoSnap, reviewing, saving, pass, backs.length, fronts.length, snapCurrentStage]);
 
-  // Handle 2-tap corner calibration directly on the video element
+  // Handle 2-tap corner calibration (mapped accurately through object-cover into raw video pixels!)
+  // or tap-to-focus when already locked
   const handleVideoTap = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (stageBox) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const pt: NormPoint = {
-      x: (e.clientX - rect.left) / rect.width,
-      y: (e.clientY - rect.top) / rect.height,
+    const vw = videoDims.w;
+    const vh = videoDims.h;
+    const map = coverMap(rect.width, rect.height, vw, vh);
+    const vidPt = viewToVideo(map, {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+    const normPt: NormPoint = {
+      x: Math.max(0, Math.min(1, vidPt.x / vw)),
+      y: Math.max(0, Math.min(1, vidPt.y / vh)),
     };
 
+    if (!calibratingTwoTap && stageBox) {
+      void tapToFocus(trackRef.current, normPt.x, normPt.y);
+      return;
+    }
+
     if (!tapFirst) {
-      setTapFirst(pt);
+      setTapFirst(normPt);
     } else {
-      const box = buildStageBoxFromTwoTaps(tapFirst, pt, 0.03);
-      setStageBox(box);
-      saveStageBox(window.localStorage, box);
+      const rawBox = buildStageBoxFromTwoTaps(tapFirst, normPt, 0.03);
+      const cardBox = fitStageBoxToCardAspect(rawBox, vw, vh);
+      setStageBox(cardBox);
+      saveStageBox(window.localStorage, cardBox);
       setTapFirst(null);
+      setCalibratingTwoTap(false);
       toast({
-        title: 'Stage Locked',
-        description: 'Swap cards in place — Auto-Snap will capture each card once it settles.',
+        title: '5×7 Stage Locked',
+        description: 'Swap cards in place — Auto-Snap will capture and straighten each card once it settles.',
       });
     }
   };
 
-  const handleRecalibrate = () => {
+  const handleStartTwoTap = () => {
     clearStageBox(window.localStorage);
-    setStageBox(null);
     setTapFirst(null);
+    setCalibratingTwoTap(true);
   };
 
   const handleUndoLast = () => {
@@ -297,7 +406,6 @@ export default function LockStageClient() {
     [fronts, backs, reverseBacks]
   );
 
-  // Next front card waiting for its back (shown as reference during Pass 2)
   const nextExpectedFrontIndex =
     pass === 'backs' && backs.length < fronts.length
       ? reverseBacks
@@ -369,11 +477,16 @@ export default function LockStageClient() {
     );
   }
 
+  const vw = videoDims.w;
+  const vh = videoDims.h;
+  const strokeW = Math.max(2, Math.round(Math.min(vw, vh) * 0.004));
+  const cornerLen = Math.max(18, Math.round(Math.min(vw, vh) * 0.035));
+
   return (
-    <div className="space-y-5">
-      {/* Top Bar: Pass Indicator + Auto-Snap + Recalibrate */}
+    <div className="space-y-4">
+      {/* Top Bar: Pass Indicator + Perspective + Stage Size + Auto-Snap */}
       <div className="rounded-xl border border-border bg-card p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant={pass === 'fronts' ? 'default' : 'secondary'} className="text-xs font-bold">
             1. Fronts ({fronts.length})
           </Badge>
@@ -381,9 +494,57 @@ export default function LockStageClient() {
           <Badge variant={pass === 'backs' ? 'default' : 'secondary'} className="text-xs font-bold">
             2. Backs ({backs.length}/{fronts.length})
           </Badge>
+
+          {/* Perspective toggle: Full-bleed Card Booth (3:4) vs Wide Table (4:3) */}
+          <div className="flex items-center gap-0.5 rounded-lg border border-border p-0.5 text-[11px]" role="group" aria-label="Camera perspective">
+            {([
+              ['portrait', 'Card Booth (3:4)'],
+              ['wide', 'Wide Table (4:3)'],
+            ] as const).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => {
+                  setBoothView(val);
+                  applyPresetStage(vw, vh, val, presetSize);
+                }}
+                className={`rounded-md px-2 py-1 font-bold transition-colors ${
+                  boothView === val ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* 1-tap 5:7 stage size presets */}
+          <div className="flex items-center gap-0.5 rounded-lg border border-border p-0.5 text-[11px]" role="group" aria-label="Card frame size">
+            {([
+              ['compact', 'S'],
+              ['standard', 'M'],
+              ['large', 'L'],
+            ] as const).map(([sz, label]) => (
+              <button
+                key={sz}
+                type="button"
+                title={`5:7 card guide size (${sz})`}
+                onClick={() => {
+                  setPresetSize(sz);
+                  applyPresetStage(vw, vh, boothView, sz);
+                }}
+                className={`rounded-md px-2 py-1 font-bold transition-colors ${
+                  !calibratingTwoTap && presetSize === sz
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
             size="sm"
@@ -393,15 +554,22 @@ export default function LockStageClient() {
           >
             {autoSnap ? 'Auto-Snap: ON' : 'Auto-Snap: OFF'}
           </Button>
-          {stageBox && (
-            <Button type="button" size="sm" variant="outline" onClick={handleRecalibrate} className="h-8 text-xs">
-              <Unlock className="h-3.5 w-3.5 mr-1" />
-              Recalibrate
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            variant={autoStraighten ? 'default' : 'outline'}
+            onClick={() => setAutoStraighten((v) => !v)}
+            className="h-8 text-xs font-bold"
+          >
+            {autoStraighten ? 'Straighten: ON' : 'Straighten: OFF'}
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={handleStartTwoTap} className="h-8 text-xs">
+            <Unlock className="h-3.5 w-3.5 mr-1" />
+            2-Tap Position
+          </Button>
           {savedDraftIds.length > 0 && (
             <Button type="button" size="sm" variant="secondary" onClick={() => setReviewing(true)} className="h-8 text-xs">
-              Review saved ({savedDraftIds.length})
+              Review ({savedDraftIds.length})
             </Button>
           )}
         </div>
@@ -410,18 +578,18 @@ export default function LockStageClient() {
       {/* Live Camera Stage */}
       <div className="rounded-2xl border border-border bg-slate-950 p-3 sm:p-4 space-y-3 text-white">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          {!stageBox ? (
+          {calibratingTwoTap ? (
             <div className="flex items-center gap-2 font-bold text-amber-300">
               <Crosshair className="h-4 w-4" />
               {!tapFirst
                 ? 'Step 1: Place a test card on the mat & tap its TOP-LEFT corner'
-                : 'Step 2: Now tap the BOTTOM-RIGHT corner of the card'}
+                : 'Step 2: Now tap the BOTTOM-RIGHT corner (locks to 5×7 card shape)'}
             </div>
           ) : (
             <div className="flex items-center gap-2 font-bold text-emerald-400">
               <Lock className="h-4 w-4" />
               <span>
-                Stage Locked ·{' '}
+                5×7 Stage Locked ·{' '}
                 {pass === 'fronts'
                   ? `Scanning Front #${fronts.length + 1}`
                   : backs.length < fronts.length
@@ -431,15 +599,22 @@ export default function LockStageClient() {
             </div>
           )}
 
-          {stageBox && autoSnap && (
-            <Badge variant="outline" className="border-white/25 text-white text-[10px]">
-              {motionStatus === 'settling'
-                ? 'Card settling...'
-                : motionStatus === 'snapped'
-                ? 'Snapped!'
-                : 'Swap card to auto-snap'}
-            </Badge>
-          )}
+          <div className="flex items-center gap-2">
+            {cameraReady && (
+              <span className="text-[10px] text-slate-400 font-mono">
+                {vw}×{vh}px
+              </span>
+            )}
+            {stageBox && !calibratingTwoTap && autoSnap && (
+              <Badge variant="outline" className="border-white/25 text-white text-[10px]">
+                {motionStatus === 'settling'
+                  ? 'Card settling...'
+                  : motionStatus === 'snapped'
+                  ? 'Snapped!'
+                  : 'Swap card to auto-snap'}
+              </Badge>
+            )}
+          </div>
         </div>
 
         {cameraError ? (
@@ -447,11 +622,16 @@ export default function LockStageClient() {
             {cameraError}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-3 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_190px] gap-3 items-start">
             <div
               onClick={handleVideoTap}
-              className={`relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-black border border-white/15 select-none ${
-                !stageBox ? 'cursor-crosshair' : ''
+              style={{
+                aspectRatio: boothView === 'portrait' ? '3 / 4' : '4 / 3',
+                maxHeight: '72vh',
+                width: boothView === 'portrait' ? 'min(100%, calc(72vh * 3 / 4))' : 'min(100%, calc(72vh * 4 / 3))',
+              }}
+              className={`relative mx-auto rounded-xl overflow-hidden bg-slate-900 border border-white/15 select-none ${
+                calibratingTwoTap ? 'cursor-crosshair' : 'cursor-pointer'
               }`}
             >
               <video
@@ -459,35 +639,63 @@ export default function LockStageClient() {
                 autoPlay
                 playsInline
                 muted
-                className="w-full h-full object-contain"
+                onLoadedMetadata={(e) => onVideoMetadata(e.currentTarget)}
+                onResize={(e) => onVideoMetadata(e.currentTarget)}
+                className="absolute inset-0 w-full h-full object-cover"
               />
 
-              {/* First calibration tap marker */}
-              {tapFirst && !stageBox && (
-                <div
-                  style={{ left: `${tapFirst.x * 100}%`, top: `${tapFirst.y * 100}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-amber-400 bg-amber-400/30 pointer-events-none"
-                />
+              {!cameraReady && (
+                <div className="absolute inset-0 flex items-center justify-center text-xs text-white/80 gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Opening hi-res camera…
+                </div>
               )}
 
-              {/* Locked Stage Crop Box */}
-              {stageBox && (
-                <div
-                  style={{
-                    left: `${stageBox.x * 100}%`,
-                    top: `${stageBox.y * 100}%`,
-                    width: `${stageBox.width * 100}%`,
-                    height: `${stageBox.height * 100}%`,
-                  }}
-                  className={`absolute border-2 rounded-md pointer-events-none transition-colors ${
-                    flash
-                      ? 'border-white bg-white/25'
-                      : motionStatus === 'settling'
-                      ? 'border-amber-400 bg-amber-400/10'
-                      : 'border-emerald-400'
-                  }`}
-                />
-              )}
+              {/* SVG overlay using preserveAspectRatio="xMidYMid slice" — matches <video> object-cover 1:1 */}
+              <svg
+                viewBox={`0 0 ${vw} ${vh}`}
+                preserveAspectRatio="xMidYMid slice"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+                aria-hidden="true"
+              >
+                {tapFirst && calibratingTwoTap && (
+                  <circle
+                    cx={tapFirst.x * vw}
+                    cy={tapFirst.y * vh}
+                    r={Math.max(10, Math.round(Math.min(vw, vh) * 0.015))}
+                    fill="rgba(251,191,36,0.35)"
+                    stroke="#fbbf24"
+                    strokeWidth={strokeW}
+                  />
+                )}
+
+                {stageBox && !calibratingTwoTap && (() => {
+                  const rx = stageBox.x * vw;
+                  const ry = stageBox.y * vh;
+                  const rw = stageBox.width * vw;
+                  const rh = stageBox.height * vh;
+                  const col = flash ? '#ffffff' : motionStatus === 'settling' ? '#fbbf24' : '#34d399';
+                  return (
+                    <g>
+                      <rect
+                        x={rx}
+                        y={ry}
+                        width={rw}
+                        height={rh}
+                        rx={Math.round(rw * 0.04)}
+                        fill={flash ? 'rgba(255,255,255,0.22)' : motionStatus === 'settling' ? 'rgba(251,191,36,0.08)' : 'none'}
+                        stroke={col}
+                        strokeOpacity={0.75}
+                        strokeWidth={strokeW}
+                        strokeDasharray={`${strokeW * 3} ${strokeW * 2.5}`}
+                      />
+                      <path d={`M${rx},${ry + cornerLen} L${rx},${ry} L${rx + cornerLen},${ry}`} fill="none" stroke={col} strokeWidth={strokeW * 1.6} strokeLinecap="round" />
+                      <path d={`M${rx + rw - cornerLen},${ry} L${rx + rw},${ry} L${rx + rw},${ry + cornerLen}`} fill="none" stroke={col} strokeWidth={strokeW * 1.6} strokeLinecap="round" />
+                      <path d={`M${rx},${ry + rh - cornerLen} L${rx},${ry + rh} L${rx + cornerLen},${ry + rh}`} fill="none" stroke={col} strokeWidth={strokeW * 1.6} strokeLinecap="round" />
+                      <path d={`M${rx + rw - cornerLen},${ry + rh} L${rx + rw},${ry + rh} L${rx + rw},${ry + rh - cornerLen}`} fill="none" stroke={col} strokeWidth={strokeW * 1.6} strokeLinecap="round" />
+                    </g>
+                  );
+                })()}
+              </svg>
             </div>
 
             {/* Side Reference Panel (during Backs pass, shows which Front is next!) */}
@@ -500,17 +708,17 @@ export default function LockStageClient() {
                   <img
                     src={fronts[nextExpectedFrontIndex].previewUrl}
                     alt={`Front ${nextExpectedFrontIndex + 1}`}
-                    className="w-full aspect-[5/7] object-contain rounded-lg bg-black border border-white/15"
+                    className="w-full aspect-[5/7] object-cover rounded-lg bg-slate-900 border border-white/15"
                   />
                 </>
               ) : (
-                <div className="py-6 text-xs text-slate-400 space-y-1">
+                <div className="py-6 text-xs text-slate-400 space-y-1.5">
                   <div className="font-bold text-slate-200">
                     {pass === 'fronts' ? 'Fronts Pass' : 'Stack Complete'}
                   </div>
                   <p>
                     {pass === 'fronts'
-                      ? 'Swap cards through the locked box. When done, flip the stack to scan backs.'
+                      ? 'Place each card inside the 5×7 guide (tap S / M / L to match your stand height). When done, flip the stack to scan backs.'
                       : 'All fronts have matching backs. Ready to save!'}
                   </p>
                 </div>
@@ -526,7 +734,7 @@ export default function LockStageClient() {
               type="button"
               size="sm"
               onClick={snapCurrentStage}
-              disabled={!stageBox || saving || (pass === 'backs' && backs.length >= fronts.length)}
+              disabled={!stageBox || calibratingTwoTap || saving || (pass === 'backs' && backs.length >= fronts.length)}
               className="font-bold"
             >
               <Camera className="h-4 w-4 mr-1.5" />
@@ -619,13 +827,13 @@ export default function LockStageClient() {
                   <img
                     src={p.front.previewUrl}
                     alt={`Card ${p.index} front`}
-                    className="w-full aspect-[5/7] object-contain rounded bg-black border border-border"
+                    className="w-full aspect-[5/7] object-cover rounded bg-muted border border-border"
                   />
                   {p.back ? (
                     <img
                       src={p.back.previewUrl}
                       alt={`Card ${p.index} back`}
-                      className="w-full aspect-[5/7] object-contain rounded bg-black border border-border"
+                      className="w-full aspect-[5/7] object-cover rounded bg-muted border border-border"
                     />
                   ) : (
                     <div className="w-full aspect-[5/7] rounded border border-dashed border-border bg-muted/40 flex items-center justify-center text-[9px] text-muted-foreground">

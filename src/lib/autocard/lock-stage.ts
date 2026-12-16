@@ -23,7 +23,8 @@ export interface StageBox {
   height: number; // 0..1
 }
 
-const STORAGE_KEY = 'benched:lock-stage-box';
+const STORAGE_KEY = 'benched:lock-stage-box:v2';
+export const STANDARD_CARD_ASPECT = 5 / 7;
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -58,6 +59,86 @@ export function buildStageBoxFromTwoTaps(
     y: by0,
     width: Math.max(0.05, bx1 - bx0),
     height: Math.max(0.05, by1 - by0),
+  };
+}
+
+/**
+ * Compute a centered normalized StageBox whose pixel dimensions on a (vidW × vidH) sensor
+ * match a standard 5:7 sporting card and fit comfortably inside an object-cover viewport
+ * of aspect `viewportAspect` (e.g. 3/4 portrait booth or 4/3 wide table).
+ */
+export function centeredCardStageBox(
+  vidW: number,
+  vidH: number,
+  viewportAspect = 3 / 4,
+  fillFrac = 0.78,
+  cardAspect = STANDARD_CARD_ASPECT
+): StageBox {
+  if (vidW <= 0 || vidH <= 0) {
+    return { x: 0.15, y: 0.11, width: 0.7, height: 0.78 };
+  }
+  const sensorAspect = vidW / vidH;
+  const visW = sensorAspect > viewportAspect ? vidH * viewportAspect : vidW;
+  const visH = sensorAspect > viewportAspect ? vidH : vidW / viewportAspect;
+
+  const clampedFill = Math.max(0.4, Math.min(0.92, fillFrac));
+  let cardH = visH * clampedFill;
+  let cardW = cardH * cardAspect;
+  if (cardW > visW * clampedFill) {
+    cardW = visW * clampedFill;
+    cardH = cardW / cardAspect;
+  }
+
+  const x0 = (vidW - cardW) / 2;
+  const y0 = (vidH - cardH) / 2;
+  return {
+    x: clamp01(x0 / vidW),
+    y: clamp01(y0 / vidH),
+    width: clamp01(cardW / vidW),
+    height: clamp01(cardH / vidH),
+  };
+}
+
+/**
+ * Expand/normalize a tapped StageBox on a (vidW × vidH) frame so its pixel aspect ratio
+ * is always an exact 5:7 standard sporting card (preventing narrow vertical sliver crops).
+ */
+export function fitStageBoxToCardAspect(
+  box: StageBox,
+  vidW: number,
+  vidH: number,
+  cardAspect = STANDARD_CARD_ASPECT
+): StageBox {
+  if (vidW <= 0 || vidH <= 0) return box;
+  let pw = Math.max(32, box.width * vidW);
+  let ph = Math.max(32, box.height * vidH);
+  const cx = (box.x + box.width / 2) * vidW;
+  const cy = (box.y + box.height / 2) * vidH;
+
+  if (pw / ph < cardAspect) {
+    pw = ph * cardAspect;
+  } else {
+    ph = pw / cardAspect;
+  }
+
+  // Clamp if expanded box exceeds sensor dimensions while preserving 5:7 aspect
+  if (pw > vidW * 0.96) {
+    pw = vidW * 0.96;
+    ph = pw / cardAspect;
+  }
+  if (ph > vidH * 0.96) {
+    ph = vidH * 0.96;
+    pw = ph * cardAspect;
+  }
+
+  const x0 = Math.max(0, Math.min(vidW - pw, cx - pw / 2));
+  const y0 = Math.max(0, Math.min(vidH - ph, cy - ph / 2));
+
+  return {
+    x: x0 / vidW,
+    y: y0 / vidH,
+    width: pw / vidW,
+    height: ph / vidH,
   };
 }
 
