@@ -335,14 +335,28 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
   const onViewfinderTap = (e: React.PointerEvent<HTMLDivElement>) => {
     unlockAudio();
     const r = e.currentTarget.getBoundingClientRect();
+    const tapX = e.clientX - r.left;
+    const tapY = e.clientY - r.top;
+
+    // Map tap into analysis-frame coordinates to test against the on-screen guide.
+    // Tapping outside the guide toggles Pause / Resume; tapping inside focuses the camera.
+    const guideMap = coverMap(r.width, r.height, dims.w, dims.h);
+    const gp = viewToVideo(guideMap, { x: tapX, y: tapY });
+    const o = guideQuads(dims.w, dims.h, sleeve).outline;
+    const outsideGuide = gp.x < o[0].x || gp.x > o[1].x || gp.y < o[0].y || gp.y > o[3].y;
+    if (outsideGuide) {
+      setPaused((p) => !p);
+      return;
+    }
+
     const v = videoRef.current;
     // The <video> is object-cover: map the tap into the raw camera frame before focusing.
     if (v?.videoWidth && v.videoHeight) {
       const m = coverMap(r.width, r.height, v.videoWidth, v.videoHeight);
-      const p = viewToVideo(m, { x: e.clientX - r.left, y: e.clientY - r.top });
+      const p = viewToVideo(m, { x: tapX, y: tapY });
       void tapToFocus(trackRef.current, Math.min(1, Math.max(0, p.x / v.videoWidth)), Math.min(1, Math.max(0, p.y / v.videoHeight)));
     } else {
-      void tapToFocus(trackRef.current, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      void tapToFocus(trackRef.current, tapX / r.width, tapY / r.height);
     }
   };
 
@@ -904,6 +918,29 @@ export default function AutoCardCapture({ rapid = false, onPair }: { rapid?: boo
           <div className="absolute top-2 left-2 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">
             {side === 'front' ? '1 / 2 Front' : '2 / 2 Back'}
           </div>
+          {!cameraError && !processing && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setPaused((p) => !p)}
+              aria-pressed={paused}
+              data-testid="autocard-video-pause"
+              className={`absolute top-2 right-2 z-20 rounded-full px-3 py-1 text-xs font-bold text-white shadow-md backdrop-blur-sm transition-colors ${
+                paused ? 'bg-amber-500 hover:bg-amber-600' : 'bg-black/70 hover:bg-black/85'
+              }`}
+              title="Pause or resume auto-capture (or tap outside the guide)"
+            >
+              {paused ? '▶ Resume' : '⏸ Pause'}
+            </button>
+          )}
+          {paused && !cameraError && !processing && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/35">
+              <div className="rounded-xl bg-black/80 px-4 py-2 text-center text-white shadow-lg">
+                <div className="text-sm font-black uppercase tracking-wider text-amber-300">Paused</div>
+                <div className="text-[11px] text-white/80">Tap outside the guide or press Resume</div>
+              </div>
+            </div>
+          )}
           {gate?.quality && quad && !cameraError && !processing && (
             <div className={`absolute top-10 right-2 rounded-full px-3 py-1 text-xs font-bold text-white ${gate.quality.score >= 80 ? 'bg-green-600/90' : gate.quality.score >= 50 ? 'bg-amber-500/90' : 'bg-red-600/90'}`}
               data-testid="autocard-quality" data-score={gate.quality.score} title={gate.quality.reasons.join(' · ') || 'Looks good'}>
