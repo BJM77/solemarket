@@ -339,7 +339,7 @@ export function SellerOrders({ limit }: { limit?: number }) {
                                             </div>
                                         ) : order.items?.map((item: any) => (
                                             <div key={item.id} className="flex items-center gap-4 group">
-                                                <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-slate-100 border border-slate-100">
+                                                <div className="relative shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-slate-100 border border-slate-100">
                                                     <Image src={item.image} alt={item.title} fill className="object-cover" />
                                                 </div>
                                                 <div className="flex-1 min-w-0">

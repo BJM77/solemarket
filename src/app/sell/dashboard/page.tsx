@@ -38,6 +38,7 @@ import {
 import Image from 'next/image';
 import { formatDistanceToNow } from 'date-fns';
 import { formatPrice } from "@/lib/utils/format";
+import { isCardCategory } from "@/lib/constants/marketplace";
 import { safeDate } from "@/lib/utils/serialization";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -286,16 +287,32 @@ export default function SellerDashboard() {
                             <TableRow key={product.id} className="border-border hover:bg-muted/60 transition-colors group">
                               <TableCell className="pl-6 py-4">
                                 <div className="flex items-center gap-4">
-                                  <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-card border border-border shadow-inner">
+                                  <div
+                                    className={
+                                      isCardCategory(product.category)
+                                        ? "relative shrink-0 w-12 aspect-[5/7] rounded-md overflow-hidden bg-muted/40 border border-border shadow-inner"
+                                        : "relative shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-card border border-border shadow-inner"
+                                    }
+                                  >
                                     {product.imageUrls && product.imageUrls.length > 0 ? (
-                                      <Image src={product.imageUrls[0]} alt={product.title} fill sizes="56px" className="object-cover group-hover:scale-110 transition-transform duration-500" />
+                                      <Image
+                                        src={product.imageUrls[0]}
+                                        alt={product.title}
+                                        fill
+                                        sizes="56px"
+                                        className={
+                                          isCardCategory(product.category)
+                                            ? "object-contain group-hover:scale-105 transition-transform duration-300"
+                                            : "object-cover group-hover:scale-110 transition-transform duration-500"
+                                        }
+                                      />
                                     ) : (
                                       <div className="flex items-center justify-center w-full h-full text-slate-700 bg-card">
                                         <Package className="w-6 h-6" />
                                       </div>
                                     )}
                                   </div>
-                                  <div className="flex flex-col">
+                                  <div className="flex flex-col min-w-0">
                                      <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
                                      <div className="flex items-center gap-1.5 mt-0.5">
                                        <span className="text-[10px] text-slate-500 font-black uppercase tracking-tighter">{product.category}</span>
@@ -403,16 +420,32 @@ export default function SellerDashboard() {
                             <TableRow key={product.id} className="border-border hover:bg-muted/60 transition-colors group">
                               <TableCell className="pl-6 py-4">
                                 <div className="flex items-center gap-4">
-                                  <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-card border border-border">
+                                  <div
+                                    className={
+                                      isCardCategory(product.category)
+                                        ? "relative shrink-0 w-12 aspect-[5/7] rounded-md overflow-hidden bg-muted/40 border border-border"
+                                        : "relative shrink-0 w-14 h-14 rounded-xl overflow-hidden bg-card border border-border"
+                                    }
+                                  >
                                     {product.imageUrls && product.imageUrls.length > 0 ? (
-                                      <Image src={product.imageUrls[0]} alt={product.title} fill sizes="56px" className="object-cover opacity-60 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all" />
+                                      <Image
+                                        src={product.imageUrls[0]}
+                                        alt={product.title}
+                                        fill
+                                        sizes="56px"
+                                        className={
+                                          isCardCategory(product.category)
+                                            ? "object-contain opacity-60 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all"
+                                            : "object-cover opacity-60 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition-all"
+                                        }
+                                      />
                                     ) : (
                                       <div className="flex items-center justify-center w-full h-full text-slate-700 bg-card opacity-60 group-hover:opacity-100 transition-all">
                                         <Package className="w-6 h-6" />
                                       </div>
                                     )}
                                   </div>
-                                  <span className="font-bold text-foreground/80 group-hover:text-foreground line-clamp-1">{product.title}</span>
+                                  <span className="font-bold text-foreground/80 group-hover:text-foreground line-clamp-1 min-w-0">{product.title}</span>
                                 </div>
                               </TableCell>
                               <TableCell className="font-black text-foreground text-lg">${formatPrice(product.price)}</TableCell>

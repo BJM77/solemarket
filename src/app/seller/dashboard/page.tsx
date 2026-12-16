@@ -38,6 +38,7 @@ import Image from 'next/image';
 import { formatDistanceToNow, format } from 'date-fns';
 import { cn } from "@/lib/utils/ui";
 import { formatPrice } from "@/lib/utils/format";
+import { isCardCategory } from "@/lib/constants/marketplace";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SellerOrders } from '@/components/seller/SellerOrders';
@@ -549,16 +550,29 @@ export default function SellerDashboard() {
                           </TableCell>
                           <TableCell className="py-4">
                             <div className="flex items-center gap-4">
-                              <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-muted/60 border border-border">
+                              <div
+                                className={
+                                  isCardCategory(product.category)
+                                    ? "relative shrink-0 w-11 aspect-[5/7] rounded-md overflow-hidden bg-muted/60 border border-border"
+                                    : "relative shrink-0 w-12 h-12 rounded-xl overflow-hidden bg-muted/60 border border-border"
+                                }
+                              >
                                 {product.imageUrls && product.imageUrls.length > 0 ? (
-                                  <Image src={product.imageUrls[0]} alt={product.title} fill className="object-cover" style={productCoverStyle(product, 0)} />
+                                  <Image
+                                    src={product.imageUrls[0]}
+                                    alt={product.title}
+                                    fill
+                                    sizes="48px"
+                                    className={isCardCategory(product.category) ? "object-contain" : "object-cover"}
+                                    style={isCardCategory(product.category) ? undefined : productCoverStyle(product, 0)}
+                                  />
                                 ) : (
                                   <div className="flex items-center justify-center w-full h-full text-slate-700">
                                     <Package className="w-5 h-5" />
                                   </div>
                                 )}
                               </div>
-                               <div className="flex flex-col">
+                               <div className="flex flex-col min-w-0">
                                  <span className="font-bold text-foreground line-clamp-1 max-w-[200px]">{product.title}</span>
                                  {product.externalUrl && (
                                    <Badge className="bg-orange-600/20 text-orange-700 border border-orange-500/30 text-[8px] font-black uppercase px-1.5 py-0 w-max mt-0.5">
