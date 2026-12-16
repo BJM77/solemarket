@@ -463,9 +463,6 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/samcam')}>
                                             <Camera className="mr-3 h-4 w-4" /> SamCam Studio
                                         </Button>
-                                        <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/coincam')}>
-                                            <Coins className="mr-3 h-4 w-4" /> CoinCam Studio
-                                        </Button>
                                         <Button variant="ghost" className="justify-start w-full font-bold text-sm h-11 rounded-xl text-primary mb-1" onClick={() => handleLinkClick('/shoecam')}>
                                             <Footprints className="mr-3 h-4 w-4" /> ShoeCam Studio
                                         </Button>

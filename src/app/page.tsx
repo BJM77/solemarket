@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { coinsPublicUrl } from "@/lib/storefront-routing";
 import { getFeaturedProducts, getActiveProducts, getActiveListingCount, getMostViewedProducts } from "@/app/actions/marketplace/products";
 import { pickJustListed } from "@/lib/home/just-listed";
 import { pickPopularListings } from "@/lib/home/popular-listings";
@@ -102,7 +101,7 @@ export default async function HomePage() {
         <div className="max-w-4xl mx-auto px-4 text-center">
             <h2 className="text-3xl md:text-5xl font-black uppercase mb-8 tracking-tighter">Basketball Cards &amp; Sneakers from Australian Collectors</h2>
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed mb-6">
-                Benched is a Perth-based, peer-to-peer marketplace for <Link href="/cards" className="text-primary underline underline-offset-4">basketball cards</Link> and <Link href="/shoes" className="text-primary underline underline-offset-4">sneakers</Link>, with sections for <Link href="/pokemon" className="text-primary underline underline-offset-4">Pokémon cards</Link> and <a href={coinsPublicUrl('/')} className="text-primary underline underline-offset-4">coins</a>. Listing is free with no seller fees. Buyers pay the seller directly by PayID, or by cash on pickup <Link href="/perth" className="text-primary underline underline-offset-4">in Perth</Link>, and sellers ship Australia-wide.
+                Benched is a Perth-based, peer-to-peer marketplace for <Link href="/cards" className="text-primary underline underline-offset-4">basketball cards</Link> and <Link href="/shoes" className="text-primary underline underline-offset-4">sneakers</Link>. Listing is free with no seller fees. Buyers pay the seller directly by PayID, or by cash on pickup <Link href="/perth" className="text-primary underline underline-offset-4">in Perth</Link>, and sellers ship Australia-wide.
             </p>
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
                 Look for NBA rookies, PSA and BGS graded slabs, Panini Prizm and Topps Chrome parallels, Jordans, Kobes and performance basketball shoes. Every listing is written by its seller, so check the photos, condition and grading details, and message the seller before you buy.
