@@ -27,6 +27,7 @@ import {
   getGridSlotLabels,
   splitFourUpPhoto,
   type BulkGridLayout,
+  type PortraitTopSide,
   type SlicedCardImage,
 } from '@/lib/bulk/grid-4up';
 import {
@@ -63,7 +64,9 @@ export default function BulkFourUpClient() {
   const streamRef = useRef<MediaStream | null>(null);
   const cameraRequestRef = useRef(0);
 
-  const [layout, setLayout] = useState<BulkGridLayout>('6up');
+  const [layout, setLayout] = useState<BulkGridLayout>('4up');
+  const [portraitTopSide, setPortraitTopSide] = useState<PortraitTopSide>('left');
+  const [videoDims, setVideoDims] = useState<{ w: number; h: number } | null>(null);
   const slotCount = slotCountFor(layout);
   const slotLabels = getGridSlotLabels(layout);
 
@@ -226,6 +229,7 @@ export default function BulkFourUpClient() {
       const savedBg = loadCalibratedMat(window.localStorage)?.background ?? 'auto';
       const sliced = await splitFourUpPhoto(sourceUrl, {
         layout,
+        portraitTopSide,
         detect: createAutocardQuadrantDetector(savedBg),
       });
       applySliced(side, sliced);
@@ -401,7 +405,8 @@ export default function BulkFourUpClient() {
   const step = cameraSide === 'back' ? 2 : cameraSide === 'front' || !fronts ? 1 : 3;
   const steps = ['Fronts', 'Backs', 'Package & price', 'Review & Live'];
   const busy = slicing !== null || saving !== null;
-  const gridText = layout === '6up' ? '3×2' : '2×2';
+  const gridText =
+    layout === '6up' ? '3×2 grid' : layout === 'row4' ? '1×4 row' : layout === 'col4' ? '4×1 column' : '2×2 grid';
 
   return (
     <div className="space-y-5">
@@ -436,10 +441,12 @@ export default function BulkFourUpClient() {
       {/* Status bar + 4/6 card toggle */}
       <div className="rounded-xl border border-border bg-card p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 rounded-lg border border-border p-0.5 text-xs" role="radiogroup" aria-label="Cards per shot">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border p-0.5 text-xs" role="radiogroup" aria-label="Cards per shot">
             {([
-              ['6up', '6 Cards (3×2)'],
-              ['4up', '4 Cards (2×2)'],
+              ['4up', '4 Grid (2×2)'],
+              ['6up', '6 Grid (3×2)'],
+              ['row4', '4 Row (Landscape)'],
+              ['col4', '4 Column (Portrait)'],
             ] as const).map(([val, label]) => (
               <button
                 key={val}
@@ -457,6 +464,30 @@ export default function BulkFourUpClient() {
               </button>
             ))}
           </div>
+          {layout === 'col4' && (
+            <div className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-0.5 text-xs" role="radiogroup" aria-label="Card tops direction">
+              <span className="px-1.5 font-semibold text-amber-900 dark:text-amber-200">Card tops on:</span>
+              {([
+                ['left', '← Left'],
+                ['right', 'Right →'],
+              ] as const).map(([side, label]) => (
+                <button
+                  key={side}
+                  type="button"
+                  role="radio"
+                  aria-checked={portraitTopSide === side}
+                  onClick={() => setPortraitTopSide(side)}
+                  disabled={busy}
+                  className={
+                    'rounded-md px-2 py-1 font-bold transition-colors ' +
+                    (portraitTopSide === side ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-muted-foreground hover:text-foreground')
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-1.5 text-sm font-semibold">
             <Grid2x2 className="h-4 w-4 text-primary" />
             <span>{sessionDraftIds.length} drafts saved</span>
@@ -499,14 +530,26 @@ export default function BulkFourUpClient() {
               </Button>
             </div>
           ) : (
-            <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-black border border-white/15">
+            <div
+              className="relative w-full mx-auto rounded-xl overflow-hidden bg-black border border-white/15"
+              style={{
+                aspectRatio: videoDims ? `${videoDims.w} / ${videoDims.h}` : layout === 'col4' ? '3 / 4' : '4 / 3',
+                maxHeight: '72vh',
+              }}
+            >
               <video
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                onLoadedMetadata={() => setCameraReady(true)}
-                className="w-full h-full object-cover"
+                onLoadedMetadata={(e) => {
+                  const v = e.currentTarget;
+                  if (v.videoWidth > 0 && v.videoHeight > 0) {
+                    setVideoDims({ w: v.videoWidth, h: v.videoHeight });
+                  }
+                  setCameraReady(true);
+                }}
+                className="w-full h-full object-contain"
                 data-testid="bulk-camera-video"
               />
               {!cameraReady && (
@@ -514,16 +557,27 @@ export default function BulkFourUpClient() {
                   <Loader2 className="h-4 w-4 animate-spin" /> Starting camera…
                 </div>
               )}
-              {/* Exact 5:7 card outlines matching getGridCropRects */}
+              {/* Exact card outlines matching getGridCropRects */}
               <div
                 className={
-                  'absolute inset-[3%] grid grid-rows-2 gap-[2%] pointer-events-none ' +
-                  (layout === '6up' ? 'grid-cols-3' : 'grid-cols-2')
+                  'absolute inset-[3%] grid gap-[2%] pointer-events-none ' +
+                  (layout === '6up'
+                    ? 'grid-cols-3 grid-rows-2'
+                    : layout === 'row4'
+                      ? 'grid-cols-4 grid-rows-1'
+                      : layout === 'col4'
+                        ? 'grid-cols-1 grid-rows-4'
+                        : 'grid-cols-2 grid-rows-2')
                 }
               >
                 {slotLabels.map((label, idx) => (
                   <div key={label} className="flex items-center justify-center w-full h-full">
-                    <div className="relative h-full max-w-full aspect-[5/7] border-2 border-dashed border-emerald-400/85 rounded-lg bg-black/10 p-1.5 flex items-start justify-start">
+                    <div
+                      className={
+                        'relative max-w-full max-h-full border-2 border-dashed border-emerald-400/85 rounded-lg bg-black/10 p-1.5 flex items-start justify-between ' +
+                        (layout === 'col4' ? 'w-full aspect-[7/5]' : 'h-full aspect-[5/7]')
+                      }
+                    >
                       <span className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-emerald-300 rounded-tl-md" />
                       <span className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-emerald-300 rounded-tr-md" />
                       <span className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-emerald-300 rounded-bl-md" />
@@ -531,6 +585,11 @@ export default function BulkFourUpClient() {
                       <span className="bg-black/75 text-emerald-300 text-[10px] font-black px-1.5 py-0.5 rounded">
                         {idx + 1} · {label.replace(/\s*\(\d\)$/, '')}
                       </span>
+                      {layout === 'col4' && (
+                        <span className="bg-amber-500/90 text-slate-950 text-[9px] font-black px-1.5 py-0.5 rounded">
+                          {portraitTopSide === 'left' ? '← TOP' : 'TOP →'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}

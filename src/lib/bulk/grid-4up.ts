@@ -14,7 +14,8 @@ import type { Quad } from '@/lib/autocard/geometry';
 import { warpQuad } from '@/lib/autocard/warp';
 
 export type SlotIndex = 0 | 1 | 2 | 3 | 4 | 5;
-export type BulkGridLayout = '4up' | '6up';
+export type BulkGridLayout = '4up' | '6up' | 'row4' | 'col4';
+export type PortraitTopSide = 'left' | 'right';
 
 export const MIN_INPUT_DIMENSION = 200;
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
@@ -36,8 +37,25 @@ export const SLOT_LABELS_6UP = [
   'Bot Right (6)',
 ] as const;
 
+export const SLOT_LABELS_ROW4 = [
+  'Card 1',
+  'Card 2',
+  'Card 3',
+  'Card 4',
+] as const;
+
+export const SLOT_LABELS_COL4 = [
+  'Top (1)',
+  'Second (2)',
+  'Third (3)',
+  'Bottom (4)',
+] as const;
+
 export function getGridSlotLabels(layout: BulkGridLayout): readonly string[] {
-  return layout === '6up' ? SLOT_LABELS_6UP : SLOT_LABELS;
+  if (layout === '6up') return SLOT_LABELS_6UP;
+  if (layout === 'row4') return SLOT_LABELS_ROW4;
+  if (layout === 'col4') return SLOT_LABELS_COL4;
+  return SLOT_LABELS;
 }
 
 export interface SlotCropRect {
@@ -94,8 +112,8 @@ export function getGridCropRects(
     return [];
   }
 
-  const cols = layout === '6up' ? 3 : 2;
-  const rows = 2;
+  const cols = layout === '6up' ? 3 : layout === 'row4' ? 4 : layout === 'col4' ? 1 : 2;
+  const rows = layout === 'row4' ? 1 : layout === 'col4' ? 4 : 2;
   const labels = getGridSlotLabels(layout);
 
   const outerMarginX = Math.round(width * 0.03);
@@ -106,7 +124,8 @@ export function getGridCropRects(
   const cellW = Math.floor((width - outerMarginX * 2 - gutterX * (cols - 1)) / cols);
   const cellH = Math.floor((height - outerMarginY * 2 - gutterY * (rows - 1)) / rows);
 
-  const targetAspect = 5 / 7;
+  // Portrait column ('col4') holds cards sideways (7:5); all other layouts hold upright 5:7 cards.
+  const targetAspect = layout === 'col4' ? 7 / 5 : 5 / 7;
   let cardW = cellW;
   let cardH = Math.round(cardW / targetAspect);
   if (cardH > cellH) {
@@ -206,8 +225,8 @@ export function resolveFourUpSlotPlans(
 export function createAutocardQuadrantDetector(bg: Background = 'auto'): FourUpQuadDetector {
   return {
     findQuad(rgba, width, height, rect) {
-      const padX = Math.round(rect.width * 0.08);
-      const padY = Math.round(rect.height * 0.08);
+      const padX = Math.round(rect.width * 0.15);
+      const padY = Math.round(rect.height * 0.15);
       const roi = {
         x0: Math.max(0, rect.x - padX),
         y0: Math.max(0, rect.y - padY),
@@ -294,14 +313,17 @@ export async function settleFourUpSlices(
 
 export interface SplitFourUpOptions {
   layout?: BulkGridLayout;
+  portraitTopSide?: PortraitTopSide;
   detect?: FourUpQuadDetector;
   confidenceThreshold?: number;
   outWidth?: number;
 }
 
 /**
- * Browser helper: slice a full-res 2x2 photo into up to 4 individual JPEG Blobs.
+ * Browser helper: slice a full-res multi-card photo into individual upright 5:7 JPEG Blobs.
  * Opt-in per-slot detection + perspective warp when `opts.detect` is supplied.
+ * For `col4` (portrait single column), rotates the frame ±90° so cards are upright before
+ * running 1×4 detection + warp, then preserves top-to-bottom slot ordering.
  */
 export async function splitFourUpPhoto(
   sourceUrl: string,
@@ -311,13 +333,40 @@ export async function splitFourUpPhoto(
   img.crossOrigin = 'anonymous';
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
-    img.onerror = () => reject(new Error('Could not load 4-up photo.'));
+    img.onerror = () => reject(new Error('Could not load bulk photo.'));
     img.src = sourceUrl;
   });
 
-  const sw = img.naturalWidth;
-  const sh = img.naturalHeight;
-  const rects = getGridCropRects(sw, sh, opts.layout ?? '4up');
+  const layout = opts.layout ?? '4up';
+  const portraitTopSide: PortraitTopSide = opts.portraitTopSide ?? 'left';
+
+  let workSource: HTMLImageElement | HTMLCanvasElement = img;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
+  let effectiveLayout: BulkGridLayout = layout;
+
+  if (layout === 'col4') {
+    const rotCanvas = document.createElement('canvas');
+    rotCanvas.width = img.naturalHeight;
+    rotCanvas.height = img.naturalWidth;
+    const rctx = rotCanvas.getContext('2d');
+    if (rctx) {
+      if (portraitTopSide === 'left') {
+        rctx.translate(rotCanvas.width, 0);
+        rctx.rotate(Math.PI / 2);
+      } else {
+        rctx.translate(0, rotCanvas.height);
+        rctx.rotate(-Math.PI / 2);
+      }
+      rctx.drawImage(img, 0, 0);
+      workSource = rotCanvas;
+      sw = rotCanvas.width;
+      sh = rotCanvas.height;
+      effectiveLayout = 'row4';
+    }
+  }
+
+  const rects = getGridCropRects(sw, sh, effectiveLayout);
   if (rects.length === 0) {
     throw new Error(`Photo is too small (minimum ${MIN_INPUT_DIMENSION}×${MIN_INPUT_DIMENSION}px).`);
   }
@@ -332,7 +381,7 @@ export async function splitFourUpPhoto(
     srcCanvas.height = sh;
     const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
     if (srcCtx) {
-      srcCtx.drawImage(img, 0, 0, sw, sh);
+      srcCtx.drawImage(workSource, 0, 0, sw, sh);
       srcRgba = srcCtx.getImageData(0, 0, sw, sh).data;
       detections = [];
       for (const rect of rects) {
@@ -352,6 +401,15 @@ export async function splitFourUpPhoto(
     opts.outWidth ?? DEFAULT_OUTPUT_WIDTH
   );
 
+  if (layout === 'col4') {
+    const ordered = portraitTopSide === 'left' ? [...plans].reverse() : plans;
+    ordered.forEach((p, idx) => {
+      p.slot = idx as SlotIndex;
+      p.label = SLOT_LABELS_COL4[idx];
+    });
+    plans.splice(0, plans.length, ...ordered);
+  }
+
   const canvas = document.createElement('canvas');
   const { fulfilled } = await settleFourUpSlices(plans, async (plan): Promise<SlicedCardImage> => {
     canvas.width = plan.outWidth;
@@ -369,7 +427,7 @@ export async function splitFourUpPhoto(
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(
-        img,
+        workSource,
         plan.rect.x,
         plan.rect.y,
         plan.rect.width,
