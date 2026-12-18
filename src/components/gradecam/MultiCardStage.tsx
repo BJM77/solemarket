@@ -206,11 +206,11 @@ export function MultiCardStage({
   return (
     <div
       onPointerDown={handleTapFocus}
-      className="relative mx-auto rounded-2xl overflow-hidden bg-black border border-white/15 shadow-lg cursor-crosshair select-none"
+      className="relative mx-auto rounded-2xl overflow-hidden bg-black border border-white/15 shadow-lg cursor-crosshair select-none w-full h-full flex items-center justify-center"
       style={{
         aspectRatio: `${vw} / ${vh}`,
-        maxHeight: '70vh',
-        width: `min(100%, calc(70vh * ${vw} / ${vh}))`,
+        maxHeight: '100%',
+        maxWidth: '100%',
       }}
     >
       <video

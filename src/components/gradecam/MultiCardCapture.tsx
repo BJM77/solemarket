@@ -397,8 +397,18 @@ export function MultiCardCapture() {
           })()
       : null;
 
+  const isCameraPhase =
+    (!session || session.phase === 'fronts' || session.phase === 'backs' || !!retakeState) &&
+    !reviewingDrafts;
+
   return (
-    <div className="min-h-dvh bg-zinc-950 text-white">
+    <div
+      className={
+        isCameraPhase
+          ? 'h-[calc(100dvh-4.5rem)] md:h-[calc(100dvh-5rem)] flex flex-col bg-zinc-950 text-white overflow-hidden'
+          : 'min-h-dvh bg-zinc-950 text-white pb-24 md:pb-10'
+      }
+    >
       <input
         ref={uploadInputRef}
         type="file"
@@ -408,40 +418,36 @@ export function MultiCardCapture() {
         data-testid="gradecam-upload-input"
       />
 
-      <header className="px-4 py-3 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <Link href="/gradecam" className="text-xs text-zinc-400 hover:text-white">
-                ← GradeCam
-              </Link>
-              <Badge variant="outline" className="border-emerald-500/40 text-emerald-300 text-[10px]">
-                Angled Multi-Card + Smart Flip
-              </Badge>
-            </div>
-            <h1 className="font-bold text-base sm:text-lg mt-0.5">
+      {/* Compact single-row header so camera gets maximum screen height on mobile & desktop */}
+      <header className="px-3 py-2 border-b border-zinc-800 bg-zinc-950/95 shrink-0">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Link href="/gradecam" className="text-xs text-zinc-400 hover:text-white shrink-0">
+              ← Back
+            </Link>
+            <h1 className="font-bold text-xs sm:text-sm truncate">
               {retakeState
-                ? `Retake Card #${retakeState.frontIdx + 1} (${retakeState.target === 'front' ? 'Front' : 'Back'})`
+                ? `Retake #${retakeState.frontIdx + 1} (${retakeState.target === 'front' ? 'Front' : 'Back'})`
                 : !session || session.phase === 'fronts'
-                  ? 'Step 1 of 3 — Capture Fronts (Any Angle)'
+                  ? '1/3 · Capture Fronts'
                   : session.phase === 'flip-prompt'
-                    ? 'Step 2 of 3 — Flip Cards in Place'
+                    ? '2/3 · Flip Cards'
                     : session.phase === 'backs'
-                      ? `Step 2 of 3 — Capture Backs (Matching ${session.fronts.length} Fronts)`
-                      : 'Step 3 of 3 — Spatial Pairing & BQI Review'}
+                      ? `2/3 · Capture Backs (${session.fronts.length})`
+                      : '3/3 · Review Pairs'}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
-            {(!session || session.phase === 'fronts' || session.phase === 'backs' || retakeState) && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isCameraPhase && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={handleSampleEmptyMat}
-                className="h-8 text-xs border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+                className="h-7 px-2 text-[11px] border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
               >
-                <Pipette className="h-3.5 w-3.5 mr-1.5" />
+                <Pipette className="h-3 w-3 mr-1" />
                 Sample Mat
               </Button>
             )}
@@ -451,22 +457,28 @@ export function MultiCardCapture() {
                 size="sm"
                 variant="secondary"
                 onClick={() => setReviewingDrafts(true)}
-                className="font-bold h-8 text-xs"
+                className="font-bold h-7 px-2.5 text-[11px]"
               >
-                Review Drafts ({createdDraftIds.length})
+                Drafts ({createdDraftIds.length})
               </Button>
             )}
           </div>
         </div>
       </header>
 
-      <main className="p-4 max-w-4xl mx-auto space-y-4">
+      <main
+        className={
+          isCameraPhase
+            ? 'flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[1fr_280px] gap-2.5 p-2.5 sm:p-4 max-w-5xl w-full mx-auto overflow-hidden pb-16 md:pb-4'
+            : 'p-4 max-w-4xl mx-auto space-y-4'
+        }
+      >
         {recoveredSession && !session && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+          <div className="md:col-span-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200 shrink-0">
             <span>
-              Recovered an unfinished {recoveredSession.fronts.length}-card GradeCam session.
+              Resume unfinished {recoveredSession.fronts.length}-card batch?
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Button
                 size="sm"
                 className="h-7 text-xs font-bold bg-amber-400 text-slate-950 hover:bg-amber-300"
@@ -475,7 +487,7 @@ export function MultiCardCapture() {
                   setRecoveredSession(null);
                 }}
               >
-                Resume Batch
+                Resume
               </Button>
               <Button
                 size="sm"
@@ -515,118 +527,122 @@ export function MultiCardCapture() {
           />
         ) : (
           <>
-            <p className="text-xs text-zinc-400">
-              {retakeState
-                ? `Hold Card #${retakeState.frontIdx + 1} (${retakeState.target}) in the center of the frame. The card closest to center will replace only this side.`
-                : !session || session.phase === 'fronts'
-                  ? 'Lay out 1–8 cards on a plain contrasting surface at any angle. Tap anywhere on the video to focus.'
-                  : 'Line up the camera over the flipped cards (faint F1..FN guides show where the fronts sat). Relative spatial matching pairs every back automatically.'}
-            </p>
-
-            <MultiCardStage
-              videoRef={videoRef}
-              cards={cards}
-              retakeGhostUrl={retakeGhostUrl}
-              ghostFrontQuads={
-                !retakeState && side === 'back' && session
-                  ? session.fronts.map(
-                      (f) =>
-                        f.quad.map((p) => ({
-                          x: (p.x / Math.max(1, session.frameWidth)) * liveFrameDims.w,
-                          y: (p.y / Math.max(1, session.frameHeight)) * liveFrameDims.h,
-                        })) as typeof f.quad
-                    )
-                  : undefined
-              }
-              onDetected={handleDetected}
-              onTrackReady={handleTrackReady}
-              side={side}
-              paused={capturing}
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm px-1">
-              <span className="text-zinc-300 font-medium">
-                {cards.length === 0
-                  ? 'Place cards on a plain background…'
-                  : retakeState
-                    ? `${cards.length} card${cards.length === 1 ? '' : 's'} detected — center card will be captured`
-                    : `${cards.length} card${cards.length === 1 ? '' : 's'} detected${
-                        side === 'back' && session ? ` (expecting ${session.fronts.length})` : ''
-                      }`}
-              </span>
-              {cards.length > 0 && (
-                <span className="text-xs text-emerald-400 font-semibold">
-                  Tap video to focus · full-res still + burst fallback
-                </span>
-              )}
+            {/* Camera viewport: fills all remaining height on mobile and left column on desktop */}
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+              <MultiCardStage
+                videoRef={videoRef}
+                cards={cards}
+                retakeGhostUrl={retakeGhostUrl}
+                ghostFrontQuads={
+                  !retakeState && side === 'back' && session
+                    ? session.fronts.map(
+                        (f) =>
+                          f.quad.map((p) => ({
+                            x: (p.x / Math.max(1, session.frameWidth)) * liveFrameDims.w,
+                            y: (p.y / Math.max(1, session.frameHeight)) * liveFrameDims.h,
+                          })) as typeof f.quad
+                      )
+                    : undefined
+                }
+                onDetected={handleDetected}
+                onTrackReady={handleTrackReady}
+                side={side}
+                paused={capturing}
+              />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => uploadInputRef.current?.click()}
-                disabled={capturing}
-                className="h-12 px-4 rounded-xl border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
-              >
-                <ImagePlus className="h-4 w-4 mr-1.5" />
-                Upload Photo
-              </Button>
+            {/* Controls: pinned thumb-friendly bar on mobile, right-hand control panel on desktop */}
+            <div className="shrink-0 flex flex-col justify-between gap-2 md:rounded-2xl md:border md:border-zinc-800 md:bg-zinc-900/70 md:p-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs px-0.5">
+                  <span className="text-zinc-200 font-semibold">
+                    {cards.length === 0
+                      ? 'Place cards on plain mat…'
+                      : retakeState
+                        ? `${cards.length} detected · center card`
+                        : `${cards.length} card${cards.length === 1 ? '' : 's'} detected${
+                            side === 'back' && session ? ` / ${session.fronts.length}` : ''
+                          }`}
+                  </span>
+                  <span className="text-[11px] text-emerald-400">Tap video to focus</span>
+                </div>
+                <p className="hidden md:block text-xs text-zinc-400 leading-relaxed">
+                  {retakeState
+                    ? `Hold Card #${retakeState.frontIdx + 1} (${retakeState.target}) in the center of the frame. Only this side will be replaced.`
+                    : !session || session.phase === 'fronts'
+                      ? 'Lay out 1–8 cards at any angle on a contrasting surface. GradeCam straightens every card to 5:7.'
+                      : 'Align over the flipped cards (faint F1..FN guides show front spots). Relative matching pairs backs automatically.'}
+                </p>
+              </div>
 
-              {retakeState && (
+              <div className="flex md:flex-col items-center gap-2">
                 <Button
                   type="button"
-                  variant="ghost"
-                  onClick={() => setRetakeState(null)}
-                  disabled={capturing}
-                  className="h-12 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900"
+                  onClick={() => void handleCaptureLive()}
+                  disabled={cards.length === 0 || capturing}
+                  className="flex-1 md:w-full h-11 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 disabled:opacity-40"
+                  data-testid="gradecam-capture-btn"
                 >
-                  Cancel
+                  {capturing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                      Capturing…
+                    </>
+                  ) : retakeState ? (
+                    <>
+                      <Camera className="h-4 w-4 mr-1.5" />
+                      Capture {retakeState.target === 'front' ? 'Front' : 'Back'}
+                    </>
+                  ) : side === 'front' ? (
+                    <>
+                      <Camera className="h-4 w-4 mr-1.5" />
+                      Capture {cards.length || ''} Front{cards.length === 1 ? '' : 's'}
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4 mr-1.5" />
+                      Capture {cards.length || ''} Back{cards.length === 1 ? '' : 's'}
+                    </>
+                  )}
                 </Button>
-              )}
 
-              {!retakeState && side === 'back' && session && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setSession({ ...session, phase: 'flip-prompt' })}
-                  disabled={capturing}
-                  className="h-12 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900"
-                >
-                  <RotateCcw className="h-4 w-4 mr-1" />
-                  Back
-                </Button>
-              )}
+                <div className="flex items-center gap-1.5 md:w-full">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => uploadInputRef.current?.click()}
+                    disabled={capturing}
+                    className="h-11 md:h-9 md:flex-1 px-3 rounded-xl border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white text-xs"
+                  >
+                    <ImagePlus className="h-4 w-4 md:mr-1.5" />
+                    <span className="hidden sm:inline">Upload</span>
+                  </Button>
 
-              <Button
-                type="button"
-                onClick={() => void handleCaptureLive()}
-                disabled={cards.length === 0 || capturing}
-                className="flex-1 h-12 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 disabled:opacity-40"
-                data-testid="gradecam-capture-btn"
-              >
-                {capturing ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Settling &amp; Capturing…
-                  </>
-                ) : retakeState ? (
-                  <>
-                    <Camera className="h-4 w-4 mr-2" />
-                    Capture Replacement {retakeState.target === 'front' ? 'Front' : 'Back'}
-                  </>
-                ) : side === 'front' ? (
-                  <>
-                    <Camera className="h-4 w-4 mr-2" />
-                    Capture {cards.length || ''} Front{cards.length === 1 ? '' : 's'}
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4 mr-2" />
-                    Capture {cards.length || ''} Back{cards.length === 1 ? '' : 's'} &amp; Auto-Pair
-                  </>
-                )}
-              </Button>
+                  {retakeState && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setRetakeState(null)}
+                      disabled={capturing}
+                      className="h-11 md:h-9 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 text-xs"
+                    >
+                      Cancel
+                    </Button>
+                  )}
+
+                  {!retakeState && side === 'back' && session && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setSession({ ...session, phase: 'flip-prompt' })}
+                      disabled={capturing}
+                      className="h-11 md:h-9 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 text-xs"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
           </>
         )}
