@@ -16,10 +16,12 @@ import {
   MicOff,
   Pipette,
   Printer,
+  RotateCcw,
   Ruler,
   Sliders,
   Sparkles,
   Sun,
+  Trash2,
   Unlock,
   Upload,
 } from 'lucide-react';
@@ -287,7 +289,7 @@ export function ListTestClient() {
       dHash: string;
       isDuplicate: boolean;
     }) => {
-      vibrate();
+      if ((navigator as any).userActivation?.hasBeenActive) vibrate();
       if (side === 'front') {
         setPendingFront({ ...payload, url: URL.createObjectURL(payload.blob) });
         setSide('back');
@@ -564,6 +566,29 @@ export function ListTestClient() {
       }
     };
   }, [voiceActive, captureNow, toast]);
+
+  const handleDeleteItem = (id: string) => {
+    setItems((prev) => {
+      const target = prev.find((x) => x.id === id);
+      if (target) {
+        URL.revokeObjectURL(target.frontUrl);
+        if (target.backUrl) URL.revokeObjectURL(target.backUrl);
+        target.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
+      }
+      return prev.filter((x) => x.id !== id);
+    });
+  };
+
+  const handleRetakeItem = (id: string) => {
+    handleDeleteItem(id);
+    if (pendingFront) {
+      URL.revokeObjectURL(pendingFront.url);
+      pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
+      setPendingFront(null);
+    }
+    setSide('front');
+    toast({ title: 'Ready to retake', description: 'Place the card and snap Front.' });
+  };
 
   const handleSaveAllDrafts = async () => {
     if (!user) {
@@ -981,22 +1006,46 @@ export function ListTestClient() {
 
             {pendingFront && (
               <div className="rounded-xl border border-emerald-500/30 bg-zinc-950 p-2.5 flex items-center gap-3">
-                <img src={pendingFront.url} alt="Pending front" className="w-12 aspect-[5/7] object-cover rounded" />
-                <div className="text-xs space-y-0.5 min-w-0">
+                <img src={pendingFront.url} alt="Pending front" className="w-12 aspect-[5/7] object-cover rounded shrink-0" />
+                <div className="text-xs space-y-0.5 min-w-0 flex-1">
                   <div className="font-bold text-emerald-300">Front Ready · BQI {pendingFront.bqi}</div>
                   {pendingFront.centering && (
                     <div className="text-zinc-400">Est. Centering: {pendingFront.centering.lr}</div>
                   )}
-                  <button
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
                     type="button"
+                    size="icon"
+                    variant="ghost"
+                    title="Retake front"
+                    aria-label="Retake front"
                     onClick={() => {
+                      URL.revokeObjectURL(pendingFront.url);
+                      pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
                       setPendingFront(null);
                       setSide('front');
                     }}
-                    className="text-[11px] text-rose-400 underline"
+                    className="h-7 w-7 text-zinc-300 hover:text-white hover:bg-zinc-800"
                   >
-                    Discard front
-                  </button>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    title="Delete front"
+                    aria-label="Delete front"
+                    onClick={() => {
+                      URL.revokeObjectURL(pendingFront.url);
+                      pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
+                      setPendingFront(null);
+                      setSide('front');
+                    }}
+                    className="h-7 w-7 text-rose-400 hover:text-rose-300 hover:bg-rose-950/50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </div>
             )}
@@ -1083,16 +1132,40 @@ export function ListTestClient() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {items.map((it) => (
                 <div key={it.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between text-xs gap-2">
                     <span className="inline-flex items-center gap-1 font-bold text-emerald-300">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Photos: {it.bqiBand} (BQI {it.bqi})
                     </span>
-                    {it.isDuplicate && (
-                      <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px]">
-                        <AlertTriangle className="h-3 w-3 mr-1" /> Duplicate?
-                      </Badge>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {it.isDuplicate && (
+                        <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px]">
+                          <AlertTriangle className="h-3 w-3 mr-1" /> Duplicate?
+                        </Badge>
+                      )}
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        title="Retake card"
+                        aria-label="Retake card"
+                        onClick={() => handleRetakeItem(it.id)}
+                        className="h-7 w-7 text-zinc-300 hover:text-white hover:bg-zinc-800"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        title="Delete card"
+                        aria-label="Delete card"
+                        onClick={() => handleDeleteItem(it.id)}
+                        className="h-7 w-7 text-rose-400 hover:text-rose-300 hover:bg-rose-950/50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
