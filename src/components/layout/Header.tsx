@@ -25,14 +25,27 @@ export default function Header() {
 
   const isMarketplacePage = pathname === '/browse' || pathname === '/shoes' || pathname === '/cards';
   const isHome = pathname === '/';
+  const isCompactHeader = pathname === '/list-test' || pathname?.startsWith('/list-test/');
 
   useEffect(() => {
     setIsClient(true);
   }, []);
 
+  // Always start every page at the top on route navigation
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const id = requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => cancelAnimationFrame(id);
+  }, [pathname]);
+
   return (
     <>
-      <header className="flex items-center justify-between px-6 py-4 sticky top-0 z-40 bg-background/95 shadow-sm backdrop-blur-md transition-all duration-300 border-b border-border">
+      <header
+        className={cn(
+          "flex items-center justify-between sticky top-0 z-40 bg-background/95 shadow-sm backdrop-blur-md transition-all duration-300 border-b border-border",
+          isCompactHeader ? "px-3 py-1" : "px-6 py-4"
+        )}
+      >
         <div className="max-w-[1440px] w-full mx-auto flex items-center justify-between gap-2 lg:gap-8">
           <div className={cn("flex items-center gap-2 lg:gap-8 flex-1", isPinned && "w-full")}>
             {isClient && <MobileNav />}
@@ -40,9 +53,11 @@ export default function Header() {
             <Link href="/" className={cn("flex items-center", isPinned ? "hidden md:flex" : "flex")} aria-label="Back to homepage">
               <Logo
                 className={cn(
-                  // Homepage: 1.5x on md/lg (72px / 84px). Mobile stays at 72px (1.2x of 60px)
-                  // so the mark does not overflow the hamburger + search + actions row.
-                  isHome ? "h-[72px] md:h-[72px] lg:h-[84px] max-w-[42vw] md:max-w-none" : "h-[60px] md:h-12 lg:h-14"
+                  isCompactHeader
+                    ? "h-7 md:h-7 lg:h-8"
+                    : isHome
+                      ? "h-[72px] md:h-[72px] lg:h-[84px] max-w-[42vw] md:max-w-none"
+                      : "h-[60px] md:h-12 lg:h-14"
                 )}
                 priority
               />
@@ -50,8 +65,12 @@ export default function Header() {
 
             {/* Desktop: inline search (results drop down below the bar) + recently viewed thumbnails */}
             <div className="hidden lg:flex flex-1 items-center gap-3 min-w-0">
-              {isClient && <DesktopInlineSearch className="w-full max-w-[336px] h-10" />}
-              {isClient && <RecentlyViewedStrip className="hidden lg:flex" />}
+              {isClient && (
+                <DesktopInlineSearch
+                  className={cn("w-full max-w-[336px]", isCompactHeader ? "h-8" : "h-10")}
+                />
+              )}
+              {isClient && !isCompactHeader && <RecentlyViewedStrip className="hidden lg:flex" />}
             </div>
             
             {/* Mobile Search - ALWAYS VISIBLE; expands to a full-screen search on tap */}

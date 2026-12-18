@@ -64,6 +64,19 @@ export function BottomNav() {
     { label: 'Profile', href: user ? '/profile' : '/sign-in?redirect=/profile', icon: User },
   ];
 
+  const hideOnCameraOrListing = [
+    '/list-test',
+    '/sell',
+    '/autocard',
+    '/gradecam',
+    '/lockstage',
+    '/proload',
+    '/shoecam',
+    '/loupe',
+  ].some((p) => pathname === p || pathname?.startsWith(`${p}/`));
+
+  if (hideOnCameraOrListing) return null;
+
   return (
     <nav className={cn(
       "md:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-xl border-t border-border/50 px-2 pb-safe pt-2 h-[4.5rem] transition-all duration-500 ease-in-out shadow-[0_-8px_30px_rgb(0,0,0,0.12)]",

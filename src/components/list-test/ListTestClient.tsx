@@ -21,12 +21,13 @@ import {
   Printer,
   RotateCcw,
   Ruler,
-  Sliders,
+  Settings,
   Sparkles,
   Sun,
   Trash2,
   Unlock,
   Upload,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -119,8 +120,7 @@ export function ListTestClient() {
   const [profiles, setProfiles] = useState<SetupProfile[]>(BUILTIN_PROFILES);
   const [activeProfileId, setActiveProfileId] = useState<string>(BUILTIN_PROFILES[0].id);
   const [defaults, setDefaults] = useState<LastCardDefaults>(DEFAULT_LAST_CARD);
-  const [showProfilePanel, setShowProfilePanel] = useState(false);
-  const [showPhysicalHelper, setShowPhysicalHelper] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [standCards, setStandCards] = useState<1 | 4 | 6>(1);
   const [phoneFov, setPhoneFov] = useState(68);
 
@@ -175,6 +175,13 @@ export function ListTestClient() {
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0],
     [profiles, activeProfileId]
   );
+
+  // Always open at the very top of the page (prevent browser/router scroll restoration)
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const id = requestAnimationFrame(() => window.scrollTo(0, 0));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   // Hydrate saved profiles + last-card defaults + locked Ghost Guide
   useEffect(() => {
@@ -734,180 +741,232 @@ export function ListTestClient() {
   }
 
   return (
-    <div className="min-h-dvh bg-zinc-950 text-white pb-24">
-      {/* Top Bar: Named Profiles + Quick Setup + Physical Helper */}
-      <header className="px-3 py-2.5 border-b border-zinc-800 bg-zinc-950/95 sticky top-0 z-20">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
-              List Test Studio
-            </Badge>
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {profiles.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => selectProfile(p.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                    p.id === activeProfile.id
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                  }`}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={settingUpGhost ? 'default' : 'outline'}
-              onClick={() => setSettingUpGhost((v) => !v)}
-              className="h-7 px-2 text-[11px] border-zinc-700"
-            >
-              <Crosshair className="h-3 w-3 mr-1" />
-              {ghostGuide ? 'Ghost Guide' : 'Setup Ghost'}
-            </Button>
-            {ghostGuide && !settingUpGhost && ghostGuide.ghostDataUrl && (
+    <div className="min-h-dvh bg-zinc-950 text-white pb-6">
+      {/* All-in-One Settings Popup Modal (auto-saves to localStorage) */}
+      {showSettingsModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+          onClick={() => setShowSettingsModal(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border border-zinc-800 bg-zinc-900 text-white p-4 space-y-4 shadow-2xl text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Settings className="h-4 w-4 text-emerald-400" />
+                <h2 className="text-sm font-bold">List Test Settings</h2>
+              </div>
               <Button
                 type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setShowGhostImage((v) => !v)}
-                className="h-7 px-2 text-[11px] border-zinc-700 bg-zinc-900 text-zinc-200"
-                title="Toggle translucent ghost reference photo"
+                size="icon"
+                variant="ghost"
+                onClick={() => setShowSettingsModal(false)}
+                className="h-7 w-7 text-zinc-400 hover:text-white hover:bg-zinc-800"
               >
-                {showGhostImage ? <Eye className="h-3 w-3 mr-1" /> : <EyeOff className="h-3 w-3 mr-1" />}
-                Ghost
+                <X className="h-4 w-4" />
               </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={handleSampleEmptyMat}
-              className="h-7 px-2 text-[11px] border-zinc-700 bg-zinc-900 text-zinc-200"
-            >
-              <Pipette className="h-3 w-3 mr-1" />
-              Calibrate Mat
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={showProfilePanel ? 'default' : 'outline'}
-              onClick={() => setShowProfilePanel((v) => !v)}
-              className="h-7 px-2 text-[11px] border-zinc-700"
-            >
-              <Sliders className="h-3 w-3 mr-1" />
-              Profile
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={showPhysicalHelper ? 'default' : 'outline'}
-              onClick={() => setShowPhysicalHelper((v) => !v)}
-              className="h-7 px-2 text-[11px] border-zinc-700"
-            >
-              <Ruler className="h-3 w-3 mr-1" />
-              Mat &amp; Stand
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
-        {/* Profile Setup Panel */}
-        {showProfilePanel && (
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="space-y-1">
-              <span className="text-zinc-400 font-semibold block">Studio Backdrop</span>
-              <select
-                value={activeProfile.backdrop}
-                onChange={(e) => updateActiveProfile({ backdrop: e.target.value as BackdropStyle })}
-                className="w-full h-8 rounded-md bg-zinc-950 border border-zinc-700 px-2 text-white"
-              >
-                <option value="studio-grey">Neutral Grey (2mm border)</option>
-                <option value="studio-white">Clean White (2mm border)</option>
-                <option value="original">Original Mat</option>
-              </select>
             </div>
-            <div className="space-y-1">
-              <span className="text-zinc-400 font-semibold block">Min BQI Auto-Retake</span>
-              <Input
-                type="number"
-                min={0}
-                max={95}
-                value={activeProfile.minBqi}
-                onChange={(e) => updateActiveProfile({ minBqi: Number(e.target.value) || 0 })}
-                className="h-8 bg-zinc-950 border-zinc-700 text-white"
-              />
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer pt-5">
-              <input
-                type="checkbox"
-                checked={activeProfile.rapidHandsFree}
-                onChange={(e) => updateActiveProfile({ rapidHandsFree: e.target.checked })}
-              />
-              <span>Hands-Free Rapid</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer pt-5">
-              <input
-                type="checkbox"
-                checked={activeProfile.includeCornerCrops}
-                onChange={(e) => updateActiveProfile({ includeCornerCrops: e.target.checked })}
-              />
-              <span>4× Corner Close-Ups</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={activeProfile.holoDualLight}
-                onChange={(e) => updateActiveProfile({ holoDualLight: e.target.checked })}
-              />
-              <span>Holo Dual-Light Mode</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={activeProfile.autoSharpen}
-                onChange={(e) => updateActiveProfile({ autoSharpen: e.target.checked })}
-              />
-              <span>Mild Auto-Sharpen</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={activeProfile.autoSleeve}
-                onChange={(e) => updateActiveProfile({ autoSleeve: e.target.checked })}
-              />
-              <span>Auto-Sleeve Detect</span>
-            </label>
-          </div>
-        )}
 
-        {/* Physical Setup Helper: Printable Mat PDF + Phone Stand Height */}
-        {showPhysicalHelper && (
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-            <div className="space-y-1.5">
-              <div className="font-bold text-emerald-300 text-sm">Physical Photo Booth Setup</div>
+            {/* 1. Profiles & Quick Calibration */}
+            <div className="space-y-2">
+              <div className="font-bold text-zinc-400 uppercase tracking-wider text-[10px]">Setup Profile</div>
+              <div className="flex flex-wrap gap-1.5">
+                {profiles.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => selectProfile(p.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                      p.id === activeProfile.id
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-zinc-950 text-zinc-300 border border-zinc-700 hover:bg-zinc-800'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSettingUpGhost(true);
+                    setShowSettingsModal(false);
+                  }}
+                  className="h-7 px-2.5 text-[11px] border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+                >
+                  <Crosshair className="h-3 w-3 mr-1" />
+                  {ghostGuide ? 'Re-lock Ghost Guide' : 'Setup Ghost Guide'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    handleSampleEmptyMat();
+                    setShowSettingsModal(false);
+                  }}
+                  className="h-7 px-2.5 text-[11px] border-zinc-700 bg-zinc-950 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+                >
+                  <Pipette className="h-3 w-3 mr-1" />
+                  Calibrate Empty Mat
+                </Button>
+              </div>
+            </div>
+
+            {/* 2. Camera & Quality Options */}
+            <div className="space-y-2.5 pt-3 border-t border-zinc-800">
+              <div className="font-bold text-zinc-400 uppercase tracking-wider text-[10px]">Camera &amp; Output Quality</div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <span className="text-zinc-400 block">Studio Backdrop</span>
+                  <select
+                    value={activeProfile.backdrop}
+                    onChange={(e) => updateActiveProfile({ backdrop: e.target.value as BackdropStyle })}
+                    className="w-full h-8 rounded-md bg-zinc-950 border border-zinc-700 px-2 text-white"
+                  >
+                    <option value="studio-grey">Neutral Grey (2mm border)</option>
+                    <option value="studio-white">Clean White (2mm border)</option>
+                    <option value="original">Original Mat</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-zinc-400 block">Min BQI Auto-Retake</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={95}
+                    value={activeProfile.minBqi}
+                    onChange={(e) => updateActiveProfile({ minBqi: Number(e.target.value) || 0 })}
+                    className="h-8 bg-zinc-950 border-zinc-700 text-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={activeProfile.rapidHandsFree}
+                    onChange={(e) => updateActiveProfile({ rapidHandsFree: e.target.checked })}
+                  />
+                  <span>Hands-Free Rapid</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={activeProfile.includeCornerCrops}
+                    onChange={(e) => updateActiveProfile({ includeCornerCrops: e.target.checked })}
+                  />
+                  <span>4× Corner Close-Ups</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={activeProfile.holoDualLight}
+                    onChange={(e) => updateActiveProfile({ holoDualLight: e.target.checked })}
+                  />
+                  <span>Holo Dual-Light Mode</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={activeProfile.autoSharpen}
+                    onChange={(e) => updateActiveProfile({ autoSharpen: e.target.checked })}
+                  />
+                  <span>Mild Auto-Sharpen</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={activeProfile.autoSleeve}
+                    onChange={(e) => updateActiveProfile({ autoSleeve: e.target.checked })}
+                  />
+                  <span>Auto-Sleeve Detect</span>
+                </label>
+              </div>
+            </div>
+
+            {/* 3. Same-As-Last-Card Listing Defaults */}
+            <div className="space-y-2.5 pt-3 border-t border-zinc-800">
+              <div className="font-bold text-zinc-400 uppercase tracking-wider text-[10px]">
+                Same-As-Last-Card Defaults
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-zinc-400">Price ($)</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={defaults.price}
+                    onChange={(e) => updateDefaults({ price: e.target.value })}
+                    className="h-8 bg-zinc-950 border-zinc-700 text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-zinc-400">Condition</span>
+                  <select
+                    value={defaults.condition}
+                    onChange={(e) => updateDefaults({ condition: e.target.value })}
+                    className="w-full h-8 rounded-md bg-zinc-950 border border-zinc-700 px-2 text-white"
+                  >
+                    {CONDITIONS.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-zinc-400">Bundle Tier</span>
+                <div className="flex gap-1">
+                  {(['none', 'bronze', 'silver'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => updateDefaults({ tier: t })}
+                      className={`flex-1 h-7 rounded capitalize font-bold border ${
+                        defaults.tier === t
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-zinc-950 text-zinc-300 border-zinc-700'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-zinc-400">Set Name (optional)</span>
+                <Input
+                  placeholder="e.g. 2024-25 Panini Prizm"
+                  value={defaults.setName}
+                  onChange={(e) => updateDefaults({ setName: e.target.value })}
+                  className="h-8 bg-zinc-950 border-zinc-700 text-white"
+                />
+              </div>
+            </div>
+
+            {/* 4. Mat & Stand Height Helper */}
+            <div className="space-y-2 pt-3 border-t border-zinc-800">
+              <div className="font-bold text-zinc-400 uppercase tracking-wider text-[10px] flex items-center gap-1">
+                <Ruler className="h-3 w-3 text-emerald-400" /> Mat &amp; Phone Stand Helper
+              </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span>Cards in frame:</span>
                 {([1, 4, 6] as const).map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setStandCards(n)}
                     className={`px-2 py-0.5 rounded font-bold ${
-                      standCards === n ? 'bg-emerald-500 text-slate-950' : 'bg-zinc-900 text-zinc-300'
+                      standCards === n ? 'bg-emerald-500 text-slate-950' : 'bg-zinc-950 border border-zinc-700 text-zinc-300'
                     }`}
                   >
                     {n} card{n === 1 ? '' : 's'}
                   </button>
                 ))}
-                <span className="ml-2">Phone FOV (°):</span>
+                <span className="text-zinc-400">FOV°:</span>
                 <Input
                   type="number"
                   min={50}
@@ -916,33 +975,43 @@ export function ListTestClient() {
                   onChange={(e) => setPhoneFov(Number(e.target.value) || 68)}
                   className="h-7 w-16 bg-zinc-950 border-zinc-700 text-white"
                 />
-              </div>
-              <p className="text-zinc-300">
-                Recommended tripod / stand height:{' '}
-                <strong className="text-emerald-300">
+                <span className="text-emerald-300 font-bold">
                   ~{recommendedStandHeightCm(standCards, phoneFov)} cm
-                </strong>{' '}
-                above the mat.
-              </p>
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={openPrintableBenchedMat}
+                className="w-full h-8 bg-white text-slate-950 font-bold hover:bg-zinc-200"
+              >
+                <Printer className="h-3.5 w-3.5 mr-1.5" />
+                Print Benched Calibration Mat (PDF)
+              </Button>
             </div>
 
-            <Button
-              type="button"
-              onClick={openPrintableBenchedMat}
-              className="bg-white text-slate-950 font-bold hover:bg-zinc-200"
-            >
-              <Printer className="h-4 w-4 mr-1.5" />
-              Print Benched Calibration Mat (PDF)
-            </Button>
+            <div className="pt-2 border-t border-zinc-800 flex items-center justify-between">
+              <span className="text-[11px] text-zinc-400">All settings save automatically.</span>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowSettingsModal(false)}
+                className="bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400"
+              >
+                Done
+              </Button>
+            </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Main Studio Workspace: Camera + Live HUD */}
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] gap-4 items-start">
+      <main className="max-w-4xl mx-auto px-2 pt-1.5 sm:px-4 sm:pt-2 space-y-2">
+        {/* Main Studio Workspace: Video near top of screen + Shutter + Telemetry below */}
+        <div className="space-y-2">
           <div className="space-y-2">
             {/* Ghost Guide Setup Banner */}
             {settingUpGhost && (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="space-y-0.5">
                   <div className="font-bold text-emerald-300">
                     Step 1: Set Up Your Perfect Ghost Guide
@@ -995,59 +1064,6 @@ export function ListTestClient() {
               </div>
             )}
 
-            {/* Live Quality Telemetry Bar: Ghost Gate + Level + px/mm Distance + Glare Hint */}
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              {!settingUpGhost && (
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
-                    ghostGate.ok
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-rose-500/20 text-rose-300'
-                  }`}
-                >
-                  <Crosshair className="h-3.5 w-3.5" />
-                  {ghostGate.reason}
-                </span>
-              )}
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
-                  isLevel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
-                }`}
-              >
-                <Compass className="h-3.5 w-3.5" />
-                {tiltDeg ? (isLevel ? 'Level ✓' : `Tilt ${tiltDeg.beta}°/${tiltDeg.gamma}°`) : 'Level Sensor Ready'}
-              </span>
-
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
-                  pxPerMm >= 10
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : pxPerMm > 0
-                      ? 'bg-amber-500/20 text-amber-300'
-                      : 'bg-zinc-900 text-zinc-400'
-                }`}
-              >
-                {pxPerMm >= 10
-                  ? `${pxPerMm} px/mm ✓`
-                  : pxPerMm > 0
-                    ? `${pxPerMm} px/mm · Move closer`
-                    : 'Waiting for 5×7 card…'}
-              </span>
-
-              {glareInfo.glare > 0.025 && (
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold bg-amber-500/20 text-amber-300">
-                  <Sun className="h-3.5 w-3.5" />
-                  {glareTiltHint(glareInfo.at)}
-                </span>
-              )}
-
-              {detectedSleeveHint && (
-                <span className="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold">
-                  {detectedSleeveHint}
-                </span>
-              )}
-            </div>
-
             {cameraError ? (
               <div className="rounded-2xl border border-rose-500/40 bg-rose-950/40 p-8 text-center text-sm text-rose-200">
                 {cameraError}
@@ -1065,8 +1081,8 @@ export function ListTestClient() {
                 className="relative mx-auto rounded-2xl overflow-hidden bg-black border border-white/15 cursor-crosshair select-none"
                 style={{
                   aspectRatio: `${videoDims.w} / ${videoDims.h}`,
-                  maxHeight: '64vh',
-                  width: `min(100%, calc(64vh * ${videoDims.w} / ${videoDims.h}))`,
+                  maxHeight: '74vh',
+                  width: `min(100%, calc(74vh * ${videoDims.w} / ${videoDims.h}))`,
                 }}
               >
                 <video
@@ -1211,9 +1227,34 @@ export function ListTestClient() {
                   </button>
                 </div>
 
-                <div className="absolute top-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold">
-                  {side === 'front' ? '1 / 2 · Front' : '2 / 2 · Back'}
-                  {activeProfile.rapidHandsFree ? ' · Rapid ON' : ''}
+                {/* Top-Left on-video: Small Settings Icon + Side Indicator */}
+                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => setShowSettingsModal(true)}
+                    title="Studio Settings"
+                    aria-label="Studio Settings"
+                    className="rounded-full p-1.5 bg-black/75 text-white hover:bg-zinc-800 border border-white/15"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </button>
+                  {ghostGuide && !settingUpGhost && ghostGuide.ghostDataUrl && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => setShowGhostImage((v) => !v)}
+                      title={showGhostImage ? 'Hide Ghost Photo' : 'Show Ghost Photo'}
+                      aria-label="Toggle Ghost Photo"
+                      className="rounded-full p-1.5 bg-black/75 text-white hover:bg-zinc-800 border border-white/15"
+                    >
+                      {showGhostImage ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
+                  <div className="rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold">
+                    {side === 'front' ? '1 / 2 · Front' : '2 / 2 · Back'}
+                    {activeProfile.rapidHandsFree ? ' · Rapid ON' : ''}
+                  </div>
                 </div>
               </div>
             )}
@@ -1232,143 +1273,137 @@ export function ListTestClient() {
             )}
           </div>
 
-          {/* Right Panel: Shutter + "Same as Last Card" Defaults */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-4">
-            <Button
-              type="button"
-              onClick={() => void captureNow(false)}
-              disabled={capturing || !cameraReady || settingUpGhost || !ghostGate.ok}
-              className="w-full h-12 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 disabled:opacity-40"
-            >
-              {capturing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Capturing HD 5×7…
-                </>
-              ) : settingUpGhost ? (
-                <>
-                  <Lock className="h-4 w-4 mr-2" />
-                  Lock Ghost Guide First
-                </>
-              ) : !ghostGate.ok ? (
-                <>
-                  <Crosshair className="h-4 w-4 mr-2" />
-                  Fit All 4 Corners Inside Ghost
-                </>
-              ) : (
-                <>
-                  <Camera className="h-4 w-4 mr-2" />
-                  Snap {side === 'front' ? 'Front' : 'Back'} (Space / Vol)
-                </>
-              )}
-            </Button>
+            {/* Compact Shutter + Pending Front Bar */}
+            <div className="max-w-md mx-auto space-y-2.5">
+              <Button
+                type="button"
+                onClick={() => void captureNow(false)}
+                disabled={capturing || !cameraReady || settingUpGhost || !ghostGate.ok}
+                className="w-full h-12 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 disabled:opacity-40"
+              >
+                {capturing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Capturing HD 5×7…
+                  </>
+                ) : settingUpGhost ? (
+                  <>
+                    <Lock className="h-4 w-4 mr-2" />
+                    Lock Ghost Guide First
+                  </>
+                ) : !ghostGate.ok ? (
+                  <>
+                    <Crosshair className="h-4 w-4 mr-2" />
+                    Fit All 4 Corners Inside Ghost
+                  </>
+                ) : (
+                  <>
+                    <Camera className="h-4 w-4 mr-2" />
+                    Snap {side === 'front' ? 'Front' : 'Back'} (Space / Vol)
+                  </>
+                )}
+              </Button>
 
-            {pendingFront && (
-              <div className="rounded-xl border border-emerald-500/30 bg-zinc-950 p-2.5 flex items-center gap-3">
-                <img src={pendingFront.url} alt="Pending front" className="w-12 aspect-[5/7] object-cover rounded shrink-0" />
-                <div className="text-xs space-y-0.5 min-w-0 flex-1">
-                  <div className="font-bold text-emerald-300">Front Ready · BQI {pendingFront.bqi}</div>
-                  {pendingFront.centering && (
-                    <div className="text-zinc-400">Est. Centering: {pendingFront.centering.lr}</div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    title="Retake front"
-                    aria-label="Retake front"
-                    onClick={() => {
-                      URL.revokeObjectURL(pendingFront.url);
-                      pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
-                      setPendingFront(null);
-                      setSide('front');
-                    }}
-                    className="h-7 w-7 text-zinc-300 hover:text-white hover:bg-zinc-800"
+              {/* Live Quality Telemetry Bar (underneath the Snap button) */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                {!settingUpGhost && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
+                      ghostGate.ok
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-rose-500/20 text-rose-300'
+                    }`}
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    title="Delete front"
-                    aria-label="Delete front"
-                    onClick={() => {
-                      URL.revokeObjectURL(pendingFront.url);
-                      pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
-                      setPendingFront(null);
-                      setSide('front');
-                    }}
-                    className="h-7 w-7 text-rose-400 hover:text-rose-300 hover:bg-rose-950/50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            )}
+                    <Crosshair className="h-3.5 w-3.5" />
+                    {ghostGate.reason}
+                  </span>
+                )}
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
+                    isLevel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  {tiltDeg ? (isLevel ? 'Level ✓' : `Tilt ${tiltDeg.beta}°/${tiltDeg.gamma}°`) : 'Level Sensor Ready'}
+                </span>
 
-            {/* "Same as last card" defaults */}
-            <div className="space-y-2.5 pt-2 border-t border-zinc-800 text-xs">
-              <div className="font-bold text-zinc-200 uppercase tracking-wider text-[10px]">
-                Same-As-Last-Card Defaults
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
+                    pxPerMm >= 10
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : pxPerMm > 0
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-zinc-900 text-zinc-400'
+                  }`}
+                >
+                  {pxPerMm >= 10
+                    ? `${pxPerMm} px/mm ✓`
+                    : pxPerMm > 0
+                      ? `${pxPerMm} px/mm · Move closer`
+                      : 'Waiting for 5×7 card…'}
+                </span>
+
+                {glareInfo.glare > 0.025 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold bg-amber-500/20 text-amber-300">
+                    <Sun className="h-3.5 w-3.5" />
+                    {glareTiltHint(glareInfo.at)}
+                  </span>
+                )}
+
+                {detectedSleeveHint && (
+                  <span className="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold">
+                    {detectedSleeveHint}
+                  </span>
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <span className="text-zinc-400">Price ($)</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={defaults.price}
-                    onChange={(e) => updateDefaults({ price: e.target.value })}
-                    className="h-8 bg-zinc-950 border-zinc-700 text-white"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <span className="text-zinc-400">Condition</span>
-                  <select
-                    value={defaults.condition}
-                    onChange={(e) => updateDefaults({ condition: e.target.value })}
-                    className="w-full h-8 rounded-md bg-zinc-950 border border-zinc-700 px-2 text-white"
-                  >
-                    {CONDITIONS.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="space-y-1">
-                <span className="text-zinc-400">Bundle Tier</span>
-                <div className="flex gap-1">
-                  {(['none', 'bronze', 'silver'] as const).map((t) => (
-                    <button
-                      key={t}
+
+              {pendingFront && (
+                <div className="rounded-xl border border-emerald-500/30 bg-zinc-900 p-2.5 flex items-center gap-3">
+                  <img src={pendingFront.url} alt="Pending front" className="w-12 aspect-[5/7] object-cover rounded shrink-0" />
+                  <div className="text-xs space-y-0.5 min-w-0 flex-1">
+                    <div className="font-bold text-emerald-300">Front Ready · BQI {pendingFront.bqi}</div>
+                    {pendingFront.centering && (
+                      <div className="text-zinc-400">Est. Centering: {pendingFront.centering.lr}</div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button
                       type="button"
-                      onClick={() => updateDefaults({ tier: t })}
-                      className={`flex-1 h-7 rounded capitalize font-bold border ${
-                        defaults.tier === t
-                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                          : 'bg-zinc-950 text-zinc-300 border-zinc-700'
-                      }`}
+                      size="icon"
+                      variant="ghost"
+                      title="Retake front"
+                      aria-label="Retake front"
+                      onClick={() => {
+                        URL.revokeObjectURL(pendingFront.url);
+                        pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
+                        setPendingFront(null);
+                        setSide('front');
+                      }}
+                      className="h-7 w-7 text-zinc-300 hover:text-white hover:bg-zinc-800"
                     >
-                      {t}
-                    </button>
-                  ))}
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      title="Delete front"
+                      aria-label="Delete front"
+                      onClick={() => {
+                        URL.revokeObjectURL(pendingFront.url);
+                        pendingFront.cornerCrops.forEach((cc) => URL.revokeObjectURL(cc.previewUrl));
+                        setPendingFront(null);
+                        setSide('front');
+                      }}
+                      className="h-7 w-7 text-rose-400 hover:text-rose-300 hover:bg-rose-950/50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              <div className="space-y-1">
-                <span className="text-zinc-400">Set Name (optional)</span>
-                <Input
-                  placeholder="e.g. 2024-25 Panini Prizm"
-                  value={defaults.setName}
-                  onChange={(e) => updateDefaults({ setName: e.target.value })}
-                  className="h-8 bg-zinc-950 border-zinc-700 text-white"
-                />
-              </div>
+              )}
             </div>
           </div>
-        </div>
 
         {/* Captured Studio Cards Queue */}
         {items.length > 0 && (

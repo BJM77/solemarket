@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { getFeaturedProducts, getActiveProducts, getActiveListingCount, getMostViewedProducts } from "@/app/actions/marketplace/products";
+import { getActiveProducts, getActiveListingCount } from "@/app/actions/marketplace/products";
 import { pickJustListed } from "@/lib/home/just-listed";
-import { pickPopularListings } from "@/lib/home/popular-listings";
 import { HOME_RAIL_COUNT, HOME_RAIL_LAST_TILE_CLASS, HOME_RAIL_MOBILE_COUNT } from "@/lib/home/home-rail";
 import HeroModern from "@/components/home/HeroModern";
 import BrandLogos from "@/components/home/BrandLogos";
@@ -26,24 +25,26 @@ export const metadata: Metadata = {
 // Enable ISR with 60 second revalidation for fast homepage loading
 export const revalidate = 60;
 
-async function FeaturedSection() {
-  // 15 most-viewed main-site listings across the catalogue (3 rows of 5 on desktop;
-  // 2 columns × 7 rows on mobile, with the 15th card hidden below md). Prefer items
-  // that are not already in Just Listed, and backfill so the rows stay complete.
-  const [latest, featured, mostViewed] = await Promise.all([getActiveProducts(40), getFeaturedProducts(40), getMostViewedProducts(40)]);
-  const justListed = pickJustListed(latest || []);
-  const products = pickPopularListings(
-    [...(mostViewed || []), ...(featured || []), ...(latest || [])],
-    justListed.map((p: { id: string }) => p.id),
-  );
-  return <TrendingGrid products={products} title="Popular Listings" layout="homeRail" className="bg-background pt-4 md:pt-8 pb-4 md:pb-8 relative overflow-hidden" />;
+function isCardProduct(p: { category?: string; subCategory?: string }) {
+  const cat = `${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
+  return cat.includes('card') || cat.includes('slab') || cat.includes('wax') || cat.includes('pack');
 }
 
-async function NewArrivalsSection() {
-  // 15 newest main-site listings (3 rows of 5 on desktop; 2×7 on mobile).
-  const latest = await getActiveProducts(40);
-  const products = pickJustListed(latest || []);
-  return <TrendingGrid products={products} title="Just Listed" layout="homeRail" priorityCount={5} className="bg-background pt-4 md:pt-8 pb-4 md:pb-8 relative overflow-hidden" />;
+function isShoeProduct(p: { category?: string; subCategory?: string }) {
+  const cat = `${p.category || ''} ${p.subCategory || ''}`.toLowerCase();
+  return cat.includes('shoe') || cat.includes('sneaker') || cat.includes('footwear') || cat.includes('kick');
+}
+
+async function CardsSection() {
+  const latest = await getActiveProducts(80);
+  const cards = pickJustListed((latest || []).filter(isCardProduct));
+  return <TrendingGrid products={cards} hideHeader layout="homeRail" priorityCount={5} className="bg-background pt-2 md:pt-4 pb-4 md:pb-8 relative overflow-hidden" />;
+}
+
+async function ShoesSection() {
+  const latest = await getActiveProducts(80);
+  const shoes = pickJustListed((latest || []).filter(isShoeProduct));
+  return <TrendingGrid products={shoes} hideHeader layout="homeRail" className="bg-background pt-2 md:pt-4 pb-4 md:pb-8 relative overflow-hidden" />;
 }
 
 import TopBannerAd from "@/components/home/TopBannerAd";
@@ -84,11 +85,11 @@ export default async function HomePage() {
       <TopBannerAd />
       <HeroModern listingCount={listingCount} />
       <Suspense fallback={<TrendingSkeleton />}>
-        <NewArrivalsSection />
+        <CardsSection />
       </Suspense>
       <WorthLookupCard compact />
       <Suspense fallback={<TrendingSkeleton />}>
-        <FeaturedSection />
+        <ShoesSection />
       </Suspense>
       <MarketPulseTeaser />
       <BrandLogos />
