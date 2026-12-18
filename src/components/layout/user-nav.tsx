@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { useAdminShowAllViews } from '@/hooks/use-admin-show-all-views';
+import { ResetViewsIconButton } from '@/components/admin/ResetViewsIconButton';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { currentPathAndQuery, withRedirectParam } from '@/lib/auth/sanitize-redirect';
 
@@ -196,12 +197,15 @@ export function UserNav() {
                 <Eye className="mr-3 h-4 w-4 text-primary" />
                 Show All Views
               </label>
-              <Switch
-                id="admin-show-all-views-desktop"
-                checked={showAllViews}
-                onCheckedChange={setShowAllViews}
-                aria-label="Show views on all listings"
-              />
+              <div className="flex items-center gap-1.5">
+                <ResetViewsIconButton />
+                <Switch
+                  id="admin-show-all-views-desktop"
+                  checked={showAllViews}
+                  onCheckedChange={setShowAllViews}
+                  aria-label="Show views on all listings"
+                />
+              </div>
             </div>
             <DropdownMenuSeparator className="my-2" />
           </DropdownMenuGroup>

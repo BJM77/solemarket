@@ -17,6 +17,7 @@ import { Skeleton } from '../ui/skeleton';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { Switch } from '@/components/ui/switch';
 import { useAdminShowAllViews } from '@/hooks/use-admin-show-all-views';
+import { ResetViewsIconButton } from '@/components/admin/ResetViewsIconButton';
 import { useSiteConfig } from '@/providers/SiteConfigProvider';
 import { cn } from "@/lib/utils/ui";
 import { currentPathAndQuery, withRedirectParam } from '@/lib/auth/sanitize-redirect';
@@ -444,12 +445,15 @@ export function MobileNavContent({ setIsOpen }: { setIsOpen: (isOpen: boolean) =
                                             <label htmlFor="admin-show-all-views-mobile" className="text-sm font-bold cursor-pointer">
                                                 Show All Views
                                             </label>
-                                            <Switch
-                                                id="admin-show-all-views-mobile"
-                                                checked={showAllViews}
-                                                onCheckedChange={setShowAllViews}
-                                                aria-label="Show views on all listings"
-                                            />
+                                            <div className="flex items-center gap-2">
+                                                <ResetViewsIconButton />
+                                                <Switch
+                                                    id="admin-show-all-views-mobile"
+                                                    checked={showAllViews}
+                                                    onCheckedChange={setShowAllViews}
+                                                    aria-label="Show views on all listings"
+                                                />
+                                            </div>
                                         </div>
                                     </>
                                 ) : null}
