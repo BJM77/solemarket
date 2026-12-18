@@ -75,7 +75,6 @@ export default async function sitemap({ id: rawId }: { id: number | string }): P
       ['/browse', latestListingDate(main), 0.8],
       ['/shoes', latestListingDate(shoes), 0.9],
       ['/cards', latestListingDate(cards), 0.9],
-      ['/pokemon', latestListingDate(tcg), 0.8],
       ['/multibuy', latestListingDate(main), 0.8],
       ['/perth', latestListingDate(perthPickupListings(main)), 0.7],
     ];

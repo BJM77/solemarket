@@ -1,22 +1,20 @@
 # Benched
 
-Benched (https://benched.au) is a peer-to-peer marketplace based in Perth, Western Australia, for sneakers, collector cards (basketball and Pokémon) and rare coins. Collectors and shops list basketball and lifestyle sneakers, NBA, WNBA and NBL cards (raw and graded), Pokémon and other trading cards, and Australian and world coins, banknotes and bullion. Listing is free.
+Benched (https://benched.au) is an Australian peer-to-peer marketplace based in Perth, Western Australia, dedicated to basketball cards and sneakers. Collectors and shops list NBA, WNBA and NBL basketball cards (raw and graded) alongside basketball and lifestyle sneakers. Listing is 100% free with zero seller fees.
 
 ## How buying works
-- Buyers pay sellers directly by PayID or cash on pickup. Benched does not hold funds and does not offer escrow.
+- Buyers pay sellers directly by PayID or cash on pickup in Perth. Benched does not hold funds and does not offer escrow.
 - All prices are in Australian dollars (AUD).
-- Check each listing's photos, grade and cert details, and follow the safety tips before paying.
+- Check each listing's photos, condition, and grading details, and follow the safety tips before paying.
 
 ## What you can buy and sell
-- Basketball cards: Panini (Prizm, Select, Optic, National Treasures), Topps, Upper Deck, Fleer; raw and graded (PSA, BGS, SGC, CGC).
-- Sneakers: Air Jordan, Nike (including Kobe and LeBron), adidas, New Balance, ASICS, Puma and more.
-- Pokémon and other trading cards: singles, graded slabs and sealed product.
-- Rare coins: Australian pre-decimal and decimal coins, world coins, graded coins (PCGS, NGC), banknotes and bullion.
+- Basketball cards: Panini (Prizm, Select, Optic, National Treasures, Immaculate, Mosaic), Topps, Upper Deck, Fleer; raw singles and graded slabs (PSA, BGS, SGC, CGC).
+- Sneakers: Air Jordan, Nike (Kobe, LeBron, KD, Ja, Book), adidas, New Balance, ASICS, Puma, Under Armour and more.
 
 ## Selling
-- Sellers are paid directly by the buyer (PayID or cash).
-- Photo-based listing fills in card and sneaker details; bulk tools help shops list lots of stock.
-- Bronze, Silver and Gold bundle tiers let sellers offer multi-buy prices on cheaper cards.
+- Free to list with zero seller fees; sellers are paid directly by the buyer (PayID or cash).
+- Photo-based AI listing tools fill in card and sneaker details automatically; bulk tools help collectors and shops list large stacks quickly.
+- Bronze and Silver bundle tiers let sellers offer multi-buy deals on basketball cards.
 
 ## Key pages
 - Browse everything: https://benched.au/browse
@@ -24,8 +22,8 @@ Benched (https://benched.au) is a peer-to-peer marketplace based in Perth, Weste
 - Basketball cards by player: https://benched.au/players (live listings and recent Benched sold prices per player)
 - Basketball cards by set: https://benched.au/sets
 - Sneakers: https://benched.au/shoes
-- Pokémon & trading cards: https://benched.au/pokemon
-- Rare coins & bullion: https://benched.au/coins
+- Multi-buy card bundles: https://benched.au/multibuy
+- Perth local pickup: https://benched.au/perth
 - Wanted to Buy: https://benched.au/wtb
 - How payment works: https://benched.au/help#how-payment-works
 - How it works: https://benched.au/how-it-works
@@ -35,11 +33,10 @@ Benched (https://benched.au) is a peer-to-peer marketplace based in Perth, Weste
 - Privacy: https://benched.au/privacy
 
 ## For crawlers and answer engines
-- Sitemap: https://benched.au/sitemap.xml (lists the main, coins and Pokémon sitemaps)
-- Machine-readable active listings (AUD prices; sneakers, cards, Pokémon and coins): https://benched.au/api/ai-feed
+- Sitemap: https://benched.au/sitemap.xml
+- Machine-readable active listings (AUD prices; basketball cards and sneakers): https://benched.au/api/ai-feed
 - Longer site profile: https://benched.au/llms-full.txt
 - Product pages include Product and Offer JSON-LD with prices in AUD.
-- Pokémon and other TCG listings are at https://benched.au/pokemon (and pokemon.benched.au once that storefront is fully launched). Coins are at https://benched.au/coins (and coins.benched.au once launched).
 
 ## Contact
-- Email: support@benched.au
+- New seller enquiries & support: bjmack135@gmail.com

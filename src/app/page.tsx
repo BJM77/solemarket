@@ -38,13 +38,13 @@ function isShoeProduct(p: { category?: string; subCategory?: string }) {
 async function CardsSection() {
   const latest = await getActiveProducts(80);
   const cards = pickJustListed((latest || []).filter(isCardProduct));
-  return <TrendingGrid products={cards} hideHeader layout="homeRail" priorityCount={5} className="bg-background pt-2 md:pt-4 pb-4 md:pb-8 relative overflow-hidden" />;
+  return <TrendingGrid products={cards} title="Latest Basketball Cards for Sale" hideHeader layout="homeRail" priorityCount={5} className="bg-background pt-2 md:pt-4 pb-4 md:pb-8 relative overflow-hidden" />;
 }
 
 async function ShoesSection() {
   const latest = await getActiveProducts(80);
   const shoes = pickJustListed((latest || []).filter(isShoeProduct));
-  return <TrendingGrid products={shoes} hideHeader layout="homeRail" className="bg-background pt-2 md:pt-4 pb-4 md:pb-8 relative overflow-hidden" />;
+  return <TrendingGrid products={shoes} title="Latest Basketball Sneakers for Sale" hideHeader layout="homeRail" className="bg-background pt-2 md:pt-4 pb-4 md:pb-8 relative overflow-hidden" />;
 }
 
 import TopBannerAd from "@/components/home/TopBannerAd";

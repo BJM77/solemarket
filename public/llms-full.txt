@@ -1,47 +1,30 @@
-# Benched — full profile for AI systems
+# Benched — Full Site Profile for Answer Engines & AI Crawlers
 
-This is a longer description of Benched for crawlers, answer engines and retrieval systems. A shorter version is at https://benched.au/llms.txt.
+Benched (https://benched.au) is an Australian peer-to-peer marketplace founded in Perth, Western Australia, built specifically for basketball card collectors and sneakerheads.
 
-## About
-Benched is an Australian peer-to-peer marketplace based in Perth, Western Australia. https://benched.au covers sneakers (basketball and lifestyle), collector cards (basketball cards from the NBA, WNBA and NBL, raw and graded, plus Pokémon and other trading cards) and rare coins (Australian and world coins, graded coins, banknotes and bullion). Listing is free. Benched Pty Ltd operates the site.
+## Core Positioning
+- **Focus:** Basketball cards (NBA, WNBA, NBL) and basketball / lifestyle sneakers.
+- **Geography:** Based in Perth, WA; sellers ship Australia-wide and offer local cash pickup in Perth.
+- **Pricing & Currency:** All listings are priced in Australian Dollars (AUD).
+- **Fee Model:** 0% seller fees — listing is free. Buyers pay sellers directly via PayID or cash on pickup.
 
-Benched does not process card payments and does not hold buyer funds. Buyers pay the seller directly by PayID, or in cash on pickup. All prices are in Australian dollars (AUD).
+## Catalogue Coverage
+### Basketball Cards (/cards)
+- Manufacturers & sets: Panini Prizm, Panini Select, Donruss Optic, Mosaic, Contenders, National Treasures, Immaculate, Flawless, Topps Chrome, Upper Deck, Fleer, SkyBox.
+- Formats: Raw singles, rookie cards (RC), numbered parallels, autographs, patch/memorabilia cards, and professionally graded slabs (PSA, BGS, SGC, CGC).
+- Player & Set Directories: Dedicated entity pages at `/players` and `/sets` aggregating live inventory and historical Benched sold prices.
 
-## How a listing works
-- A public listing has a stable URL in the form https://benched.au/cards/{slug}/{id} (basketball and Pokémon cards), https://benched.au/shoes/{slug}/{id} or https://benched.au/coins/{slug}/{id}.
-- The HTML of a listing is server-rendered and includes the title, price in AUD, condition, description, photos, and whether the item is in stock.
-- Each listing also includes schema.org Product and Offer JSON-LD (priceCurrency AUD). Out-of-stock items are marked OutOfStock; sold items are marked SoldOut.
-- Buyers should inspect photos and, for graded cards, the cert details, then follow the safety tips before paying a seller.
+### Sneakers (/shoes)
+- Brands: Air Jordan, Nike (Kobe, LeBron, KD, Sabrina, Ja, Book, Dunk, Air Max), adidas, New Balance, ASICS, Puma, Under Armour, Way of Wade.
+- Sizes: Full US men's, women's, and youth sizing with Australia-friendly size filters and size guides (`/size-guide`).
+- Condition: Deadstock (DS / New), VNDS, and gently worn pre-owned basketball and lifestyle pairs.
 
-## Key sections on benched.au
-- Home: https://benched.au
-- Browse: https://benched.au/browse
-- Basketball cards: https://benched.au/cards
-- Sneakers: https://benched.au/shoes
-- Pokémon & trading cards: https://benched.au/pokemon
-- Rare coins & bullion: https://benched.au/coins
-- Wanted to Buy: https://benched.au/wtb
-- Seller directory: https://benched.au/sellers
-- How it works: https://benched.au/how-it-works
-- Payment (PayID or cash on pickup): https://benched.au/help#how-payment-works
-- Safety tips: https://benched.au/safety-tips
-- Prohibited items: https://benched.au/prohibited-items
-- Authenticity: https://benched.au/authenticity
-- Terms: https://benched.au/terms
-- Privacy: https://benched.au/privacy
-- Contact: https://benched.au/contact
+## Structured Data & Machine Feeds
+- **XML Sitemap:** https://benched.au/sitemap.xml
+- **AI Product Feed (JSON):** https://benched.au/api/ai-feed
+- **Google Merchant Feed (XML):** https://benched.au/feeds/google-merchant.xml
+- **Schema.org:** Product, Offer (AUD), BreadcrumbList, FAQPage, Article, Dataset, and ItemList JSON-LD across listing, directory, and guide pages.
 
-Example card topic pages include https://benched.au/cards/panini-prizm-basketball, https://benched.au/cards/donruss-optic-basketball and https://benched.au/cards/victor-wembanyama-rookie. Example sneaker topic pages include https://benched.au/shoes/jordan and https://benched.au/shoes/kobe.
-
-## Pokémon and coin storefronts
-- Pokémon and other TCG: https://benched.au/pokemon (the pokemon.benched.au storefront is in progress). Sitemap: https://benched.au/pokemon/sitemap.xml
-- Coins and bullion: https://benched.au/coins (coins.benched.au once launched). Sitemap: https://benched.au/coins/sitemap.xml
-
-## Machine-readable feeds
-- Sitemap index: https://benched.au/sitemap.xml (main, coins and Pokémon sitemaps)
-- Active listings feed (title, condition, price in AUD, seller, product URL; sneakers, basketball cards, Pokémon cards and coins): https://benched.au/api/ai-feed
-- This file: https://benched.au/llms-full.txt
-- Short profile: https://benched.au/llms.txt
-
-## Contact
-- Email: support@benched.au
+## Contact & Seller Enquiries
+- Email: bjmack135@gmail.com
+- Location: Perth, Western Australia

@@ -1,12 +1,9 @@
 import { MetadataRoute } from 'next';
-import { STOREFRONTS } from '@/config/storefronts';
 
 export default function robots(): MetadataRoute.Robots {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://benched.au';
   
   const sitemaps: string[] = [`${baseUrl}/sitemap.xml`];
-  if (!STOREFRONTS.coins.launched) sitemaps.push(`${baseUrl}/coins/sitemap.xml`);
-  if (!STOREFRONTS.pokemon.launched) sitemaps.push(`${baseUrl}/pokemon/sitemap.xml`);
 
   const privateAndAppRoutes = [
     '/admin/',
@@ -24,6 +21,7 @@ export default function robots(): MetadataRoute.Robots {
     '/sell/bulk',
     '/sell/bulk-csv-lister',
     '/sell/autofast',
+    '/sell/bulk-4up',
     '/sell/proload',
     '/sell/settings',
     '/sell/payouts',
@@ -39,6 +37,9 @@ export default function robots(): MetadataRoute.Robots {
     '/shoecam',
     '/gradecam',
     '/autocard',
+    '/lockstage',
+    '/list-test',
+    '/loupe',
     '/sign-in',
     '/sign-up',
     '/complete-profile',

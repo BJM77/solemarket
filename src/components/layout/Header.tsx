@@ -8,7 +8,7 @@ import { MobileNav } from './mobile-nav';
 import HeaderActions from './HeaderActions';
 import { Suspense, useEffect, useState } from 'react';
 import { MainNavLinks } from './MainNavLinks';
-import { Search } from 'lucide-react';
+import { Mail, Search, Wrench, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { useMobileNav } from '@/context/MobileNavContext';
 import { MarketTicker } from '../home/MarketTicker';
@@ -20,6 +20,7 @@ import { RecentlyViewedStrip } from '../search/RecentlyViewedStrip';
 
 export default function Header() {
   const [isClient, setIsClient] = useState(false);
+  const [showConstructionModal, setShowConstructionModal] = useState(false);
   const pathname = usePathname();
   const { isPinned } = useMobileNav();
 
@@ -40,10 +41,90 @@ export default function Header() {
 
   return (
     <>
+      <div className="w-full bg-amber-500 text-slate-950 text-center py-1 px-3 text-[11px] sm:text-xs font-bold tracking-wide">
+        <button
+          type="button"
+          onClick={() => setShowConstructionModal(true)}
+          className="inline-flex items-center gap-1.5 underline-offset-2 hover:underline cursor-pointer"
+        >
+          <Wrench className="h-3 w-3 shrink-0" />
+          <span>Site Under Construction — New Seller Enquiries &amp; Contact</span>
+        </button>
+      </div>
+
+      {showConstructionModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowConstructionModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-background text-foreground p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <Wrench className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-black tracking-tight">Site Under Construction</h2>
+                  <p className="text-xs text-muted-foreground">Benched · Basketball Cards &amp; Sneakers</p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                onClick={() => setShowConstructionModal(false)}
+                aria-label="Close"
+                className="h-8 w-8"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              We&apos;re putting the finishing touches on Benched. Interested in selling your basketball cards or sneakers with zero seller fees? Get in touch with us directly:
+            </p>
+
+            <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-2 text-sm">
+              <div className="font-bold text-foreground">New Seller Enquiries</div>
+              <a
+                href="mailto:bjmack135@gmail.com?subject=Benched%20New%20Seller%20Enquiry"
+                className="inline-flex items-center gap-2 font-bold text-primary hover:underline break-all"
+              >
+                <Mail className="h-4 w-4 shrink-0" />
+                bjmack135@gmail.com
+              </a>
+              <p className="text-xs text-muted-foreground">
+                Perth, WA · Australia-wide shipping &amp; local pickup
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowConstructionModal(false)}
+              >
+                Close
+              </Button>
+              <Button type="button" size="sm" asChild>
+                <a href="mailto:bjmack135@gmail.com?subject=Benched%20New%20Seller%20Enquiry">
+                  <Mail className="h-3.5 w-3.5 mr-1.5" />
+                  Email Us
+                </a>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <header
         className={cn(
           "flex items-center justify-between sticky top-0 z-40 bg-background/95 shadow-sm backdrop-blur-md transition-all duration-300 border-b border-border",
-          isCompactHeader ? "px-3 py-1" : "px-6 py-4"
+          isCompactHeader ? "px-3 py-1" : "px-4 py-2.5 md:px-6 md:py-4"
         )}
       >
         <div className="max-w-[1440px] w-full mx-auto flex items-center justify-between gap-2 lg:gap-8">
@@ -56,8 +137,8 @@ export default function Header() {
                   isCompactHeader
                     ? "h-7 md:h-7 lg:h-8"
                     : isHome
-                      ? "h-[72px] md:h-[72px] lg:h-[84px] max-w-[42vw] md:max-w-none"
-                      : "h-[60px] md:h-12 lg:h-14"
+                      ? "h-[54px] md:h-[72px] lg:h-[84px] max-w-[42vw] md:max-w-none"
+                      : "h-[45px] md:h-12 lg:h-14"
                 )}
                 priority
               />
