@@ -14,6 +14,7 @@ import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
 import { browseShoesDescription } from '@/lib/seo/page-descriptions';
 import { MySizeBar } from '@/components/shoes/MySizeBar';
+import { SizeDropNotice } from '@/components/shoes/SizeDropNotice';
 
 const SNEAKER_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Sneakers');
 
@@ -100,6 +101,7 @@ export default async function ShoesBrowsePage({
         listings={initialProductsData?.products ?? []}
       />
       <Suspense fallback={null}>
+        <SizeDropNotice />
         <MySizeBar />
       </Suspense>
       <Suspense fallback={

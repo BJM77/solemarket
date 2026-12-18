@@ -48,7 +48,6 @@ async function NewArrivalsSection() {
 
 import TopBannerAd from "@/components/home/TopBannerAd";
 import { MarketPulseTeaser } from "@/components/home/MarketPulseTeaser";
-import { SizeDropNotice } from "@/components/shoes/SizeDropNotice";
 import { WorthLookupCard } from "@/components/research/WorthLookupCard";
 
 function TrendingSkeleton() {
@@ -84,7 +83,6 @@ export default async function HomePage() {
     <main>
       <TopBannerAd />
       <HeroModern listingCount={listingCount} />
-      <SizeDropNotice />
       <Suspense fallback={<TrendingSkeleton />}>
         <NewArrivalsSection />
       </Suspense>
