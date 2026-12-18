@@ -48,8 +48,8 @@ export interface DetectMultiOptions {
   maxAnalysisEdge?: number;
 }
 
-const DEFAULT_MIN_AREA = 0.025;
-const DEFAULT_MAX_AREA = 0.48;
+const DEFAULT_MIN_AREA = 0.03;
+const DEFAULT_MAX_AREA = 0.88;
 const ASPECT_MIN = 0.53;
 const ASPECT_MAX = 0.89;
 const TARGET_ASPECT = 63 / 88; // ~0.716
@@ -141,58 +141,65 @@ function buildForegroundMask(
   h: number,
   bg: Background,
   mat?: CalibratedMatColor | null,
-  threshold = 34
+  threshold = 26
 ): Uint8Array {
   const mask = new Uint8Array(w * h);
   if (mat && mat.maskMode === 'colorDistance') {
     const cmap = colourDistanceMap(rgba, w, h, mat);
-    const thr = mat.threshold ? Math.max(22, Math.min(65, Math.round(mat.threshold * 1.2))) : threshold;
+    const thr = mat.threshold ? Math.max(20, Math.min(60, Math.round(mat.threshold * 1.15))) : threshold;
     for (let i = 0; i < mask.length; i++) mask[i] = cmap[i] > thr ? 1 : 0;
-    return mask;
+  } else {
+    const bgLuma = bg === 'white' ? 235 : bg === 'black' ? 25 : borderMedianLuma(gray, w, h);
+    const isLightBg = bg === 'white' || (bg === 'auto' && bgLuma >= 128);
+    for (let i = 0; i < mask.length; i++) {
+      const diff = isLightBg ? bgLuma - gray[i] : gray[i] - bgLuma;
+      mask[i] = Math.abs(gray[i] - bgLuma) > threshold || diff > threshold * 0.8 ? 1 : 0;
+    }
   }
 
-  const bgLuma = bg === 'white' ? 235 : bg === 'black' ? 25 : borderMedianLuma(gray, w, h);
-  const isLightBg = bg === 'white' || (bg === 'auto' && bgLuma >= 128);
-  for (let i = 0; i < mask.length; i++) {
-    const diff = isLightBg ? bgLuma - gray[i] : gray[i] - bgLuma;
-    mask[i] = Math.abs(gray[i] - bgLuma) > threshold || diff > threshold * 0.85 ? 1 : 0;
+  // Also include strong edge gradients so dark-border cards (e.g. Origins / Noir on a dark mat)
+  // keep their outer card/sleeve perimeter connected to the artwork.
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const i = row + x;
+      if (mask[i]) continue;
+      const gx = Math.abs(gray[i + 1] - gray[i - 1]);
+      const gy = Math.abs(gray[i + w] - gray[i - w]);
+      if (gx + gy > 32) mask[i] = 1;
+    }
   }
   return mask;
 }
 
-/** Single 3x3 morphological open (erode then dilate) to break thin shadow bridges between adjacent cards. */
-function morphOpen3x3(mask: Uint8Array, w: number, h: number): Uint8Array {
-  const eroded = new Uint8Array(w * h);
+function dilate3x3(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
   for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
     for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x;
-      if (
-        mask[i] &&
-        mask[i - 1] &&
-        mask[i + 1] &&
-        mask[i - w] &&
-        mask[i + w]
-      ) {
-        eroded[i] = 1;
-      }
+      const i = row + x;
+      if (mask[i] || mask[i - 1] || mask[i + 1] || mask[i - w] || mask[i + w]) out[i] = 1;
     }
   }
-  const dilated = new Uint8Array(w * h);
+  return out;
+}
+
+function erode3x3(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
   for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
     for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x;
-      if (
-        eroded[i] ||
-        eroded[i - 1] ||
-        eroded[i + 1] ||
-        eroded[i - w] ||
-        eroded[i + w]
-      ) {
-        dilated[i] = 1;
-      }
+      const i = row + x;
+      if (mask[i] && mask[i - 1] && mask[i + 1] && mask[i - w] && mask[i + w]) out[i] = 1;
     }
   }
-  return dilated;
+  return out;
+}
+
+/** Close dark interior artwork gaps (2x dilate -> 2x erode) then open 1x to separate adjacent cards. */
+function cleanCardMask(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const closed = erode3x3(erode3x3(dilate3x3(dilate3x3(mask, w, h), w, h), w, h), w, h);
+  return dilate3x3(erode3x3(closed, w, h), w, h);
 }
 
 interface RawCandidate {
@@ -207,7 +214,7 @@ function extractCandidateQuadsFromMask(
   minPixels: number,
   maxPixels: number
 ): RawCandidate[] {
-  const mask = morphOpen3x3(rawMask, w, h);
+  const mask = cleanCardMask(rawMask, w, h);
   const label = new Int32Array(w * h);
   const stack = new Int32Array(w * h);
   const candidates: RawCandidate[] = [];
