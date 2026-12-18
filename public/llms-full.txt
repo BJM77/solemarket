@@ -26,5 +26,5 @@ Benched (https://benched.au) is an Australian peer-to-peer marketplace founded i
 - **Schema.org:** Product, Offer (AUD), BreadcrumbList, FAQPage, Article, Dataset, and ItemList JSON-LD across listing, directory, and guide pages.
 
 ## Contact & Seller Enquiries
-- Email: bjmack135@gmail.com
+- Email: support@benched.au
 - Location: Perth, Western Australia

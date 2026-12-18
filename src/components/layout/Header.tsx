@@ -84,17 +84,17 @@ export default function Header() {
             </div>
 
             <p className="text-sm text-muted-foreground leading-relaxed">
-              We&apos;re putting the finishing touches on Benched. Interested in selling your basketball cards or sneakers with zero seller fees? Get in touch with us directly:
+              We&apos;re putting the finishing touches on Benched. Interested in selling your basketball cards or sneakers with zero seller fees? We are also actively looking for <strong className="text-foreground">financial and non-financial partners</strong> to help grow the platform across Australia.
             </p>
 
             <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-2 text-sm">
-              <div className="font-bold text-foreground">New Seller Enquiries</div>
+              <div className="font-bold text-foreground">New Seller &amp; Partnership Enquiries</div>
               <a
-                href="mailto:bjmack135@gmail.com?subject=Benched%20New%20Seller%20Enquiry"
+                href="mailto:support@benched.au?subject=Benched%20Enquiry%20(Seller%20%2F%20Partner)"
                 className="inline-flex items-center gap-2 font-bold text-primary hover:underline break-all"
               >
                 <Mail className="h-4 w-4 shrink-0" />
-                bjmack135@gmail.com
+                support@benched.au
               </a>
               <p className="text-xs text-muted-foreground">
                 Perth, WA · Australia-wide shipping &amp; local pickup
@@ -111,7 +111,7 @@ export default function Header() {
                 Close
               </Button>
               <Button type="button" size="sm" asChild>
-                <a href="mailto:bjmack135@gmail.com?subject=Benched%20New%20Seller%20Enquiry">
+                <a href="mailto:support@benched.au?subject=Benched%20Enquiry%20(Seller%20%2F%20Partner)">
                   <Mail className="h-3.5 w-3.5 mr-1.5" />
                   Email Us
                 </a>
