@@ -7,12 +7,16 @@ import type { CardQuality } from './perspective-metrics';
 import { pairFrontsAndBacks, type PairingResult } from './quad-matching';
 import { clearAllGradeCamSessions, saveSession } from './pairing-store';
 
-export type SessionPhase = 'fronts' | 'flip-prompt' | 'backs' | 'review';
+export type CardRotationDeg = 0 | 90 | 180 | 270;
+export type RetakeTarget = 'front' | 'back' | 'both';
+export type SessionPhase = 'fronts' | 'flip-prompt' | 'backs' | 'review' | 'retake-single';
 
 export interface CapturedCardSide {
   index: number;
   quad: Quad;
   angleDeg: number;
+  /** Reversible user rotation (0 | 90 | 180 | 270), baked into JPEG only once at upload/AI time. */
+  rotationDeg: CardRotationDeg;
   quality: CardQuality;
   blob: Blob;
   previewUrl: string;
@@ -97,6 +101,9 @@ export async function replaceBackForFront(
     confidence: [],
     unmatchedBacks: [],
     unmatchedFronts: session.fronts.map((_, i) => i),
+    usedRelativeNormalization: false,
+    centroidShiftFraction: 0,
+    cameraShifted: false,
   };
 
   const existingBackIdx = pairing.frontToBack[frontIndex];
@@ -122,6 +129,7 @@ export async function replaceBackForFront(
     backs,
     phase: 'review',
     pairing: {
+      ...pairing,
       backToFront,
       frontToBack,
       confidence,
@@ -131,6 +139,80 @@ export async function replaceBackForFront(
   };
   await saveSession(next);
   return next;
+}
+
+/** Replace a single front card in place without disturbing existing pairings. */
+export async function replaceFrontForIndex(
+  session: MultiCardSession,
+  frontIndex: number,
+  newFront: Omit<CapturedCardSide, 'index'>
+): Promise<MultiCardSession> {
+  if (frontIndex < 0 || frontIndex >= session.fronts.length) return session;
+  const fronts = [...session.fronts];
+  URL.revokeObjectURL(fronts[frontIndex].previewUrl);
+  fronts[frontIndex] = { ...newFront, index: frontIndex };
+  const next: MultiCardSession = {
+    ...session,
+    fronts,
+    phase: 'review',
+  };
+  await saveSession(next);
+  return next;
+}
+
+/** Cycle reversible rotation (0 -> 90 -> 180 -> 270 -> 0) without re-encoding the canonical Blob. */
+export async function rotateCapturedSide(
+  session: MultiCardSession,
+  side: 'front' | 'back',
+  index: number
+): Promise<MultiCardSession> {
+  const nextDeg = (cur: CardRotationDeg): CardRotationDeg =>
+    (((cur + 90) % 360) as CardRotationDeg);
+
+  const next: MultiCardSession =
+    side === 'front'
+      ? {
+          ...session,
+          fronts: session.fronts.map((f, i) =>
+            i === index ? { ...f, rotationDeg: nextDeg(f.rotationDeg ?? 0) } : f
+          ),
+        }
+      : {
+          ...session,
+          backs: session.backs.map((b, i) =>
+            i === index ? { ...b, rotationDeg: nextDeg(b.rotationDeg ?? 0) } : b
+          ),
+        };
+  await saveSession(next);
+  return next;
+}
+
+/** Bake rotationDeg into a JPEG Blob once at upload/AI time (no-op when 0°). */
+export async function rotateBlobIfNeeded(blob: Blob, rotationDeg: CardRotationDeg): Promise<Blob> {
+  if (!rotationDeg) return blob;
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('Could not decode card image for rotation.'));
+      img.src = url;
+    });
+    const swap = rotationDeg === 90 || rotationDeg === 270;
+    const c = document.createElement('canvas');
+    c.width = swap ? img.naturalHeight : img.naturalWidth;
+    c.height = swap ? img.naturalWidth : img.naturalHeight;
+    const ctx = c.getContext('2d');
+    if (!ctx) return blob;
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate((rotationDeg * Math.PI) / 180);
+    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+    return await new Promise<Blob>((resolve) =>
+      c.toBlob((b) => resolve(b ?? blob), 'image/jpeg', 0.92)
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Manual pairing override: assign `backIndex` to `frontIndex` (or `-1` to unassign). */
@@ -160,6 +242,7 @@ export async function setManualPairing(
   const next: MultiCardSession = {
     ...session,
     pairing: {
+      ...session.pairing,
       backToFront,
       frontToBack,
       confidence,

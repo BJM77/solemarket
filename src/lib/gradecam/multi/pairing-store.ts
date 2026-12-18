@@ -15,6 +15,7 @@ interface StoredSideMeta {
   index: number;
   quad: CapturedCardSide['quad'];
   angleDeg: number;
+  rotationDeg?: CapturedCardSide['rotationDeg'];
   quality: CapturedCardSide['quality'];
 }
 
@@ -80,16 +81,18 @@ export async function saveSession(session: MultiCardSession): Promise<void> {
         frameWidth: session.frameWidth,
         frameHeight: session.frameHeight,
         pairing: session.pairing,
-        fronts: session.fronts.map(({ index, quad, angleDeg, quality }) => ({
+        fronts: session.fronts.map(({ index, quad, angleDeg, rotationDeg, quality }) => ({
           index,
           quad,
           angleDeg,
+          rotationDeg,
           quality,
         })),
-        backs: session.backs.map(({ index, quad, angleDeg, quality }) => ({
+        backs: session.backs.map(({ index, quad, angleDeg, rotationDeg, quality }) => ({
           index,
           quad,
           angleDeg,
+          rotationDeg,
           quality,
         })),
       };
@@ -113,14 +116,14 @@ async function hydrateRecord(db: IDBDatabase, rec: StoredSessionRecord): Promise
   for (const f of rec.fronts) {
     const blob = await getBlob(`${rec.id}:front:${f.index}`);
     if (!blob) return null;
-    fronts.push({ ...f, blob, previewUrl: URL.createObjectURL(blob) });
+    fronts.push({ ...f, rotationDeg: f.rotationDeg ?? 0, blob, previewUrl: URL.createObjectURL(blob) });
   }
 
   const backs: CapturedCardSide[] = [];
   for (const b of rec.backs) {
     const blob = await getBlob(`${rec.id}:back:${b.index}`);
     if (!blob) return null;
-    backs.push({ ...b, blob, previewUrl: URL.createObjectURL(blob) });
+    backs.push({ ...b, rotationDeg: b.rotationDeg ?? 0, blob, previewUrl: URL.createObjectURL(blob) });
   }
 
   return {

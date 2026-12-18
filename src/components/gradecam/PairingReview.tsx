@@ -1,53 +1,66 @@
 'use client';
 
-import { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
-  ImagePlus,
   Loader2,
   RotateCcw,
+  RotateCw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { QUALITY_DISCLAIMER } from '@/lib/gradecam/quality-score';
-import { detectCardsInRgba } from '@/lib/gradecam/multi/detect-multi';
-import { assessAndRectifyCard } from '@/lib/gradecam/multi/perspective-metrics';
 import {
-  replaceBackForFront,
+  rotateCapturedSide,
   setManualPairing,
   type MultiCardSession,
+  type RetakeTarget,
 } from '@/lib/gradecam/multi/session';
+
+export interface GradeCamBatchDefaults {
+  price: string;
+  tier: 'none' | 'bronze' | 'silver';
+  condition: string;
+}
 
 interface Props {
   session: MultiCardSession;
   saving: boolean;
+  batchDefaults: GradeCamBatchDefaults;
+  onBatchDefaultsChange: (next: GradeCamBatchDefaults) => void;
   onSessionChange: (next: MultiCardSession) => void;
+  onStartRetakeSingle: (frontIdx: number, target: RetakeTarget) => void;
   onRetakeAllBacks: () => void;
   onResetAll: () => void;
   onCreateDrafts: () => void;
 }
 
+const CONDITIONS = ['Near Mint', 'Lightly Played', 'Moderately Played', 'Damaged'] as const;
+
 export function PairingReview({
   session,
   saving,
+  batchDefaults,
+  onBatchDefaultsChange,
   onSessionChange,
+  onStartRetakeSingle,
   onRetakeAllBacks,
   onResetAll,
   onCreateDrafts,
 }: Props) {
-  const singleBackInputRef = useRef<HTMLInputElement | null>(null);
-  const [retakeTargetFront, setRetakeTargetFront] = useState<number | null>(null);
-  const [replacingFront, setReplacingFront] = useState<number | null>(null);
-
   const pairing = session.pairing ?? {
     backToFront: [],
     frontToBack: new Array(session.fronts.length).fill(-1),
     confidence: [],
     unmatchedBacks: [],
     unmatchedFronts: session.fronts.map((_, i) => i),
+    usedRelativeNormalization: false,
+    centroidShiftFraction: 0,
+    cameraShifted: false,
   };
 
   const pairs = pairing.frontToBack.map((backIdx, frontIdx) => ({
@@ -65,73 +78,16 @@ export function PairingReview({
     onSessionChange(next);
   };
 
-  const triggerSingleBackReplace = (frontIdx: number) => {
-    setRetakeTargetFront(frontIdx);
-    singleBackInputRef.current?.click();
-  };
-
-  const handleSingleBackFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    const frontIdx = retakeTargetFront;
-    if (!file || frontIdx === null) return;
-
-    setReplacingFront(frontIdx);
-    const url = URL.createObjectURL(file);
-    try {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('Could not load replacement back image.'));
-        img.src = url;
-      });
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0);
-      const imageData = ctx.getImageData(0, 0, c.width, c.height);
-
-      // Detect and rectify the card in the replacement shot (or use full 5:7 center crop fallback)
-      const detected = detectCardsInRgba(imageData.data, c.width, c.height, { minArea: 0.04, maxArea: 0.96 });
-      const targetQuad =
-        detected[0]?.quad ?? [
-          { x: c.width * 0.08, y: c.height * 0.08 },
-          { x: c.width * 0.92, y: c.height * 0.08 },
-          { x: c.width * 0.92, y: c.height * 0.92 },
-          { x: c.width * 0.08, y: c.height * 0.92 },
-        ];
-      const assessed = await assessAndRectifyCard(imageData, targetQuad, frontIdx);
-      const next = await replaceBackForFront(session, frontIdx, {
-        quad: session.fronts[frontIdx].quad,
-        angleDeg: detected[0]?.angleDeg ?? 0,
-        quality: assessed.quality,
-        blob: assessed.blob,
-        previewUrl: URL.createObjectURL(assessed.blob),
-      });
-      onSessionChange(next);
-    } finally {
-      URL.revokeObjectURL(url);
-      setReplacingFront(null);
-      setRetakeTargetFront(null);
-    }
+  const handleRotate = async (side: 'front' | 'back', index: number) => {
+    const next = await rotateCapturedSide(session, side, index);
+    onSessionChange(next);
   };
 
   return (
     <div className="space-y-5">
-      <input
-        ref={singleBackInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={handleSingleBackFile}
-        className="hidden"
-      />
-
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold text-white">
               Step 3 of 3 — Review Spatial Pairs ({pairedCount}/{session.fronts.length} paired)
             </h2>
@@ -160,12 +116,22 @@ export function PairingReview({
         </Button>
       </div>
 
+      {/* Camera-shift warning even when relative-layout normalization succeeded */}
+      {pairing.cameraShifted && allPaired && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 flex items-center gap-2 text-xs text-amber-200">
+          <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+          <span>
+            Camera shifted between Fronts and Backs ({Math.round(pairing.centroidShiftFraction * 100)}% pan) — relative layout matched all cards, please glance over each pair below.
+          </span>
+        </div>
+      )}
+
       {!allPaired && (
         <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
             <span>
-              Some cards moved during flipping or weren&apos;t detected. Pick a back from the dropdown on any card, retake a single back, or retake all backs.
+              Some cards moved during flipping or weren&apos;t detected. Use the Pair dropdown to swap any back, retake a single card, or retake all backs.
             </span>
           </div>
           <Button
@@ -229,12 +195,23 @@ export function PairingReview({
                       <img
                         src={front.previewUrl}
                         alt={`Card ${frontIdx + 1} Front`}
-                        className="w-full h-full object-cover"
+                        style={front.rotationDeg ? { transform: `rotate(${front.rotationDeg}deg)` } : undefined}
+                        className="w-full h-full object-cover transition-transform duration-200"
                       />
                     )}
                     <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-emerald-300">
                       Front #{frontIdx + 1}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleRotate('front', frontIdx)}
+                      disabled={saving}
+                      title="Rotate front 90°"
+                      aria-label={`Rotate card ${frontIdx + 1} front 90 degrees`}
+                      className="absolute top-1.5 right-1.5 p-1 rounded bg-black/75 text-white hover:bg-black"
+                    >
+                      <RotateCw className="h-3 w-3" />
+                    </button>
                   </div>
 
                   <div className="relative aspect-[5/7] rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800">
@@ -243,14 +220,25 @@ export function PairingReview({
                         <img
                           src={back.previewUrl}
                           alt={`Card ${frontIdx + 1} Back`}
-                          className="w-full h-full object-cover"
+                          style={back.rotationDeg ? { transform: `rotate(${back.rotationDeg}deg)` } : undefined}
+                          className="w-full h-full object-cover transition-transform duration-200"
                         />
                         <span className="absolute top-1.5 left-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-sky-300">
                           Back #{backIdx + 1}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRotate('back', backIdx)}
+                          disabled={saving}
+                          title="Rotate back 90°"
+                          aria-label={`Rotate card ${frontIdx + 1} back 90 degrees`}
+                          className="absolute top-1.5 right-1.5 p-1 rounded bg-black/75 text-white hover:bg-black"
+                        >
+                          <RotateCw className="h-3 w-3" />
+                        </button>
                         {confidence < 0.72 && (
                           <span className="absolute bottom-1.5 left-1.5 right-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-center">
-                            Verify match ({Math.round(confidence * 100)}%)
+                            Swap if wrong ({Math.round(confidence * 100)}%)
                           </span>
                         )}
                       </>
@@ -261,9 +249,10 @@ export function PairingReview({
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => triggerSingleBackReplace(frontIdx)}
+                          onClick={() => onStartRetakeSingle(frontIdx, 'back')}
                           className="h-7 text-[11px] border-zinc-700 bg-zinc-900 text-zinc-200"
                         >
+                          <Camera className="h-3 w-3 mr-1" />
                           Snap Back
                         </Button>
                       </div>
@@ -297,28 +286,105 @@ export function PairingReview({
                   </select>
                 </label>
 
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={saving || replacingFront === frontIdx}
-                  onClick={() => triggerSingleBackReplace(frontIdx)}
-                  className="h-7 px-2 text-xs text-zinc-300 hover:text-white hover:bg-zinc-800"
-                >
-                  {replacingFront === frontIdx ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                  ) : (
-                    <ImagePlus className="h-3.5 w-3.5 mr-1" />
-                  )}
-                  Retake back
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={saving}
+                    onClick={() => onStartRetakeSingle(frontIdx, 'front')}
+                    className="h-7 px-2 text-[11px] text-zinc-400 hover:text-white hover:bg-zinc-800"
+                  >
+                    Retake front
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={saving}
+                    onClick={() => onStartRetakeSingle(frontIdx, 'back')}
+                    className="h-7 px-2 text-[11px] text-zinc-200 hover:text-white hover:bg-zinc-800"
+                  >
+                    <Camera className="h-3 w-3 mr-1" />
+                    Retake back
+                  </Button>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 pt-2">
+      {/* Batch Price / Bundle Tier / Condition Defaults */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/90 p-3.5 space-y-3">
+        <div className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
+          Batch Listing Defaults (Applied to all {session.fronts.length} drafts)
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="space-y-1">
+            <label htmlFor="gc-batch-price" className="text-zinc-400 font-medium">
+              Price per card (AUD $)
+            </label>
+            <Input
+              id="gc-batch-price"
+              type="number"
+              min={0}
+              step="0.5"
+              placeholder="e.g. 5 (optional)"
+              value={batchDefaults.price}
+              onChange={(e) =>
+                onBatchDefaultsChange({ ...batchDefaults, price: e.target.value })
+              }
+              disabled={saving}
+              className="h-8 bg-zinc-950 border-zinc-700 text-white"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-zinc-400 font-medium block">Bundle Tier</span>
+            <div className="flex items-center gap-1">
+              {(['none', 'bronze', 'silver'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => onBatchDefaultsChange({ ...batchDefaults, tier: t })}
+                  className={`flex-1 h-8 rounded-md text-xs font-bold capitalize border transition-colors ${
+                    batchDefaults.tier === t
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                      : 'bg-zinc-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="gc-batch-cond" className="text-zinc-400 font-medium">
+              Condition
+            </label>
+            <select
+              id="gc-batch-cond"
+              value={batchDefaults.condition}
+              onChange={(e) =>
+                onBatchDefaultsChange({ ...batchDefaults, condition: e.target.value })
+              }
+              disabled={saving}
+              className="w-full h-8 rounded-md border border-zinc-700 bg-zinc-950 px-2 text-xs text-white"
+            >
+              {CONDITIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 pt-1">
         <Button
           type="button"
           variant="outline"

@@ -3,29 +3,50 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, ImagePlus, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, Pipette, RotateCcw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/firebase';
-import { createCardDraft } from '@/lib/bulk/process-card';
-import { loadCalibratedMat } from '@/lib/autocard/mat-calibration';
-import { detectCardsInRgba, type DetectedCard } from '@/lib/gradecam/multi/detect-multi';
+import { createCardDraft, type BulkDefaults } from '@/lib/bulk/process-card';
+import {
+  loadCalibratedMat,
+  sampleEmptyMatFromRgba,
+  saveCalibratedMat,
+} from '@/lib/autocard/mat-calibration';
+import { detectCardsInRgba, quadCenter, type DetectedCard } from '@/lib/gradecam/multi/detect-multi';
 import { assessAndRectifyCard } from '@/lib/gradecam/multi/perspective-metrics';
+import { grabStillWithSettle } from '@/lib/gradecam/multi/capture-still';
 import { loadLatestSession } from '@/lib/gradecam/multi/pairing-store';
 import {
   commitBacks,
   commitFronts,
   createSession,
   discardSession,
+  replaceBackForFront,
+  replaceFrontForIndex,
   revokeSessionUrls,
+  rotateBlobIfNeeded,
+  rotateCapturedSide,
   type CapturedCardSide,
   type MultiCardSession,
+  type RetakeTarget,
 } from '@/lib/gradecam/multi/session';
 import DraftReviewGrid from '@/components/bulk/DraftReviewGrid';
 import { MultiCardStage } from './MultiCardStage';
 import { FlipGuide } from './FlipGuide';
-import { PairingReview } from './PairingReview';
+import { PairingReview, type GradeCamBatchDefaults } from './PairingReview';
+
+function pickCentermostCard(cards: DetectedCard[], fw: number, fh: number): DetectedCard | null {
+  if (cards.length === 0) return null;
+  const cx = fw / 2;
+  const cy = fh / 2;
+  return [...cards].sort((a, b) => {
+    const ca = quadCenter(a.quad);
+    const cb = quadCenter(b.quad);
+    return Math.hypot(ca.x - cx, ca.y - cy) - Math.hypot(cb.x - cx, cb.y - cy);
+  })[0];
+}
 
 export function MultiCardCapture() {
   const { user } = useUser();
@@ -33,6 +54,7 @@ export function MultiCardCapture() {
   const { toast } = useToast();
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const [cards, setCards] = useState<DetectedCard[]>([]);
@@ -41,20 +63,25 @@ export function MultiCardCapture() {
   const sessionRef = useRef<MultiCardSession | null>(null);
   sessionRef.current = session;
 
+  const [retakeState, setRetakeState] = useState<{ frontIdx: number; target: RetakeTarget } | null>(
+    null
+  );
   const [recoveredSession, setRecoveredSession] = useState<MultiCardSession | null>(null);
   const [capturing, setCapturing] = useState(false);
   const [savingDrafts, setSavingDrafts] = useState(false);
   const [createdDraftIds, setCreatedDraftIds] = useState<string[]>([]);
   const [reviewingDrafts, setReviewingDrafts] = useState(false);
+  const [batchDefaults, setBatchDefaults] = useState<GradeCamBatchDefaults>({
+    price: '',
+    tier: 'none',
+    condition: 'Near Mint',
+  });
 
-  // Restore any interrupted IndexedDB session on mount
   useEffect(() => {
     let alive = true;
     void loadLatestSession().then((saved) => {
       if (!alive || !saved) return;
-      if (saved.fronts.length > 0) {
-        setRecoveredSession(saved);
-      }
+      if (saved.fronts.length > 0) setRecoveredSession(saved);
     });
     return () => {
       alive = false;
@@ -63,12 +90,44 @@ export function MultiCardCapture() {
   }, []);
 
   const side: 'front' | 'back' =
-    !session || session.phase === 'fronts' ? 'front' : 'back';
+    retakeState
+      ? retakeState.target === 'front'
+        ? 'front'
+        : 'back'
+      : !session || session.phase === 'fronts'
+        ? 'front'
+        : 'back';
 
   const handleDetected = useCallback((detected: DetectedCard[], fw: number, fh: number) => {
     setCards(detected);
     setLiveFrameDims({ w: fw, h: fh });
   }, []);
+
+  const handleTrackReady = useCallback((track: MediaStreamTrack | null) => {
+    trackRef.current = track;
+  }, []);
+
+  const handleSampleEmptyMat = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || v.videoWidth <= 0 || v.videoHeight <= 0) {
+      toast({ title: 'Camera not ready', description: 'Wait for the camera preview before sampling.' });
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = Math.round((320 * v.videoHeight) / v.videoWidth);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const mat = sampleEmptyMatFromRgba(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    saveCalibratedMat(window.localStorage, mat);
+    toast({
+      title: mat.isUniform ? `Surface calibrated (${mat.hex})` : 'Surface sampled (uneven lighting)',
+      description: mat.isUniform
+        ? 'GradeCam will now lock onto cards against your exact mat colour.'
+        : 'Saved, though a plainer empty area gives cleaner edges.',
+    });
+  }, [toast]);
 
   const processFullFrame = useCallback(
     async (
@@ -84,6 +143,43 @@ export function MultiCardCapture() {
         return;
       }
 
+      // Single-card retake mode: pick the detected card closest to frame center
+      if (retakeState && session) {
+        const chosen = pickCentermostCard(detectedQuads, imageData.width, imageData.height);
+        if (!chosen) return;
+        const res = await assessAndRectifyCard(imageData, chosen.quad, retakeState.frontIdx);
+        const newSide: Omit<CapturedCardSide, 'index'> = {
+          quad: session.fronts[retakeState.frontIdx].quad,
+          angleDeg: chosen.angleDeg,
+          rotationDeg: 0,
+          quality: res.quality,
+          blob: res.blob,
+          previewUrl: URL.createObjectURL(res.blob),
+        };
+
+        const prevBackIdx = session.pairing?.frontToBack[retakeState.frontIdx] ?? -1;
+        const oldBqi =
+          retakeState.target === 'front'
+            ? session.fronts[retakeState.frontIdx]?.quality.bqi.composite ?? 0
+            : prevBackIdx >= 0
+              ? session.backs[prevBackIdx]?.quality.bqi.composite ?? 0
+              : 0;
+
+        const next =
+          retakeState.target === 'front'
+            ? await replaceFrontForIndex(session, retakeState.frontIdx, newSide)
+            : await replaceBackForFront(session, retakeState.frontIdx, newSide);
+
+        setSession(next);
+        setRetakeState(null);
+        setCards([]);
+        toast({
+          title: `Card #${retakeState.frontIdx + 1} ${retakeState.target} updated`,
+          description: `BQI ${res.quality.bqi.composite}${oldBqi ? ` (was ${oldBqi})` : ''}`,
+        });
+        return;
+      }
+
       const capturedSides: CapturedCardSide[] = [];
       for (let i = 0; i < detectedQuads.length; i++) {
         const c = detectedQuads[i];
@@ -92,6 +188,7 @@ export function MultiCardCapture() {
           index: i,
           quad: c.quad,
           angleDeg: c.angleDeg,
+          rotationDeg: 0,
           quality: res.quality,
           blob: res.blob,
           previewUrl: URL.createObjectURL(res.blob),
@@ -111,7 +208,7 @@ export function MultiCardCapture() {
         setCards([]);
       }
     },
-    [session, toast]
+    [retakeState, session, toast]
   );
 
   const handleCaptureLive = useCallback(async () => {
@@ -119,15 +216,9 @@ export function MultiCardCapture() {
     if (!v || v.videoWidth <= 0 || v.videoHeight <= 0 || cards.length === 0) return;
     setCapturing(true);
     try {
-      const c = document.createElement('canvas');
-      c.width = v.videoWidth;
-      c.height = v.videoHeight;
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      if (!ctx) throw new Error('Canvas unavailable.');
-      ctx.drawImage(v, 0, 0, c.width, c.height);
-      const frame = ctx.getImageData(0, 0, c.width, c.height);
+      const still = await grabStillWithSettle(trackRef.current, v);
+      const frame = still.imageData;
 
-      // Re-run full-frame detection on the crisp captured still (falling back to live quads)
       const savedMat = loadCalibratedMat(window.localStorage);
       const freshDetected = detectCardsInRgba(frame.data, frame.width, frame.height, {
         bg: savedMat?.background ?? 'auto',
@@ -143,7 +234,15 @@ export function MultiCardCapture() {
             : null,
       });
 
-      await processFullFrame(frame, freshDetected.length > 0 ? freshDetected : cards);
+      const scaledFallback = cards.map((c) => ({
+        ...c,
+        quad: c.quad.map((p) => ({
+          x: (p.x / Math.max(1, v.videoWidth)) * frame.width,
+          y: (p.y / Math.max(1, v.videoHeight)) * frame.height,
+        })) as typeof c.quad,
+      }));
+
+      await processFullFrame(frame, freshDetected.length > 0 ? freshDetected : scaledFallback);
     } catch (e: any) {
       toast({
         title: 'Capture failed',
@@ -214,6 +313,15 @@ export function MultiCardCapture() {
     const draftIds: string[] = [];
     let failed = 0;
 
+    const parsedPrice = Number(batchDefaults.price);
+    const defaults: BulkDefaults = {
+      condition: batchDefaults.condition,
+      ...(Number.isFinite(parsedPrice) && parsedPrice > 0 ? { price: parsedPrice } : {}),
+      ...(batchDefaults.tier !== 'none'
+        ? { multiCardTier: batchDefaults.tier, isBundleEligible: true }
+        : {}),
+    };
+
     try {
       const frontToBack = session.pairing?.frontToBack ?? session.fronts.map(() => -1);
       for (let frontIdx = 0; frontIdx < session.fronts.length; frontIdx++) {
@@ -221,7 +329,11 @@ export function MultiCardCapture() {
         const backIdx = frontToBack[frontIdx] ?? -1;
         const back = backIdx >= 0 ? session.backs[backIdx] : null;
         try {
-          const res = await createCardDraft(user.uid, front.blob, back ? back.blob : null, {});
+          const finalFrontBlob = await rotateBlobIfNeeded(front.blob, front.rotationDeg ?? 0);
+          const finalBackBlob = back
+            ? await rotateBlobIfNeeded(back.blob, back.rotationDeg ?? 0)
+            : null;
+          const res = await createCardDraft(user.uid, finalFrontBlob, finalBackBlob, defaults);
           if (res?.draftId) draftIds.push(res.draftId);
         } catch {
           failed++;
@@ -255,6 +367,7 @@ export function MultiCardCapture() {
   const handleResetAll = async () => {
     await discardSession(session);
     setSession(null);
+    setRetakeState(null);
     setCards([]);
   };
 
@@ -273,6 +386,16 @@ export function MultiCardCapture() {
       </div>
     );
   }
+
+  const retakeGhostUrl =
+    retakeState && session
+      ? retakeState.target === 'front'
+        ? session.fronts[retakeState.frontIdx]?.previewUrl ?? null
+        : (() => {
+            const bi = session.pairing?.frontToBack[retakeState.frontIdx] ?? -1;
+            return bi >= 0 ? session.backs[bi]?.previewUrl ?? null : null;
+          })()
+      : null;
 
   return (
     <div className="min-h-dvh bg-zinc-950 text-white">
@@ -297,27 +420,43 @@ export function MultiCardCapture() {
               </Badge>
             </div>
             <h1 className="font-bold text-base sm:text-lg mt-0.5">
-              {!session || session.phase === 'fronts'
-                ? 'Step 1 of 3 — Capture Fronts (Any Angle)'
-                : session.phase === 'flip-prompt'
-                  ? 'Step 2 of 3 — Flip Cards in Place'
-                  : session.phase === 'backs'
-                    ? `Step 2 of 3 — Capture Backs (Matching ${session.fronts.length} Fronts)`
-                    : 'Step 3 of 3 — Spatial Pairing & BQI Review'}
+              {retakeState
+                ? `Retake Card #${retakeState.frontIdx + 1} (${retakeState.target === 'front' ? 'Front' : 'Back'})`
+                : !session || session.phase === 'fronts'
+                  ? 'Step 1 of 3 — Capture Fronts (Any Angle)'
+                  : session.phase === 'flip-prompt'
+                    ? 'Step 2 of 3 — Flip Cards in Place'
+                    : session.phase === 'backs'
+                      ? `Step 2 of 3 — Capture Backs (Matching ${session.fronts.length} Fronts)`
+                      : 'Step 3 of 3 — Spatial Pairing & BQI Review'}
             </h1>
           </div>
 
-          {createdDraftIds.length > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => setReviewingDrafts(true)}
-              className="font-bold"
-            >
-              Review Drafts ({createdDraftIds.length})
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {(!session || session.phase === 'fronts' || session.phase === 'backs' || retakeState) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleSampleEmptyMat}
+                className="h-8 text-xs border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+              >
+                <Pipette className="h-3.5 w-3.5 mr-1.5" />
+                Sample Mat
+              </Button>
+            )}
+            {createdDraftIds.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setReviewingDrafts(true)}
+                className="font-bold h-8 text-xs"
+              >
+                Review Drafts ({createdDraftIds.length})
+              </Button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -353,34 +492,43 @@ export function MultiCardCapture() {
           </div>
         )}
 
-        {session?.phase === 'review' ? (
+        {session?.phase === 'review' && !retakeState ? (
           <PairingReview
             session={session}
             saving={savingDrafts}
+            batchDefaults={batchDefaults}
+            onBatchDefaultsChange={setBatchDefaults}
             onSessionChange={setSession}
+            onStartRetakeSingle={(frontIdx, target) => setRetakeState({ frontIdx, target })}
             onRetakeAllBacks={() => setSession({ ...session, phase: 'backs' })}
             onResetAll={() => void handleResetAll()}
             onCreateDrafts={() => void handleCreateDrafts()}
           />
-        ) : session?.phase === 'flip-prompt' ? (
+        ) : session?.phase === 'flip-prompt' && !retakeState ? (
           <FlipGuide
             fronts={session.fronts}
+            onRotateFront={(idx) => {
+              void rotateCapturedSide(session, 'front', idx).then(setSession);
+            }}
             onReady={() => setSession({ ...session, phase: 'backs' })}
             onRetakeFronts={() => void handleResetAll()}
           />
         ) : (
           <>
             <p className="text-xs text-zinc-400">
-              {!session || session.phase === 'fronts'
-                ? 'Lay out 1–8 cards on a plain contrasting surface at any angle. Green outlines lock onto each card and straighten it automatically.'
-                : 'Line up the camera over the flipped cards (faint F1..FN guides show where the fronts sat). Spatial matching pairs every back automatically.'}
+              {retakeState
+                ? `Hold Card #${retakeState.frontIdx + 1} (${retakeState.target}) in the center of the frame. The card closest to center will replace only this side.`
+                : !session || session.phase === 'fronts'
+                  ? 'Lay out 1–8 cards on a plain contrasting surface at any angle. Tap anywhere on the video to focus.'
+                  : 'Line up the camera over the flipped cards (faint F1..FN guides show where the fronts sat). Relative spatial matching pairs every back automatically.'}
             </p>
 
             <MultiCardStage
               videoRef={videoRef}
               cards={cards}
+              retakeGhostUrl={retakeGhostUrl}
               ghostFrontQuads={
-                side === 'back' && session
+                !retakeState && side === 'back' && session
                   ? session.fronts.map(
                       (f) =>
                         f.quad.map((p) => ({
@@ -391,6 +539,7 @@ export function MultiCardCapture() {
                   : undefined
               }
               onDetected={handleDetected}
+              onTrackReady={handleTrackReady}
               side={side}
               paused={capturing}
             />
@@ -399,13 +548,15 @@ export function MultiCardCapture() {
               <span className="text-zinc-300 font-medium">
                 {cards.length === 0
                   ? 'Place cards on a plain background…'
-                  : `${cards.length} card${cards.length === 1 ? '' : 's'} detected${
-                      side === 'back' && session ? ` (expecting ${session.fronts.length})` : ''
-                    }`}
+                  : retakeState
+                    ? `${cards.length} card${cards.length === 1 ? '' : 's'} detected — center card will be captured`
+                    : `${cards.length} card${cards.length === 1 ? '' : 's'} detected${
+                        side === 'back' && session ? ` (expecting ${session.fronts.length})` : ''
+                      }`}
               </span>
               {cards.length > 0 && (
                 <span className="text-xs text-emerald-400 font-semibold">
-                  Yellow bar = detected top edge · perspective warp ready
+                  Tap video to focus · full-res still + burst fallback
                 </span>
               )}
             </div>
@@ -422,7 +573,19 @@ export function MultiCardCapture() {
                 Upload Photo
               </Button>
 
-              {side === 'back' && session && (
+              {retakeState && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setRetakeState(null)}
+                  disabled={capturing}
+                  className="h-12 px-3 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-900"
+                >
+                  Cancel
+                </Button>
+              )}
+
+              {!retakeState && side === 'back' && session && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -445,7 +608,12 @@ export function MultiCardCapture() {
                 {capturing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Rectifying &amp; Scoring…
+                    Settling &amp; Capturing…
+                  </>
+                ) : retakeState ? (
+                  <>
+                    <Camera className="h-4 w-4 mr-2" />
+                    Capture Replacement {retakeState.target === 'front' ? 'Front' : 'Back'}
                   </>
                 ) : side === 'front' ? (
                   <>

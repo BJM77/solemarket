@@ -125,6 +125,49 @@ describe('GradeCam v2 — pairFrontsAndBacks (Hungarian spatial flip matcher)', 
     expect(res.unmatchedFronts).toEqual([0]);
     expect(res.unmatchedBacks).toEqual([0]);
   });
+
+  it('pairs accurately under handheld camera pan (+220px) and zoom (1.15x) and flags cameraShifted', () => {
+    const fronts: Quad[] = [
+      boxQuad(80, 100, 160, 224),
+      boxQuad(320, 110, 160, 224),
+      boxQuad(90, 420, 160, 224),
+      boxQuad(330, 430, 160, 224),
+    ];
+    // Simulate seller picking phone back up shifted +220px right, +60px down, and 1.12x closer
+    const shiftX = 220;
+    const shiftY = 60;
+    const zoom = 1.12;
+    const backs: Quad[] = fronts.map((q) =>
+      q.map((p) => ({ x: p.x * zoom + shiftX, y: p.y * zoom + shiftY })) as Quad
+    );
+
+    const res = pairFrontsAndBacks(fronts, backs, 1000, 1000);
+    expect(res.usedRelativeNormalization).toBe(true);
+    expect(res.cameraShifted).toBe(true);
+    expect(res.centroidShiftFraction).toBeGreaterThan(0.15);
+    expect(res.frontToBack).toEqual([0, 1, 2, 3]);
+    expect(res.unmatchedFronts).toEqual([]);
+    expect(res.unmatchedBacks).toEqual([]);
+  });
+
+  it('falls back to absolute matching when counts differ so a missing back never skews the rest', () => {
+    const fronts: Quad[] = [
+      boxQuad(100, 100, 180, 252),
+      boxQuad(500, 100, 180, 252),
+      boxQuad(100, 500, 180, 252),
+    ];
+    // Seller forgot card #2's back
+    const backs: Quad[] = [
+      boxQuad(105, 104, 180, 252),
+      boxQuad(98, 504, 180, 252),
+    ];
+
+    const res = pairFrontsAndBacks(fronts, backs, 1000, 1000);
+    expect(res.usedRelativeNormalization).toBe(false);
+    expect(res.frontToBack).toEqual([0, -1, 1]);
+    expect(res.unmatchedFronts).toEqual([1]);
+    expect(res.unmatchedBacks).toEqual([]);
+  });
 });
 
 describe('GradeCam v2 — perspectiveSkew & BQI scoring', () => {
