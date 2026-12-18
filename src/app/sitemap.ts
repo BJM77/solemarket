@@ -80,7 +80,7 @@ export default async function sitemap({ id: rawId }: { id: number | string }): P
     ];
     const infoPages = [
       '/sellers', '/card-drops', '/wtb', '/sell', '/drops', '/about', '/how-it-works', '/safety-tips', '/terms',
-      '/privacy', '/dmca', '/prohibited-items', '/authenticity', '/report-infringement', '/guides', '/journal', '/help',
+      '/privacy', '/returns', '/dmca', '/prohibited-items', '/authenticity', '/report-infringement', '/guides', '/journal', '/help',
       '/size-guide', '/contact',
     ];
     pageRoutes = [
