@@ -745,7 +745,7 @@ export default function ProductCard({
       <div className="group relative flex flex-col sm:flex-row gap-4 rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden transition-all hover:shadow-md">
         <div className={cn("relative w-full sm:w-48 flex-shrink-0 bg-white dark:bg-neutral-900", imageAspectRatio)}>
           {selectable && (
-            <div className="absolute top-2 left-2 z-50">
+            <div className="absolute top-2 left-2 z-20">
               <Checkbox checked={selected} onCheckedChange={() => onToggleSelect?.()} className="bg-white" />
             </div>
           )}
@@ -1022,10 +1022,10 @@ export default function ProductCard({
       </Link>
       {ownerActions.show && (
         <>
-          <div className="absolute top-1.5 left-1.5 z-40" onClick={(e) => e.stopPropagation()}>
+          <div className="absolute top-1.5 left-1.5 z-20" onClick={(e) => e.stopPropagation()}>
             <ListingOwnerEditButton href={ownerActions.editHref} />
           </div>
-          <div className="absolute top-1.5 right-1.5 z-40" onClick={(e) => e.stopPropagation()}>
+          <div className="absolute top-1.5 right-1.5 z-20" onClick={(e) => e.stopPropagation()}>
             <ListingOwnerDeleteButton
               onClick={() => ownerActions.setConfirmOpen(true)}
               isDeleting={ownerActions.isDeleting}
@@ -1050,7 +1050,7 @@ export default function ProductCard({
       <div className={cn("bg-white dark:bg-neutral-900 relative overflow-hidden shrink-0 w-full", imageAspectRatio)}>
 
         {selectable && (
-          <div className="absolute top-3 left-3 z-50 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="absolute top-3 left-3 z-20 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
             <Checkbox checked={selected} onCheckedChange={() => onToggleSelect?.()} className="bg-white border-2 border-primary" />
           </div>
         )}

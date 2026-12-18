@@ -190,10 +190,10 @@ export function ListingOwnerImageActions({
 
   return (
     <div className={className}>
-      <div className="absolute top-2 left-2 z-40" onClick={(e) => e.stopPropagation()}>
+      <div className="absolute top-2 left-2 z-20" onClick={(e) => e.stopPropagation()}>
         <ListingOwnerEditButton href={actions.editHref} />
       </div>
-      <div className="absolute top-2 right-2 z-40" onClick={(e) => e.stopPropagation()}>
+      <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
         <ListingOwnerDeleteButton
           onClick={() => actions.setConfirmOpen(true)}
           isDeleting={actions.isDeleting}

@@ -144,11 +144,11 @@ export const brandConfig: BrandConfig = {
         abn: process.env.COMPANY_ABN,
         description: getEnv(
             'NEXT_PUBLIC_COMPANY_DESCRIPTION',
-            "Australia's marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins."
+            "Australia's marketplace for basketball cards, graded slabs and sneakers."
         ),
         tagline: getEnv(
             'NEXT_PUBLIC_COMPANY_TAGLINE',
-            'Buy and sell basketball cards, sneakers and coins.'
+            'Buy and sell basketball cards and sneakers.'
         ),
         foundedYear: getEnvNumber('COMPANY_FOUNDED_YEAR', 2024),
     },
@@ -186,7 +186,7 @@ export const brandConfig: BrandConfig = {
         ),
         defaultDescription: getEnv(
             'NEXT_PUBLIC_DEFAULT_DESCRIPTION',
-            "Buy and sell basketball cards, graded slabs and sneakers from Australian collectors, plus Pokémon cards and coins. Pay the seller by PayID or cash."
+            "Buy and sell basketball cards, graded slabs and sneakers from Australian collectors. Free to list — pay the seller directly by PayID or cash."
         ),
         keywords: [
             'basketball shoes Australia',
