@@ -15,7 +15,7 @@ import { AICardDefectOverlay } from './AICardDefectOverlay';
 interface AICardGraderProps {
   onGradeComplete?: (grade: string) => void;
   onApplySuggestions: (suggestions: SuggestListingDetailsOutput) => void;
-  imageFiles: (File | Blob)[];
+  imageFiles: (File | Blob | string)[];
 }
 
 export default function AICardGrader({ onGradeComplete, onApplySuggestions, imageFiles }: AICardGraderProps) {
@@ -27,18 +27,24 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
   const [previews, setPreviews] = useState<string[]>([]);
   const { toast } = useToast();
 
-  // Generate previews from image files for local radar viewer
+  // Generate previews from local files or keep existing remote/data URLs
   useEffect(() => {
-    const urls = imageFiles.map(file => URL.createObjectURL(file));
+    const createdBlobUrls: string[] = [];
+    const urls = imageFiles.map((item) => {
+      if (typeof item === 'string') return item;
+      const u = URL.createObjectURL(item);
+      createdBlobUrls.push(u);
+      return u;
+    });
     setPreviews(urls);
 
-    // Clean up object URLs to avoid memory leaks
     return () => {
-      urls.forEach(url => URL.revokeObjectURL(url));
+      createdBlobUrls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, [imageFiles]);
 
-  const handleGrade = () => {
+  const handleGrade = (e?: React.MouseEvent) => {
+    e?.preventDefault();
     if (imageFiles.length === 0) {
       toast({ title: "Missing Photos", description: "Please upload at least one photo of your card.", variant: "destructive" });
       return;
@@ -47,14 +53,16 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
     startTransition(async () => {
       try {
         const { resizeAndCompressImage } = await import('@/lib/utils/image');
-        
-        // Optimize payload size
+
+        // Pass remote URLs / data URIs directly; compress local File/Blob uploads
         const dataUris = await Promise.all(
-          imageFiles.map(file => resizeAndCompressImage(file, 600, 0.6))
+          imageFiles.map((item) =>
+            typeof item === 'string' ? Promise.resolve(item) : resizeAndCompressImage(item, 800, 0.72)
+          )
         );
 
         const idToken = await user?.getIdToken();
-        if (!idToken) throw new Error("Authentication required");
+        if (!idToken) throw new Error("Please sign in to run the AI visual check.");
 
         const suggestionsResponse = await suggestListingDetails({
           photoDataUris: dataUris,
@@ -74,12 +82,16 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
             onGradeComplete(gradingReport.condition);
           }
 
-          toast({ title: "AI Analysis Complete!", description: "Review visual radar flaw coordinates and sub-grades." });
+          toast({ title: "AI Visual Check Complete!", description: "Review detected notes and suggested fields below." });
         }
 
-      } catch (error) {
+      } catch (error: any) {
         console.error(error);
-        toast({ title: "Grading Failed", description: "Could not analyze images. Please try again.", variant: "destructive" });
+        toast({
+          title: "Visual Check Failed",
+          description: error?.message || "Could not analyze images. Please try again.",
+          variant: "destructive",
+        });
       }
     });
   };
@@ -114,6 +126,7 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
         </div>
 
         <Button
+          type="button"
           size="lg"
           className="w-full h-12 text-md font-bold bg-orange-600 hover:bg-orange-700 shadow-lg shadow-orange-500/10 transition-all rounded-xl"
           onClick={handleGrade}
@@ -132,6 +145,7 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
             {/* Navigation Tabs */}
             <div className="flex bg-muted/60 p-1 rounded-xl border border-border">
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={(e) => { e.preventDefault(); setActiveTab('defects'); }}
@@ -143,6 +157,7 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
                 Defect Radar Map
               </Button>
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={(e) => { e.preventDefault(); setActiveTab('subgrades'); }}
@@ -169,13 +184,13 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
                   {/* Previews paginator */}
                   {previews.length > 1 && (
                     <div className="flex items-center gap-4 mt-3">
-                      <Button variant="outline" size="icon" className="h-8 w-8 rounded-full" onClick={handlePrevImage}>
+                      <Button type="button" variant="outline" size="icon" className="h-8 w-8 rounded-full" onClick={handlePrevImage}>
                         <ChevronLeft className="h-4 w-4" />
                       </Button>
                       <span className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
                         Photo {activeImageIdx + 1} of {previews.length}
                       </span>
-                      <Button variant="outline" size="icon" className="h-8 w-8 rounded-full" onClick={handleNextImage}>
+                      <Button type="button" variant="outline" size="icon" className="h-8 w-8 rounded-full" onClick={handleNextImage}>
                         <ChevronRight className="h-4 w-4" />
                       </Button>
                     </div>
@@ -208,7 +223,7 @@ export default function AICardGrader({ onGradeComplete, onApplySuggestions, imag
             <div className="space-y-3 bg-muted/60 rounded-2xl p-4 border border-border">
               <div className="flex items-center justify-between border-b border-border pb-2.5">
                 <span className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest">Auto-fill Values</span>
-                <Button size="sm" onClick={applySuggestions} className="h-8 rounded-lg font-bold text-xs bg-primary hover:bg-primary/95 text-primary-foreground">
+                <Button type="button" size="sm" onClick={applySuggestions} className="h-8 rounded-lg font-bold text-xs bg-primary hover:bg-primary/95 text-primary-foreground">
                   Apply Suggestions
                 </Button>
               </div>

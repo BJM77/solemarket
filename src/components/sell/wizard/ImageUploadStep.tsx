@@ -326,7 +326,7 @@ export function ImageUploadStep({
 
             {selectedType === 'collector-cards' && (
                 <AICardGrader
-                    imageFiles={photos.filter(isLocalPhoto).map((p) => p.file as File)}
+                    imageFiles={imageFiles.filter((x): x is File | Blob | string => Boolean(x))}
                     onGradeComplete={onGradeComplete}
                     onApplySuggestions={onApplySuggestions!}
                 />
