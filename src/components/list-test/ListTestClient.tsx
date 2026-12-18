@@ -1,0 +1,1135 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Compass,
+  Flashlight,
+  FlashlightOff,
+  Loader2,
+  Lock,
+  Mic,
+  MicOff,
+  Pipette,
+  Printer,
+  Ruler,
+  Sliders,
+  Sparkles,
+  Sun,
+  Unlock,
+  Upload,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { useUser } from '@/firebase';
+import { createCardDraft, type BulkDefaults } from '@/lib/bulk/process-card';
+import { openHiResCamera, matReferencedColour, sampleMat } from '@/lib/autocard/hires-capture';
+import { tapToFocus, vibrate } from '@/lib/autocard/capture-feedback';
+import { expandQuad } from '@/lib/autocard/capture-frame';
+import { dist, orderCorners, type Quad } from '@/lib/autocard/geometry';
+import { warpQuad } from '@/lib/autocard/warp';
+import { analyseLighting } from '@/lib/autocard/lighting';
+import { toGray } from '@/lib/autocard/detect';
+import {
+  loadCalibratedMat,
+  sampleEmptyMatFromRgba,
+  saveCalibratedMat,
+} from '@/lib/autocard/mat-calibration';
+import { detectCardsInRgba } from '@/lib/gradecam/multi/detect-multi';
+import { grabStillWithSettle } from '@/lib/gradecam/multi/capture-still';
+import { scoreRectifiedBuffer } from '@/lib/gradecam/multi/perspective-metrics';
+import { QUALITY_DISCLAIMER } from '@/lib/gradecam/quality-score';
+import DraftReviewGrid from '@/components/bulk/DraftReviewGrid';
+import {
+  BUILTIN_PROFILES,
+  DEFAULT_LAST_CARD,
+  loadActiveProfileId,
+  loadLastCardDefaults,
+  loadProfiles,
+  saveActiveProfileId,
+  saveLastCardDefaults,
+  saveProfiles,
+  type BackdropStyle,
+  type BundleTierChoice,
+  type LastCardDefaults,
+  type SetupProfile,
+} from '@/lib/list-test/profiles';
+import {
+  computeDHash,
+  estimateQuickCentering,
+  generateCornerCrops,
+  glareTiltHint,
+  hammingDistanceHex,
+  openPrintableBenchedMat,
+  recommendedStandHeightCm,
+  renderStudioCard,
+  type CornerCrop,
+} from '@/lib/list-test/vision';
+
+interface CapturedCardItem {
+  id: string;
+  frontBlob: Blob;
+  frontUrl: string;
+  backBlob: Blob | null;
+  backUrl: string | null;
+  cornerCrops: CornerCrop[];
+  bqi: number;
+  bqiBand: string;
+  centering: { lr: string; tb: string } | null;
+  dHash: string;
+  isDuplicate: boolean;
+  price: string;
+  tier: BundleTierChoice;
+  condition: string;
+  setName: string;
+}
+
+const CONDITIONS = ['Near Mint', 'Lightly Played', 'Moderately Played', 'Damaged'] as const;
+
+export function ListTestClient() {
+  const { user } = useUser();
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stillCounterRef = useRef(0);
+  const lastAutoSnapRef = useRef(0);
+
+  // Profiles & "Same as last card" defaults
+  const [profiles, setProfiles] = useState<SetupProfile[]>(BUILTIN_PROFILES);
+  const [activeProfileId, setActiveProfileId] = useState<string>(BUILTIN_PROFILES[0].id);
+  const [defaults, setDefaults] = useState<LastCardDefaults>(DEFAULT_LAST_CARD);
+  const [showProfilePanel, setShowProfilePanel] = useState(false);
+  const [showPhysicalHelper, setShowPhysicalHelper] = useState(false);
+  const [standCards, setStandCards] = useState<1 | 4 | 6>(1);
+  const [phoneFov, setPhoneFov] = useState(68);
+
+  // Camera & live telemetry
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [videoDims, setVideoDims] = useState({ w: 1920, h: 1080 });
+  const [liveQuad, setLiveQuad] = useState<Quad | null>(null);
+  const [pxPerMm, setPxPerMm] = useState(0);
+  const [glareInfo, setGlareInfo] = useState<{ glare: number; at?: { u: number; v: number } }>({
+    glare: 0,
+  });
+  const [detectedSleeveHint, setDetectedSleeveHint] = useState<string | null>(null);
+  const [tiltDeg, setTiltDeg] = useState<{ beta: number; gamma: number } | null>(null);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [aeLocked, setAeLocked] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+
+  // Pending capture state (front -> back) & auto-retake warning
+  const [side, setSide] = useState<'front' | 'back'>('front');
+  const [pendingFront, setPendingFront] = useState<{
+    blob: Blob;
+    url: string;
+    cornerCrops: CornerCrop[];
+    bqi: number;
+    bqiBand: string;
+    centering: { lr: string; tb: string } | null;
+    dHash: string;
+    isDuplicate: boolean;
+  } | null>(null);
+  const [rejectedBqi, setRejectedBqi] = useState<{
+    bqi: number;
+    reasons: string[];
+    overrideFn: () => void;
+  } | null>(null);
+
+  // Session items & draft review
+  const [items, setItems] = useState<CapturedCardItem[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [draftIds, setDraftIds] = useState<string[]>([]);
+  const [reviewing, setReviewing] = useState(false);
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0],
+    [profiles, activeProfileId]
+  );
+
+  // Hydrate saved profiles + last-card defaults
+  useEffect(() => {
+    setProfiles(loadProfiles(window.localStorage));
+    setActiveProfileId(loadActiveProfileId(window.localStorage));
+    setDefaults(loadLastCardDefaults(window.localStorage));
+  }, []);
+
+  const updateActiveProfile = useCallback(
+    (patch: Partial<SetupProfile>) => {
+      setProfiles((prev) => {
+        const next = prev.map((p) => (p.id === activeProfileId ? { ...p, ...patch } : p));
+        saveProfiles(window.localStorage, next);
+        return next;
+      });
+    },
+    [activeProfileId]
+  );
+
+  const selectProfile = (id: string) => {
+    setActiveProfileId(id);
+    saveActiveProfileId(window.localStorage, id);
+  };
+
+  const updateDefaults = (patch: Partial<LastCardDefaults>) => {
+    setDefaults((prev) => {
+      const next = { ...prev, ...patch };
+      saveLastCardDefaults(window.localStorage, next);
+      return next;
+    });
+  };
+
+  // Start hi-res camera
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const stream = await openHiResCamera();
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        const track = stream.getVideoTracks()[0] ?? null;
+        trackRef.current = track;
+        const caps = (track?.getCapabilities?.() ?? {}) as Record<string, unknown>;
+        setTorchSupported(!!caps.torch);
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+      } catch (e: any) {
+        if (!cancelled) setCameraError(e?.message || 'Camera access unavailable.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  // Bubble level via DeviceOrientationEvent (mobile tilt sensor)
+  useEffect(() => {
+    const onOrient = (e: DeviceOrientationEvent) => {
+      if (typeof e.beta === 'number' && typeof e.gamma === 'number') {
+        setTiltDeg({ beta: Math.round(e.beta), gamma: Math.round(e.gamma) });
+      }
+    };
+    window.addEventListener('deviceorientation', onOrient);
+    return () => window.removeEventListener('deviceorientation', onOrient);
+  }, []);
+
+  const isLevel = !tiltDeg || (Math.abs(tiltDeg.beta) <= 6 && Math.abs(tiltDeg.gamma) <= 6);
+
+  const toggleTorch = useCallback(async (force?: boolean) => {
+    const t = trackRef.current;
+    if (!t) return;
+    const next = typeof force === 'boolean' ? force : !torchOn;
+    try {
+      await t.applyConstraints({ advanced: [{ torch: next } as any] });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  }, [torchOn]);
+
+  const toggleExposureLock = useCallback(async () => {
+    const t = trackRef.current;
+    if (!t) return;
+    const next = !aeLocked;
+    try {
+      await t.applyConstraints({
+        advanced: [{ exposureMode: next ? 'manual' : 'continuous', whiteBalanceMode: next ? 'manual' : 'continuous' } as any],
+      });
+      setAeLocked(next);
+      toast({
+        title: next ? 'Exposure & White Balance Locked' : 'Auto Exposure Resumed',
+        description: next ? 'Black mats will not blow out white card borders.' : undefined,
+      });
+    } catch {
+      toast({ title: 'Exposure lock unsupported on this browser', variant: 'destructive' });
+    }
+  }, [aeLocked, toast]);
+
+  const handleSampleEmptyMat = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || v.videoWidth <= 0) return;
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = Math.round((320 * v.videoHeight) / v.videoWidth);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const mat = sampleEmptyMatFromRgba(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    saveCalibratedMat(window.localStorage, mat);
+    updateActiveProfile({ background: mat.background, matHex: mat.hex });
+    toast({ title: `Mat calibrated (${mat.hex})`, description: `Saved to "${activeProfile.name}".` });
+  }, [activeProfile.name, toast, updateActiveProfile]);
+
+  const commitCapturedCard = useCallback(
+    (payload: {
+      blob: Blob;
+      cornerCrops: CornerCrop[];
+      bqi: number;
+      bqiBand: string;
+      centering: { lr: string; tb: string } | null;
+      dHash: string;
+      isDuplicate: boolean;
+    }) => {
+      vibrate();
+      if (side === 'front') {
+        setPendingFront({ ...payload, url: URL.createObjectURL(payload.blob) });
+        setSide('back');
+        toast({
+          title: `Front captured · BQI ${payload.bqi}`,
+          description: payload.isDuplicate
+            ? '⚠ Duplicate card detected — looks identical to an earlier front!'
+            : 'Flip card over to capture the back.',
+        });
+      } else if (pendingFront) {
+        const newItem: CapturedCardItem = {
+          id: `lt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          frontBlob: pendingFront.blob,
+          frontUrl: pendingFront.url,
+          backBlob: payload.blob,
+          backUrl: URL.createObjectURL(payload.blob),
+          cornerCrops: pendingFront.cornerCrops,
+          bqi: Math.round((pendingFront.bqi + payload.bqi) / 2),
+          bqiBand: pendingFront.bqiBand,
+          centering: pendingFront.centering,
+          dHash: pendingFront.dHash,
+          isDuplicate: pendingFront.isDuplicate,
+          price: defaults.price,
+          tier: defaults.tier,
+          condition: defaults.condition,
+          setName: defaults.setName,
+        };
+        setItems((prev) => [newItem, ...prev]);
+        setPendingFront(null);
+        setSide('front');
+        toast({
+          title: `Card paired · BQI ${newItem.bqi}`,
+          description: 'Swap in the next card.',
+        });
+      }
+    },
+    [defaults, pendingFront, side, toast]
+  );
+
+  const captureNow = useCallback(
+    async (ignoreBqiGate = false) => {
+      const v = videoRef.current;
+      if (!v || v.videoWidth <= 0 || capturing) return;
+      setCapturing(true);
+      setRejectedBqi(null);
+
+      try {
+        // Holo/Foil dual-light mode: take torch-off and torch-on stills and pick lower glare
+        let bestStill = await grabStillWithSettle(trackRef.current, v);
+        if (activeProfile.holoDualLight && torchSupported) {
+          await toggleTorch(true);
+          const litStill = await grabStillWithSettle(trackRef.current, v, { settleMs: 220 });
+          await toggleTorch(false);
+          if (litStill.sharpness > bestStill.sharpness) {
+            bestStill = litStill;
+          }
+        }
+
+        const frame = bestStill.imageData;
+        const savedMat = loadCalibratedMat(window.localStorage);
+        const detected = detectCardsInRgba(frame.data, frame.width, frame.height, {
+          bg: activeProfile.background,
+          mat: savedMat && savedMat.isUniform !== false ? savedMat : null,
+        });
+
+        const quad: Quad =
+          detected[0]?.quad ??
+          liveQuad ?? [
+            { x: frame.width * 0.15, y: frame.height * 0.1 },
+            { x: frame.width * 0.85, y: frame.height * 0.1 },
+            { x: frame.width * 0.85, y: frame.height * 0.9 },
+            { x: frame.width * 0.15, y: frame.height * 0.9 },
+          ];
+
+        const ordered = orderCorners(quad) ?? quad;
+        const expanded = expandQuad(ordered, { frameW: frame.width, frameH: frame.height });
+        const warped = warpQuad(frame.data, frame.width, frame.height, expanded, 1000, 1400);
+
+        // Auto colour correction from mat sample
+        const matSample = sampleMat(frame.data, frame.width, frame.height, ordered);
+        matReferencedColour(warped, matSample);
+
+        const quality = scoreRectifiedBuffer(warped, 1000, 1400, ordered, 0);
+        const studioBlob = await renderStudioCard(warped, 1000, 1400, {
+          backdrop: activeProfile.backdrop,
+          sharpen: activeProfile.autoSharpen,
+        });
+        const cornerCrops =
+          side === 'front' && activeProfile.includeCornerCrops
+            ? await generateCornerCrops(warped, 1000, 1400)
+            : [];
+        const centering = side === 'front' ? estimateQuickCentering(warped, 1000, 1400) : null;
+        const dHash = computeDHash(warped, 1000, 1400);
+        const isDuplicate =
+          side === 'front' && items.some((it) => hammingDistanceHex(it.dHash, dHash) <= 8);
+
+        const payload = {
+          blob: studioBlob,
+          cornerCrops,
+          bqi: quality.bqi.composite,
+          bqiBand: quality.bqi.band,
+          centering,
+          dHash,
+          isDuplicate,
+        };
+
+        // Auto-retake rule if BQI < profile.minBqi
+        if (!ignoreBqiGate && quality.bqi.composite < activeProfile.minBqi) {
+          setRejectedBqi({
+            bqi: quality.bqi.composite,
+            reasons: quality.bqi.reasons.length
+              ? quality.bqi.reasons
+              : ['Photo scored below quality threshold — adjust lighting or distance.'],
+            overrideFn: () => {
+              setRejectedBqi(null);
+              commitCapturedCard(payload);
+            },
+          });
+          return;
+        }
+
+        commitCapturedCard(payload);
+      } catch (e: any) {
+        toast({ title: 'Capture failed', description: e?.message || 'Try again.', variant: 'destructive' });
+      } finally {
+        setCapturing(false);
+      }
+    },
+    [
+      activeProfile,
+      capturing,
+      commitCapturedCard,
+      items,
+      liveQuad,
+      side,
+      toast,
+      toggleTorch,
+      torchSupported,
+    ]
+  );
+
+  // Live telemetry loop: card quad, px/mm distance, glare hotspot, auto-sleeve hint, and Hands-Free Rapid trigger
+  useEffect(() => {
+    if (!cameraReady || cameraError || reviewing) return;
+    let raf = 0;
+    let lastTick = 0;
+
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      if (capturing || t - lastTick < 240) return;
+      lastTick = t;
+
+      const v = videoRef.current;
+      if (!v || v.readyState < 2 || v.videoWidth <= 0) return;
+
+      const vw = v.videoWidth;
+      const vh = v.videoHeight;
+      const scale = Math.min(1, 560 / Math.max(vw, vh));
+      const sw = Math.round(vw * scale);
+      const sh = Math.round(vh * scale);
+      const c = (canvasRef.current ??= document.createElement('canvas'));
+      if (c.width !== sw || c.height !== sh) {
+        c.width = sw;
+        c.height = sh;
+      }
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+
+      ctx.drawImage(v, 0, 0, sw, sh);
+      const rgba = ctx.getImageData(0, 0, sw, sh).data;
+      const savedMat = loadCalibratedMat(window.localStorage);
+      const found = detectCardsInRgba(rgba, sw, sh, {
+        bg: activeProfile.background,
+        mat: savedMat && savedMat.isUniform !== false ? savedMat : null,
+        maxAnalysisEdge: 560,
+      });
+
+      if (found.length === 0) {
+        setLiveQuad(null);
+        setPxPerMm(0);
+        setGlareInfo({ glare: 0 });
+        stillCounterRef.current = 0;
+        return;
+      }
+
+      const best = found[0];
+      const inv = 1 / scale;
+      const fullQ = best.quad.map((p) => ({ x: p.x * inv, y: p.y * inv })) as Quad;
+      setLiveQuad(fullQ);
+
+      const cardWpx = (dist(fullQ[0], fullQ[1]) + dist(fullQ[3], fullQ[2])) / 2;
+      const currentPxPerMm = Number((cardWpx / 63).toFixed(1));
+      setPxPerMm(currentPxPerMm);
+
+      const g = toGray(rgba, sw, sh);
+      const light = analyseLighting(g, sw, sh, best.quad);
+      setGlareInfo({ glare: light.glare, at: light.glareAt });
+
+      // Auto-sleeve detection heuristic from edge glare band
+      if (activeProfile.autoSleeve) {
+        if (light.edgeGlare > 0.08) setDetectedSleeveHint('Toploader / Slab glare detected');
+        else if (light.edgeGlare > 0.03) setDetectedSleeveHint('Penny sleeve sheen detected');
+        else setDetectedSleeveHint(null);
+      } else {
+        setDetectedSleeveHint(null);
+      }
+
+      // Hands-Free Rapid Mode auto-shutter when card is steady, high-res (>= 9 px/mm), and low glare
+      if (
+        activeProfile.rapidHandsFree &&
+        !rejectedBqi &&
+        currentPxPerMm >= 9 &&
+        light.glare < 0.04 &&
+        Date.now() - lastAutoSnapRef.current > 2400
+      ) {
+        stillCounterRef.current++;
+        if (stillCounterRef.current >= 5) {
+          stillCounterRef.current = 0;
+          lastAutoSnapRef.current = Date.now();
+          void captureNow(false);
+        }
+      } else {
+        stillCounterRef.current = 0;
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [activeProfile, cameraError, cameraReady, captureNow, capturing, rejectedBqi, reviewing]);
+
+  // Keyboard / Volume-button shutter (Space, Enter, AudioVolumeUp/Down) for tripod use
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.code === 'Space' || e.key === 'AudioVolumeUp' || e.key === 'AudioVolumeDown') {
+        e.preventDefault();
+        void captureNow(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [captureNow]);
+
+  // Optional Voice Shutter ("snap" / "shoot" / "capture") via Web Speech API
+  useEffect(() => {
+    if (!voiceActive) return;
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast({ title: 'Voice shutter not supported in this browser', variant: 'destructive' });
+      setVoiceActive(false);
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = 'en-AU';
+    rec.onresult = (ev: any) => {
+      const transcript = String(ev.results[ev.results.length - 1]?.[0]?.transcript || '').toLowerCase();
+      if (/\b(snap|shoot|capture|photo|take)\b/.test(transcript)) {
+        void captureNow(false);
+      }
+    };
+    rec.onerror = () => setVoiceActive(false);
+    try {
+      rec.start();
+    } catch {
+      setVoiceActive(false);
+    }
+    return () => {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    };
+  }, [voiceActive, captureNow, toast]);
+
+  const handleSaveAllDrafts = async () => {
+    if (!user) {
+      router.push('/sign-in?redirect=%2Flist-test');
+      return;
+    }
+    if (items.length === 0) return;
+    setSaving(true);
+    const created: string[] = [];
+    try {
+      for (const item of items) {
+        const parsedPrice = Number(item.price);
+        const bulkDefs: BulkDefaults = {
+          condition: item.condition,
+          ...(Number.isFinite(parsedPrice) && parsedPrice > 0 ? { price: parsedPrice } : {}),
+          ...(item.tier !== 'none' ? { multiCardTier: item.tier, isBundleEligible: true } : {}),
+        };
+        const res = await createCardDraft(user.uid, item.frontBlob, item.backBlob, bulkDefs);
+        if (res?.draftId) created.push(res.draftId);
+      }
+      if (created.length > 0) {
+        setDraftIds((prev) => [...prev, ...created]);
+        setItems([]);
+        setReviewing(true);
+        toast({ title: `${created.length} studio draft(s) created!` });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (reviewing) {
+    return (
+      <div className="container mx-auto max-w-4xl py-6 px-4 space-y-4">
+        <Button variant="outline" onClick={() => setReviewing(false)}>
+          ← Back to List Test
+        </Button>
+        <DraftReviewGrid ids={draftIds} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh bg-zinc-950 text-white pb-24">
+      {/* Top Bar: Named Profiles + Quick Setup + Physical Helper */}
+      <header className="px-3 py-2.5 border-b border-zinc-800 bg-zinc-950/95 sticky top-0 z-20">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
+              List Test Studio
+            </Badge>
+            <div className="flex items-center gap-1 overflow-x-auto">
+              {profiles.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => selectProfile(p.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                    p.id === activeProfile.id
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleSampleEmptyMat}
+              className="h-7 px-2 text-[11px] border-zinc-700 bg-zinc-900 text-zinc-200"
+            >
+              <Pipette className="h-3 w-3 mr-1" />
+              Calibrate Mat
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={showProfilePanel ? 'default' : 'outline'}
+              onClick={() => setShowProfilePanel((v) => !v)}
+              className="h-7 px-2 text-[11px] border-zinc-700"
+            >
+              <Sliders className="h-3 w-3 mr-1" />
+              Profile
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={showPhysicalHelper ? 'default' : 'outline'}
+              onClick={() => setShowPhysicalHelper((v) => !v)}
+              className="h-7 px-2 text-[11px] border-zinc-700"
+            >
+              <Ruler className="h-3 w-3 mr-1" />
+              Mat &amp; Stand
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
+        {/* Profile Setup Panel */}
+        {showProfilePanel && (
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="space-y-1">
+              <span className="text-zinc-400 font-semibold block">Studio Backdrop</span>
+              <select
+                value={activeProfile.backdrop}
+                onChange={(e) => updateActiveProfile({ backdrop: e.target.value as BackdropStyle })}
+                className="w-full h-8 rounded-md bg-zinc-950 border border-zinc-700 px-2 text-white"
+              >
+                <option value="studio-grey">Neutral Grey (2mm border)</option>
+                <option value="studio-white">Clean White (2mm border)</option>
+                <option value="original">Original Mat</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <span className="text-zinc-400 font-semibold block">Min BQI Auto-Retake</span>
+              <Input
+                type="number"
+                min={0}
+                max={95}
+                value={activeProfile.minBqi}
+                onChange={(e) => updateActiveProfile({ minBqi: Number(e.target.value) || 0 })}
+                className="h-8 bg-zinc-950 border-zinc-700 text-white"
+              />
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer pt-5">
+              <input
+                type="checkbox"
+                checked={activeProfile.rapidHandsFree}
+                onChange={(e) => updateActiveProfile({ rapidHandsFree: e.target.checked })}
+              />
+              <span>Hands-Free Rapid</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer pt-5">
+              <input
+                type="checkbox"
+                checked={activeProfile.includeCornerCrops}
+                onChange={(e) => updateActiveProfile({ includeCornerCrops: e.target.checked })}
+              />
+              <span>4× Corner Close-Ups</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={activeProfile.holoDualLight}
+                onChange={(e) => updateActiveProfile({ holoDualLight: e.target.checked })}
+              />
+              <span>Holo Dual-Light Mode</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={activeProfile.autoSharpen}
+                onChange={(e) => updateActiveProfile({ autoSharpen: e.target.checked })}
+              />
+              <span>Mild Auto-Sharpen</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={activeProfile.autoSleeve}
+                onChange={(e) => updateActiveProfile({ autoSleeve: e.target.checked })}
+              />
+              <span>Auto-Sleeve Detect</span>
+            </label>
+          </div>
+        )}
+
+        {/* Physical Setup Helper: Printable Mat PDF + Phone Stand Height */}
+        {showPhysicalHelper && (
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="space-y-1.5">
+              <div className="font-bold text-emerald-300 text-sm">Physical Photo Booth Setup</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>Cards in frame:</span>
+                {([1, 4, 6] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setStandCards(n)}
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      standCards === n ? 'bg-emerald-500 text-slate-950' : 'bg-zinc-900 text-zinc-300'
+                    }`}
+                  >
+                    {n} card{n === 1 ? '' : 's'}
+                  </button>
+                ))}
+                <span className="ml-2">Phone FOV (°):</span>
+                <Input
+                  type="number"
+                  min={50}
+                  max={100}
+                  value={phoneFov}
+                  onChange={(e) => setPhoneFov(Number(e.target.value) || 68)}
+                  className="h-7 w-16 bg-zinc-950 border-zinc-700 text-white"
+                />
+              </div>
+              <p className="text-zinc-300">
+                Recommended tripod / stand height:{' '}
+                <strong className="text-emerald-300">
+                  ~{recommendedStandHeightCm(standCards, phoneFov)} cm
+                </strong>{' '}
+                above the mat.
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              onClick={openPrintableBenchedMat}
+              className="bg-white text-slate-950 font-bold hover:bg-zinc-200"
+            >
+              <Printer className="h-4 w-4 mr-1.5" />
+              Print Benched Calibration Mat (PDF)
+            </Button>
+          </div>
+        )}
+
+        {/* Main Studio Workspace: Camera + Live HUD */}
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] gap-4 items-start">
+          <div className="space-y-2">
+            {/* Live Quality Telemetry Bar: Level + px/mm Distance + Glare Hint */}
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
+                  isLevel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5" />
+                {tiltDeg ? (isLevel ? 'Level ✓' : `Tilt ${tiltDeg.beta}°/${tiltDeg.gamma}°`) : 'Level Sensor Ready'}
+              </span>
+
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
+                  pxPerMm >= 10
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : pxPerMm > 0
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : 'bg-zinc-900 text-zinc-400'
+                }`}
+              >
+                {pxPerMm >= 10
+                  ? `${pxPerMm} px/mm ✓`
+                  : pxPerMm > 0
+                    ? `${pxPerMm} px/mm · Move closer`
+                    : 'Waiting for 5×7 card…'}
+              </span>
+
+              {glareInfo.glare > 0.025 && (
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold bg-amber-500/20 text-amber-300">
+                  <Sun className="h-3.5 w-3.5" />
+                  {glareTiltHint(glareInfo.at)}
+                </span>
+              )}
+
+              {detectedSleeveHint && (
+                <span className="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold">
+                  {detectedSleeveHint}
+                </span>
+              )}
+            </div>
+
+            {cameraError ? (
+              <div className="rounded-2xl border border-rose-500/40 bg-rose-950/40 p-8 text-center text-sm text-rose-200">
+                {cameraError}
+              </div>
+            ) : (
+              <div
+                onPointerDown={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  void tapToFocus(
+                    trackRef.current,
+                    (e.clientX - r.left) / r.width,
+                    (e.clientY - r.top) / r.height
+                  );
+                }}
+                className="relative mx-auto rounded-2xl overflow-hidden bg-black border border-white/15 cursor-crosshair select-none"
+                style={{
+                  aspectRatio: `${videoDims.w} / ${videoDims.h}`,
+                  maxHeight: '64vh',
+                  width: `min(100%, calc(64vh * ${videoDims.w} / ${videoDims.h}))`,
+                }}
+              >
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    if (v.videoWidth > 0) {
+                      setVideoDims({ w: v.videoWidth, h: v.videoHeight });
+                      setCameraReady(true);
+                    }
+                  }}
+                  className="w-full h-full object-contain"
+                />
+
+                {!cameraReady && (
+                  <div className="absolute inset-0 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Starting studio camera…
+                  </div>
+                )}
+
+                <svg
+                  viewBox={`0 0 ${videoDims.w} ${videoDims.h}`}
+                  preserveAspectRatio="xMidYMid meet"
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                >
+                  {liveQuad && (
+                    <polygon
+                      points={liveQuad.map((p) => `${p.x},${p.y}`).join(' ')}
+                      fill={glareInfo.glare > 0.03 ? 'rgba(251,191,36,0.12)' : 'rgba(34,197,94,0.14)'}
+                      stroke={pxPerMm >= 10 && glareInfo.glare <= 0.03 ? '#22c55e' : '#fbbf24'}
+                      strokeWidth={Math.max(3, Math.round(Math.min(videoDims.w, videoDims.h) * 0.005))}
+                    />
+                  )}
+                  {/* Glare hotspot marker */}
+                  {liveQuad && glareInfo.glare > 0.025 && glareInfo.at && (
+                    <circle
+                      cx={liveQuad[0].x + (liveQuad[1].x - liveQuad[0].x) * glareInfo.at.u}
+                      cy={liveQuad[0].y + (liveQuad[3].y - liveQuad[0].y) * glareInfo.at.v}
+                      r={Math.max(18, Math.round(Math.min(videoDims.w, videoDims.h) * 0.03))}
+                      fill="rgba(251,191,36,0.35)"
+                      stroke="#facc15"
+                      strokeWidth={3}
+                    />
+                  )}
+                </svg>
+
+                {/* On-video quick hardware controls */}
+                <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => void toggleExposureLock()}
+                    className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1 ${
+                      aeLocked ? 'bg-amber-400 text-slate-950' : 'bg-black/75 text-white'
+                    }`}
+                  >
+                    {aeLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                    AE
+                  </button>
+                  {torchSupported && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => void toggleTorch()}
+                      className={`rounded-full p-1.5 ${
+                        torchOn ? 'bg-amber-400 text-slate-950' : 'bg-black/75 text-white'
+                      }`}
+                    >
+                      {torchOn ? <Flashlight className="h-3.5 w-3.5" /> : <FlashlightOff className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => setVoiceActive((v) => !v)}
+                    title='Voice shutter (say "Snap" or "Shoot")'
+                    className={`rounded-full p-1.5 ${
+                      voiceActive ? 'bg-emerald-400 text-slate-950' : 'bg-black/75 text-white'
+                    }`}
+                  >
+                    {voiceActive ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+
+                <div className="absolute top-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold">
+                  {side === 'front' ? '1 / 2 · Front' : '2 / 2 · Back'}
+                  {activeProfile.rapidHandsFree ? ' · Rapid ON' : ''}
+                </div>
+              </div>
+            )}
+
+            {/* Auto-Retake BQI Guard Banner */}
+            {rejectedBqi && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+                <div>
+                  <strong className="text-amber-300">Auto-Retake Triggered (BQI {rejectedBqi.bqi} &lt; {activeProfile.minBqi}):</strong>{' '}
+                  {rejectedBqi.reasons[0]}
+                </div>
+                <Button size="sm" variant="outline" onClick={rejectedBqi.overrideFn} className="h-7 text-xs border-amber-400/50 text-amber-200">
+                  Keep Anyway
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Right Panel: Shutter + "Same as Last Card" Defaults */}
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 space-y-4">
+            <Button
+              type="button"
+              onClick={() => void captureNow(false)}
+              disabled={capturing || !cameraReady}
+              className="w-full h-12 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400"
+            >
+              {capturing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Capturing Studio 5×7…
+                </>
+              ) : (
+                <>
+                  <Camera className="h-4 w-4 mr-2" />
+                  Snap {side === 'front' ? 'Front' : 'Back'} (Space / Vol)
+                </>
+              )}
+            </Button>
+
+            {pendingFront && (
+              <div className="rounded-xl border border-emerald-500/30 bg-zinc-950 p-2.5 flex items-center gap-3">
+                <img src={pendingFront.url} alt="Pending front" className="w-12 aspect-[5/7] object-cover rounded" />
+                <div className="text-xs space-y-0.5 min-w-0">
+                  <div className="font-bold text-emerald-300">Front Ready · BQI {pendingFront.bqi}</div>
+                  {pendingFront.centering && (
+                    <div className="text-zinc-400">Est. Centering: {pendingFront.centering.lr}</div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingFront(null);
+                      setSide('front');
+                    }}
+                    className="text-[11px] text-rose-400 underline"
+                  >
+                    Discard front
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* "Same as last card" defaults */}
+            <div className="space-y-2.5 pt-2 border-t border-zinc-800 text-xs">
+              <div className="font-bold text-zinc-200 uppercase tracking-wider text-[10px]">
+                Same-As-Last-Card Defaults
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <span className="text-zinc-400">Price ($)</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={defaults.price}
+                    onChange={(e) => updateDefaults({ price: e.target.value })}
+                    className="h-8 bg-zinc-950 border-zinc-700 text-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-zinc-400">Condition</span>
+                  <select
+                    value={defaults.condition}
+                    onChange={(e) => updateDefaults({ condition: e.target.value })}
+                    className="w-full h-8 rounded-md bg-zinc-950 border border-zinc-700 px-2 text-white"
+                  >
+                    {CONDITIONS.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-zinc-400">Bundle Tier</span>
+                <div className="flex gap-1">
+                  {(['none', 'bronze', 'silver'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => updateDefaults({ tier: t })}
+                      className={`flex-1 h-7 rounded capitalize font-bold border ${
+                        defaults.tier === t
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-zinc-950 text-zinc-300 border-zinc-700'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-zinc-400">Set Name (optional)</span>
+                <Input
+                  placeholder="e.g. 2024-25 Panini Prizm"
+                  value={defaults.setName}
+                  onChange={(e) => updateDefaults({ setName: e.target.value })}
+                  className="h-8 bg-zinc-950 border-zinc-700 text-white"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Captured Studio Cards Queue */}
+        {items.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">
+                Studio Queue ({items.length} card{items.length === 1 ? '' : 's'})
+              </h2>
+              <Button
+                type="button"
+                onClick={() => void handleSaveAllDrafts()}
+                disabled={saving}
+                className="bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
+                Create {items.length} Draft Listing{items.length === 1 ? '' : 's'}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {items.map((it) => (
+                <div key={it.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1 font-bold text-emerald-300">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Photos: {it.bqiBand} (BQI {it.bqi})
+                    </span>
+                    {it.isDuplicate && (
+                      <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40 text-[10px]">
+                        <AlertTriangle className="h-3 w-3 mr-1" /> Duplicate?
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <img src={it.frontUrl} alt="Studio front" className="w-full aspect-[5/7] object-cover rounded-lg bg-zinc-950" />
+                    {it.backUrl && (
+                      <img src={it.backUrl} alt="Studio back" className="w-full aspect-[5/7] object-cover rounded-lg bg-zinc-950" />
+                    )}
+                  </div>
+
+                  {it.cornerCrops.length > 0 && (
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {it.cornerCrops.map((cc) => (
+                        <div key={cc.corner} className="relative aspect-square rounded overflow-hidden border border-zinc-700">
+                          <img src={cc.previewUrl} alt={`Corner ${cc.corner}`} className="w-full h-full object-cover" />
+                          <span className="absolute bottom-0.5 right-0.5 bg-black/75 text-[9px] px-1 rounded font-bold">
+                            {cc.corner}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-1 border-t border-zinc-800">
+                    <span>
+                      {it.centering ? `Est. Centering ${it.centering.lr}` : 'Borderless / No frame'}
+                    </span>
+                    <Link href="/loupe" className="text-emerald-400 hover:underline inline-flex items-center gap-1">
+                      <Sparkles className="h-3 w-3" /> Precision Loupe
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-zinc-500">{QUALITY_DISCLAIMER}</p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
