@@ -41,6 +41,13 @@ interface PowerToolItem {
 
 const archivedListingTools: PowerToolItem[] = [
     {
+        title: 'GradeCam v2 (Angled Multi-Card)',
+        description: 'Detect multiple cards at any angle, rectify to 5:7, flip in place, and auto-pair backs via Hungarian spatial matching + BQI',
+        icon: Sparkles,
+        href: '/gradecam/multi',
+        color: 'bg-emerald-600 text-white',
+    },
+    {
         title: '4-Up / 6-Up Bulk Grid',
         description: 'Snap 4 or 6 cards at once (grid, landscape row, or portrait column) with auto-straightening',
         icon: Layers,

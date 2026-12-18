@@ -37,6 +37,7 @@ export default function robots(): MetadataRoute.Robots {
     '/procam',
     '/coincam',
     '/shoecam',
+    '/gradecam',
     '/autocard',
     '/sign-in',
     '/sign-up',
