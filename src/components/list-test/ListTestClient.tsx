@@ -8,6 +8,9 @@ import {
   Camera,
   CheckCircle2,
   Compass,
+  Crosshair,
+  Eye,
+  EyeOff,
   Flashlight,
   FlashlightOff,
   Loader2,
@@ -63,15 +66,21 @@ import {
   type SetupProfile,
 } from '@/lib/list-test/profiles';
 import {
+  buildCenteredGhostGuide,
+  checkCardInsideGhost,
+  clearGhostGuide,
   computeDHash,
   estimateQuickCentering,
   generateCornerCrops,
   glareTiltHint,
   hammingDistanceHex,
+  loadGhostGuide,
   openPrintableBenchedMat,
   recommendedStandHeightCm,
   renderStudioCard,
+  saveGhostGuide,
   type CornerCrop,
+  type GhostGuide,
 } from '@/lib/list-test/vision';
 
 interface CapturedCardItem {
@@ -132,6 +141,12 @@ export function ListTestClient() {
   const [voiceActive, setVoiceActive] = useState(false);
   const [capturing, setCapturing] = useState(false);
 
+  // Perfect Ghost Guide (must be locked before capturing; all 4 corners must stay inside)
+  const [ghostGuide, setGhostGuide] = useState<GhostGuide | null>(null);
+  const [settingUpGhost, setSettingUpGhost] = useState(true);
+  const [showGhostImage, setShowGhostImage] = useState(true);
+  const [ghostFill, setGhostFill] = useState<number>(0.74);
+
   // Pending capture state (front -> back) & auto-retake warning
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [pendingFront, setPendingFront] = useState<{
@@ -161,11 +176,72 @@ export function ListTestClient() {
     [profiles, activeProfileId]
   );
 
-  // Hydrate saved profiles + last-card defaults
+  // Hydrate saved profiles + last-card defaults + locked Ghost Guide
   useEffect(() => {
     setProfiles(loadProfiles(window.localStorage));
     setActiveProfileId(loadActiveProfileId(window.localStorage));
     setDefaults(loadLastCardDefaults(window.localStorage));
+    const savedGhost = loadGhostGuide(window.localStorage);
+    if (savedGhost) {
+      setGhostGuide(savedGhost);
+      setSettingUpGhost(false);
+    }
+  }, []);
+
+  const setupGhostPreview = useMemo(
+    () => buildCenteredGhostGuide(videoDims.w, videoDims.h, ghostFill),
+    [videoDims.w, videoDims.h, ghostFill]
+  );
+
+  const activeGhostRect = settingUpGhost ? setupGhostPreview : ghostGuide;
+
+  const ghostGate = useMemo(
+    () => checkCardInsideGhost(liveQuad, ghostGuide, videoDims.w, videoDims.h),
+    [liveQuad, ghostGuide, videoDims.w, videoDims.h]
+  );
+
+  const handleLockGhostGuide = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || v.videoWidth <= 0) return;
+    const base = buildCenteredGhostGuide(v.videoWidth, v.videoHeight, ghostFill);
+    let ghostDataUrl: string | undefined;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 300;
+      c.height = 420;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(
+          v,
+          base.x * v.videoWidth,
+          base.y * v.videoHeight,
+          base.width * v.videoWidth,
+          base.height * v.videoHeight,
+          0,
+          0,
+          300,
+          420
+        );
+        ghostDataUrl = c.toDataURL('image/jpeg', 0.72);
+      }
+    } catch {
+      // ignore snapshot failure
+    }
+    const locked: GhostGuide = { ...base, ghostDataUrl };
+    saveGhostGuide(window.localStorage, locked);
+    setGhostGuide(locked);
+    setSettingUpGhost(false);
+    setShowGhostImage(true);
+    toast({
+      title: 'Perfect Ghost Guide Locked',
+      description: 'Place each card completely inside the guide with all 4 corners visible.',
+    });
+  }, [ghostFill, toast]);
+
+  const handleResetGhostGuide = useCallback(() => {
+    clearGhostGuide(window.localStorage);
+    setGhostGuide(null);
+    setSettingUpGhost(true);
   }, []);
 
   const updateActiveProfile = useCallback(
@@ -333,6 +409,22 @@ export function ListTestClient() {
     async (ignoreBqiGate = false) => {
       const v = videoRef.current;
       if (!v || v.videoWidth <= 0 || capturing) return;
+      if (settingUpGhost || !ghostGuide) {
+        toast({
+          title: 'Lock Ghost Guide first',
+          description: 'Align a test card and lock your Ghost Guide before taking listing photos.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      if (!ghostGate.ok) {
+        toast({
+          title: 'Card must be completely inside Ghost Guide',
+          description: ghostGate.reason,
+          variant: 'destructive',
+        });
+        return;
+      }
       setCapturing(true);
       setRejectedBqi(null);
 
@@ -355,34 +447,38 @@ export function ListTestClient() {
           mat: savedMat && savedMat.isUniform !== false ? savedMat : null,
         });
 
-        const quad: Quad =
-          detected[0]?.quad ??
-          liveQuad ?? [
-            { x: frame.width * 0.15, y: frame.height * 0.1 },
-            { x: frame.width * 0.85, y: frame.height * 0.1 },
-            { x: frame.width * 0.85, y: frame.height * 0.9 },
-            { x: frame.width * 0.15, y: frame.height * 0.9 },
-          ];
+        // Strict verification on the high-res still: all 4 corners must be detected and inside the Ghost Guide
+        const rawQuad = detected[0]?.quad ?? null;
+        const ordered = rawQuad ? (orderCorners(rawQuad) ?? rawQuad) : null;
+        const stillGate = checkCardInsideGhost(ordered, ghostGuide, frame.width, frame.height);
+        if (!ordered || !stillGate.ok) {
+          toast({
+            title: 'Capture blocked — card moved or corner cut off',
+            description: stillGate.reason,
+            variant: 'destructive',
+          });
+          return;
+        }
 
-        const ordered = orderCorners(quad) ?? quad;
+        // Expand slightly around all 4 edges so the entire card + all 4 corners + small border are guaranteed
         const expanded = expandQuad(ordered, { frameW: frame.width, frameH: frame.height });
-        const warped = warpQuad(frame.data, frame.width, frame.height, expanded, 1000, 1400);
+        const warped = warpQuad(frame.data, frame.width, frame.height, expanded, 1200, 1680);
 
         // Auto colour correction from mat sample
         const matSample = sampleMat(frame.data, frame.width, frame.height, ordered);
         matReferencedColour(warped, matSample);
 
-        const quality = scoreRectifiedBuffer(warped, 1000, 1400, ordered, 0);
-        const studioBlob = await renderStudioCard(warped, 1000, 1400, {
+        const quality = scoreRectifiedBuffer(warped, 1200, 1680, ordered, 0);
+        const studioBlob = await renderStudioCard(warped, 1200, 1680, {
           backdrop: activeProfile.backdrop,
           sharpen: activeProfile.autoSharpen,
         });
         const cornerCrops =
           side === 'front' && activeProfile.includeCornerCrops
-            ? await generateCornerCrops(warped, 1000, 1400)
+            ? await generateCornerCrops(warped, 1200, 1680)
             : [];
-        const centering = side === 'front' ? estimateQuickCentering(warped, 1000, 1400) : null;
-        const dHash = computeDHash(warped, 1000, 1400);
+        const centering = side === 'front' ? estimateQuickCentering(warped, 1200, 1680) : null;
+        const dHash = computeDHash(warped, 1200, 1680);
         const isDuplicate =
           side === 'front' && items.some((it) => hammingDistanceHex(it.dHash, dHash) <= 8);
 
@@ -422,8 +518,11 @@ export function ListTestClient() {
       activeProfile,
       capturing,
       commitCapturedCard,
+      ghostGate.ok,
+      ghostGate.reason,
+      ghostGuide,
       items,
-      liveQuad,
+      settingUpGhost,
       side,
       toast,
       toggleTorch,
@@ -497,9 +596,12 @@ export function ListTestClient() {
         setDetectedSleeveHint(null);
       }
 
-      // Hands-Free Rapid Mode auto-shutter when card is steady, high-res (>= 9 px/mm), and low glare
+      // Hands-Free Rapid Mode auto-shutter: strictly requires all 4 corners inside locked Ghost Guide
+      const liveGate = checkCardInsideGhost(fullQ, ghostGuide, vw, vh);
       if (
         activeProfile.rapidHandsFree &&
+        !settingUpGhost &&
+        liveGate.ok &&
         !rejectedBqi &&
         currentPxPerMm >= 9 &&
         light.glare < 0.04 &&
@@ -518,7 +620,7 @@ export function ListTestClient() {
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [activeProfile, cameraError, cameraReady, captureNow, capturing, rejectedBqi, reviewing]);
+  }, [activeProfile, cameraError, cameraReady, captureNow, capturing, ghostGuide, rejectedBqi, reviewing, settingUpGhost]);
 
   // Keyboard / Volume-button shutter (Space, Enter, AudioVolumeUp/Down) for tripod use
   useEffect(() => {
@@ -659,6 +761,29 @@ export function ListTestClient() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={settingUpGhost ? 'default' : 'outline'}
+              onClick={() => setSettingUpGhost((v) => !v)}
+              className="h-7 px-2 text-[11px] border-zinc-700"
+            >
+              <Crosshair className="h-3 w-3 mr-1" />
+              {ghostGuide ? 'Ghost Guide' : 'Setup Ghost'}
+            </Button>
+            {ghostGuide && !settingUpGhost && ghostGuide.ghostDataUrl && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowGhostImage((v) => !v)}
+                className="h-7 px-2 text-[11px] border-zinc-700 bg-zinc-900 text-zinc-200"
+                title="Toggle translucent ghost reference photo"
+              >
+                {showGhostImage ? <Eye className="h-3 w-3 mr-1" /> : <EyeOff className="h-3 w-3 mr-1" />}
+                Ghost
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
@@ -815,8 +940,75 @@ export function ListTestClient() {
         {/* Main Studio Workspace: Camera + Live HUD */}
         <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] gap-4 items-start">
           <div className="space-y-2">
-            {/* Live Quality Telemetry Bar: Level + px/mm Distance + Glare Hint */}
+            {/* Ghost Guide Setup Banner */}
+            {settingUpGhost && (
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="space-y-0.5">
+                  <div className="font-bold text-emerald-300">
+                    Step 1: Set Up Your Perfect Ghost Guide
+                  </div>
+                  <p className="text-zinc-300">
+                    Place a test card cleanly inside the dashed 5×7 box with all 4 corners visible, then lock it.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {([
+                    { label: 'S', val: 0.62 },
+                    { label: 'M', val: 0.74 },
+                    { label: 'L', val: 0.84 },
+                  ] as const).map((s) => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      onClick={() => setGhostFill(s.val)}
+                      className={`h-7 px-2 rounded font-bold border ${
+                        ghostFill === s.val
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                          : 'bg-zinc-900 text-zinc-300 border-zinc-700'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleLockGhostGuide}
+                    disabled={!cameraReady}
+                    className="h-7 bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400"
+                  >
+                    <Lock className="h-3 w-3 mr-1" />
+                    Lock Ghost Guide
+                  </Button>
+                  {ghostGuide && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={handleResetGhostGuide}
+                      className="h-7 text-rose-400 hover:text-rose-300"
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Live Quality Telemetry Bar: Ghost Gate + Level + px/mm Distance + Glare Hint */}
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {!settingUpGhost && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
+                    ghostGate.ok
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-rose-500/20 text-rose-300'
+                  }`}
+                >
+                  <Crosshair className="h-3.5 w-3.5" />
+                  {ghostGate.reason}
+                </span>
+              )}
               <span
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold ${
                   isLevel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
@@ -898,18 +1090,75 @@ export function ListTestClient() {
                   </div>
                 )}
 
+                {/* Translucent Ghost Reference Image aligned inside locked Ghost Guide */}
+                {!settingUpGhost && showGhostImage && ghostGuide?.ghostDataUrl && (
+                  <img
+                    src={ghostGuide.ghostDataUrl}
+                    alt="Ghost guide reference"
+                    className="absolute pointer-events-none opacity-25 rounded-sm object-fill"
+                    style={{
+                      left: `${ghostGuide.x * 100}%`,
+                      top: `${ghostGuide.y * 100}%`,
+                      width: `${ghostGuide.width * 100}%`,
+                      height: `${ghostGuide.height * 100}%`,
+                    }}
+                  />
+                )}
+
                 <svg
                   viewBox={`0 0 ${videoDims.w} ${videoDims.h}`}
                   preserveAspectRatio="xMidYMid meet"
                   className="absolute inset-0 w-full h-full pointer-events-none"
                 >
-                  {liveQuad && (
-                    <polygon
-                      points={liveQuad.map((p) => `${p.x},${p.y}`).join(' ')}
-                      fill={glareInfo.glare > 0.03 ? 'rgba(251,191,36,0.12)' : 'rgba(34,197,94,0.14)'}
-                      stroke={pxPerMm >= 10 && glareInfo.glare <= 0.03 ? '#22c55e' : '#fbbf24'}
-                      strokeWidth={Math.max(3, Math.round(Math.min(videoDims.w, videoDims.h) * 0.005))}
+                  {/* Ghost Guide 5:7 Master Frame */}
+                  {activeGhostRect && (
+                    <rect
+                      x={activeGhostRect.x * videoDims.w}
+                      y={activeGhostRect.y * videoDims.h}
+                      width={activeGhostRect.width * videoDims.w}
+                      height={activeGhostRect.height * videoDims.h}
+                      rx={Math.max(8, Math.round(Math.min(videoDims.w, videoDims.h) * 0.015))}
+                      fill="none"
+                      stroke={settingUpGhost ? '#38bdf8' : ghostGate.ok ? '#22c55e' : '#f43f5e'}
+                      strokeWidth={Math.max(4, Math.round(Math.min(videoDims.w, videoDims.h) * 0.006))}
+                      strokeDasharray={settingUpGhost ? '18 10' : ghostGate.ok ? 'none' : '16 10'}
                     />
+                  )}
+
+                  {liveQuad && (
+                    <>
+                      <polygon
+                        points={liveQuad.map((p) => `${p.x},${p.y}`).join(' ')}
+                        fill={
+                          !settingUpGhost && !ghostGate.ok
+                            ? 'rgba(244,63,94,0.14)'
+                            : glareInfo.glare > 0.03
+                              ? 'rgba(251,191,36,0.12)'
+                              : 'rgba(34,197,94,0.14)'
+                        }
+                        stroke={
+                          !settingUpGhost && !ghostGate.ok
+                            ? '#f43f5e'
+                            : pxPerMm >= 10 && glareInfo.glare <= 0.03
+                              ? '#22c55e'
+                              : '#fbbf24'
+                        }
+                        strokeWidth={Math.max(3, Math.round(Math.min(videoDims.w, videoDims.h) * 0.005))}
+                      />
+                      {/* Per-corner inside/outside status dots */}
+                      {!settingUpGhost &&
+                        liveQuad.map((p, idx) => (
+                          <circle
+                            key={idx}
+                            cx={p.x}
+                            cy={p.y}
+                            r={Math.max(8, Math.round(Math.min(videoDims.w, videoDims.h) * 0.012))}
+                            fill={ghostGate.cornersInside[idx] ? '#22c55e' : '#f43f5e'}
+                            stroke="#09090b"
+                            strokeWidth={2}
+                          />
+                        ))}
+                    </>
                   )}
                   {/* Glare hotspot marker */}
                   {liveQuad && glareInfo.glare > 0.025 && glareInfo.at && (
@@ -988,13 +1237,23 @@ export function ListTestClient() {
             <Button
               type="button"
               onClick={() => void captureNow(false)}
-              disabled={capturing || !cameraReady}
-              className="w-full h-12 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400"
+              disabled={capturing || !cameraReady || settingUpGhost || !ghostGate.ok}
+              className="w-full h-12 rounded-xl bg-emerald-500 text-slate-950 font-bold hover:bg-emerald-400 disabled:opacity-40"
             >
               {capturing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Capturing Studio 5×7…
+                  Capturing HD 5×7…
+                </>
+              ) : settingUpGhost ? (
+                <>
+                  <Lock className="h-4 w-4 mr-2" />
+                  Lock Ghost Guide First
+                </>
+              ) : !ghostGate.ok ? (
+                <>
+                  <Crosshair className="h-4 w-4 mr-2" />
+                  Fit All 4 Corners Inside Ghost
                 </>
               ) : (
                 <>

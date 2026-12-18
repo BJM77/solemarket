@@ -1,14 +1,167 @@
 /**
  * Pure client-side CV & studio image helpers for List Test:
+ * - Perfect Ghost Guide storage & strict 4-corner-inside-ghost gate
  * - 64-bit dHash duplicate card detection
  * - Glare-spot tilt direction hints
- * - Consistent 1000×1400 (5:7) studio backdrop + mild sharpening
+ * - Consistent 1200×1680 (5:7) high-res studio output with full-corner border + mild sharpening
  * - 4× corner close-up crops (3× zoom)
  * - Quick centering estimate (~55/45) on rectified card
  * - Phone stand height calculator & printable Benched calibration mat
  */
 import { toGray } from '@/lib/autocard/detect';
+import { polygonArea, type Quad } from '@/lib/autocard/geometry';
 import type { BackdropStyle } from './profiles';
+
+export interface GhostGuide {
+  /** Normalized 0..1 rectangle in video coordinates (exact 5:7 card ratio in pixels). */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Translucent reference photo captured when locking the ghost guide. */
+  ghostDataUrl?: string;
+}
+
+const GHOST_STORAGE_KEY = 'benched:list-test:ghost-guide:v1';
+
+export function loadGhostGuide(storage?: Storage | null): GhostGuide | null {
+  try {
+    const raw = storage?.getItem(GHOST_STORAGE_KEY);
+    if (!raw) return null;
+    const g = JSON.parse(raw) as Partial<GhostGuide>;
+    if (
+      typeof g?.x === 'number' &&
+      typeof g?.y === 'number' &&
+      typeof g?.width === 'number' &&
+      typeof g?.height === 'number' &&
+      g.width > 0.1 &&
+      g.height > 0.1
+    ) {
+      return { x: g.x, y: g.y, width: g.width, height: g.height, ghostDataUrl: g.ghostDataUrl };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function saveGhostGuide(storage: Storage | null | undefined, guide: GhostGuide): void {
+  try {
+    storage?.setItem(GHOST_STORAGE_KEY, JSON.stringify(guide));
+  } catch {
+    // ignore quota errors if dataUrl is large; retry without dataUrl
+    try {
+      storage?.setItem(
+        GHOST_STORAGE_KEY,
+        JSON.stringify({ x: guide.x, y: guide.y, width: guide.width, height: guide.height })
+      );
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function clearGhostGuide(storage?: Storage | null): void {
+  try {
+    storage?.removeItem(GHOST_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** Build a centered 5:7 GhostGuide rectangle for a given video resolution. */
+export function buildCenteredGhostGuide(vw: number, vh: number, fillFrac = 0.72): GhostGuide {
+  const aspect = 5 / 7;
+  let gh = vh * fillFrac;
+  let gw = gh * aspect;
+  if (gw > vw * 0.84) {
+    gw = vw * 0.84;
+    gh = gw / aspect;
+  }
+  return {
+    x: (vw - gw) / 2 / vw,
+    y: (vh - gh) / 2 / vh,
+    width: gw / vw,
+    height: gh / vh,
+  };
+}
+
+export interface GhostGateResult {
+  ok: boolean;
+  cornersInside: boolean[]; // [TL, TR, BR, BL]
+  reason: string;
+}
+
+/**
+ * Strict gate: ALL 4 detected corners of the card must lie completely inside the
+ * locked Ghost Guide (with a tiny 3% outer tolerance for slight hand tremor), and
+ * the card must fill at least 55% of the ghost area so inner artwork patches never pass.
+ */
+export function checkCardInsideGhost(
+  quad: Quad | null,
+  ghost: GhostGuide | null,
+  vw: number,
+  vh: number
+): GhostGateResult {
+  if (!ghost) {
+    return {
+      ok: false,
+      cornersInside: [false, false, false, false],
+      reason: 'Lock your Ghost Guide first using a test card.',
+    };
+  }
+  if (!quad) {
+    return {
+      ok: false,
+      cornersInside: [false, false, false, false],
+      reason: 'Place complete card inside the Ghost Guide.',
+    };
+  }
+
+  const gx0 = ghost.x * vw;
+  const gy0 = ghost.y * vh;
+  const gw = ghost.width * vw;
+  const gh = ghost.height * vh;
+  const gx1 = gx0 + gw;
+  const gy1 = gy0 + gh;
+
+  // Small 3% outer tolerance so a card aligned right on the dashed line still passes cleanly
+  const tolX = gw * 0.03;
+  const tolY = gh * 0.03;
+  const edgePad = Math.max(4, Math.min(vw, vh) * 0.01);
+
+  const cornersInside = quad.map(
+    (p) =>
+      p.x >= Math.max(edgePad, gx0 - tolX) &&
+      p.x <= Math.min(vw - edgePad, gx1 + tolX) &&
+      p.y >= Math.max(edgePad, gy0 - tolY) &&
+      p.y <= Math.min(vh - edgePad, gy1 + tolY)
+  );
+
+  if (!cornersInside.every(Boolean)) {
+    return {
+      ok: false,
+      cornersInside,
+      reason: 'All 4 corners must be inside the Ghost Guide.',
+    };
+  }
+
+  const cardArea = polygonArea(quad);
+  const ghostArea = Math.max(1, gw * gh);
+  if (cardArea / ghostArea < 0.52) {
+    return {
+      ok: false,
+      cornersInside,
+      reason: 'Card is too small inside the Ghost Guide — align full card to the outline.',
+    };
+  }
+
+  return {
+    ok: true,
+    cornersInside,
+    reason: 'All 4 corners inside Ghost Guide — Ready!',
+  };
+}
 
 /** Compute a 64-bit difference hash (16-char hex) from an RGBA buffer for duplicate detection. */
 export function computeDHash(rgba: Uint8ClampedArray, w: number, h: number): string {
@@ -67,8 +220,8 @@ export async function renderStudioCard(
   h: number,
   opts: { backdrop: BackdropStyle; sharpen: boolean }
 ): Promise<Blob> {
-  const outW = 1000;
-  const outH = 1400;
+  const outW = 1200;
+  const outH = 1680; // High-res 5:7 output with full corner border visibility
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = w;
   srcCanvas.height = h;
@@ -129,7 +282,7 @@ export async function renderStudioCard(
     outCanvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Failed to encode studio JPEG'))),
       'image/jpeg',
-      0.92
+      0.94
     );
   });
 }
