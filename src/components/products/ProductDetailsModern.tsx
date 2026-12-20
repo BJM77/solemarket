@@ -1694,6 +1694,79 @@ export default function ProductDetailsModern({
                                     )}
                                 </div>
 
+                                {/* Public Read-Only Benched Condition Check (only shown when completed by Super Admin & score > 7.5) */}
+                                {!isShoeListing && savedGradeCheck && Number(savedGradeCheck.overallGrade) > 7.5 && (
+                                    <div className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2.5 text-xs">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-1.5 font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wide text-[11px]">
+                                                <ShieldCheck className="h-4 w-4 shrink-0" />
+                                                Benched Visual Condition Check
+                                            </div>
+                                            <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-black text-emerald-700 dark:text-emerald-300">
+                                                {savedGradeCheck.overallGrade}/10 · {savedGradeCheck.gradeLabel}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                            {savedGradeCheck.centering && (
+                                                <div className="rounded-xl bg-background/80 border border-border/60 p-2 text-center">
+                                                    <div className="text-[10px] text-muted-foreground font-semibold">Centering</div>
+                                                    <div className="font-black text-foreground">{savedGradeCheck.centering.score}/10</div>
+                                                </div>
+                                            )}
+                                            {savedGradeCheck.corners && (
+                                                <div className="rounded-xl bg-background/80 border border-border/60 p-2 text-center">
+                                                    <div className="text-[10px] text-muted-foreground font-semibold">Corners</div>
+                                                    <div className="font-black text-foreground">{savedGradeCheck.corners.score}/10</div>
+                                                </div>
+                                            )}
+                                            {savedGradeCheck.edges && (
+                                                <div className="rounded-xl bg-background/80 border border-border/60 p-2 text-center">
+                                                    <div className="text-[10px] text-muted-foreground font-semibold">Edges</div>
+                                                    <div className="font-black text-foreground">{savedGradeCheck.edges.score}/10</div>
+                                                </div>
+                                            )}
+                                            {savedGradeCheck.surface && (
+                                                <div className="rounded-xl bg-background/80 border border-border/60 p-2 text-center">
+                                                    <div className="text-[10px] text-muted-foreground font-semibold">Surface</div>
+                                                    <div className="font-black text-foreground">{savedGradeCheck.surface.score}/10</div>
+                                                </div>
+                                            )}
+                                        </div>
+                                        <p className="text-[10px] text-muted-foreground">
+                                            Visual condition estimate from listing photos only — not an official third-party grade.
+                                        </p>
+                                    </div>
+                                )}
+
+                                {isShoeListing && savedShoeCheck && Number(savedShoeCheck.conditionScore) > 7.5 && (
+                                    <div className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2.5 text-xs">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-1.5 font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wide text-[11px]">
+                                                <ShieldCheck className="h-4 w-4 shrink-0" />
+                                                Benched Visual Condition Check
+                                            </div>
+                                            <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-black text-emerald-700 dark:text-emerald-300">
+                                                {savedShoeCheck.conditionScore}/10 · {savedShoeCheck.conditionLabel}
+                                            </span>
+                                        </div>
+                                        {savedShoeCheck.conditionBreakdown && (
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <div className="rounded-xl bg-background/80 border border-border/60 p-2">
+                                                    <div className="text-[10px] font-bold text-foreground">Uppers</div>
+                                                    <p className="text-[11px] text-muted-foreground line-clamp-2">{savedShoeCheck.conditionBreakdown.uppers}</p>
+                                                </div>
+                                                <div className="rounded-xl bg-background/80 border border-border/60 p-2">
+                                                    <div className="text-[10px] font-bold text-foreground">Midsole &amp; Outsole</div>
+                                                    <p className="text-[11px] text-muted-foreground line-clamp-2">{savedShoeCheck.conditionBreakdown.midsoleOutsole}</p>
+                                                </div>
+                                            </div>
+                                        )}
+                                        <p className="text-[10px] text-muted-foreground">
+                                            Visual condition pre-check from listing photos only — always inspect photos before buying.
+                                        </p>
+                                    </div>
+                                )}
+
                                     {/* Auction Interface if Reverse Bidding */}
                                     {product.isReverseBidding && (
                                         <div className="mt-4">
