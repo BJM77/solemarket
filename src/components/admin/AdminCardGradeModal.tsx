@@ -338,9 +338,14 @@ export function AdminCardGradeModal({
                   )
                 )}
 
-                <p className="text-[10px] text-muted-foreground">
-                  Super-admin AI visual condition estimate from raw photos only — not an official third-party grade.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span>Super-admin AI visual condition estimate from raw photos only — not an official third-party grade.</span>
+                  {result.tokenUsage && (
+                    <span className="font-mono bg-muted px-2 py-0.5 rounded">
+                      Tokens: {result.tokenUsage.totalTokens.toLocaleString()} ({result.tokenUsage.inputTokens.toLocaleString()} in · {result.tokenUsage.outputTokens.toLocaleString()} out)
+                    </span>
+                  )}
+                </div>
               </>
             )}
           </div>

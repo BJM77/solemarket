@@ -16,6 +16,7 @@ const AdminShoeCheckSchema = z.object({
   conditionScore: z.number().min(0).max(10).describe('Overall sneaker condition score from 0 to 10 (half-points allowed)'),
   conditionLabel: z.string().describe('Short condition band: Deadstock (DS), VNDS, Gently Worn, Moderate Wear, or Heavy Wear'),
   authenticityRisk: z.enum(['low', 'medium', 'high']).describe('Visual replica/counterfeit risk level based on the provided photos'),
+  authenticityConfidence: z.number().min(0).max(100).describe('Percentage confidence (0-100) that the shoes are genuine based on visible evidence'),
   authenticitySummary: z.string().describe('Brief overall authenticity pre-check summary'),
   conditionBreakdown: z.object({
     uppers: z.string().describe('Condition of leather, suede, mesh, knit, scuffs, or stains, or "Not checked" if not visible'),
@@ -29,7 +30,9 @@ const AdminShoeCheckSchema = z.object({
   recommendation: z.string().describe('Actionable advice for the super admin (approve, request specific close-up photos, or hold for manual review)'),
 });
 
-export type AdminShoeCheckResult = z.infer<typeof AdminShoeCheckSchema>;
+export type AdminShoeCheckResult = z.infer<typeof AdminShoeCheckSchema> & {
+  tokenUsage?: { inputTokens: number; outputTokens: number; totalTokens: number };
+};
 
 async function fetchImageAsDataUri(url: string): Promise<string> {
   const parsed = new URL(url);
@@ -77,7 +80,9 @@ Inspect the raw high-resolution photos carefully for BOTH condition AND potentia
    - If an area looks suspicious or non-genuine, mark status as 'flagged' and add it to **redFlags**.
    - If an area is NOT visible or too blurry to verify, you MUST mark status as 'not_checked' and set note to: "Not checked — Request picture of <area> and review once the new picture has been added."
    - Also mark any unseen conditionBreakdown field as "Not checked — photo not available."
-3. **Missing Verification Photos**: For every key authenticity area that is missing, add an entry in **missingPhotos** phrased exactly as: "Request picture of <specific area> and review once the new picture has been added."
+3. **Missing Verification Photos**:
+   - If you have VERY HIGH confidence (>= 85%) that the shoes are legitimate (authenticityRisk is 'low' and redFlags is empty), do NOT request further images — return an empty array [] for **missingPhotos**.
+   - ONLY if there is uncertainty (authenticityConfidence < 85, authenticityRisk is 'medium' or 'high', or redFlags is non-empty), add entries to **missingPhotos** phrased as: "Request picture of <specific area> and review once the new picture has been added."
 4. **Recommendation**: Clear next step for the super admin.`,
       },
     ];
@@ -87,15 +92,36 @@ Inspect the raw high-resolution photos carefully for BOTH condition AND potentia
       promptParts.push({ media: { url: uri } });
     });
 
-    const { output } = await ai.generate({
+    const response = await ai.generate({
       model: AI_CONFIG.DEFAULT_VISION_MODEL,
       prompt: promptParts,
       output: { schema: AdminShoeCheckSchema },
     });
+    const output = response.output;
 
     if (!output) {
       return { success: false, error: 'AI model returned an empty response.' };
     }
+
+    const usage = response.usage;
+    const tokenUsage = usage
+      ? {
+          inputTokens: usage.inputTokens ?? 0,
+          outputTokens: usage.outputTokens ?? 0,
+          totalTokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+        }
+      : undefined;
+
+    const highConfidenceLegit =
+      output.authenticityRisk === 'low' &&
+      output.redFlags.length === 0 &&
+      output.authenticityConfidence >= 85;
+
+    const resultWithUsage: AdminShoeCheckResult = {
+      ...output,
+      missingPhotos: highConfidenceLegit ? [] : output.missingPhotos,
+      ...(tokenUsage ? { tokenUsage } : {}),
+    };
 
     if (params.productId) {
       await firestoreDb
@@ -103,14 +129,14 @@ Inspect the raw high-resolution photos carefully for BOTH condition AND potentia
         .doc(params.productId)
         .update({
           adminShoeCheck: {
-            ...output,
+            ...resultWithUsage,
             checkedAt: new Date().toISOString(),
           },
         })
         .catch(() => undefined);
     }
 
-    return { success: true, data: output };
+    return { success: true, data: resultWithUsage };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Failed to run AI shoe check.' };
   }

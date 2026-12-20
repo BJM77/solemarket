@@ -156,7 +156,12 @@ export default function ProductCard({
       const left = Math.max(16, Math.min(window.innerWidth - boxW - 16, rect.left + rect.width / 2 - boxW / 2));
       const top = Math.max(16, Math.min(window.innerHeight - estH - 16, rect.top - 24));
       setHoverPreviewPos({ left, top });
-    }, 450);
+    }, 850);
+  };
+
+  const handleImagePointerDown = () => {
+    clearHoverTimers();
+    setHoverPreviewPos(null);
   };
 
   const handleImageMouseLeave = () => {
@@ -1108,6 +1113,7 @@ export default function ProductCard({
         className={cn("bg-white dark:bg-neutral-900 relative overflow-hidden shrink-0 w-full aspect-[5/7]")}
         onMouseEnter={handleImageMouseEnter}
         onMouseLeave={handleImageMouseLeave}
+        onPointerDown={handleImagePointerDown}
       >
 
         {selectable && (

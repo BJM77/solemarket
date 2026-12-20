@@ -131,6 +131,7 @@ export function AdminShoeCheckModal({
                 <div className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${riskBadge.cls}`}>
                   {result.authenticityRisk === 'low' ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
                   {riskBadge.label}
+                  {typeof result.authenticityConfidence === 'number' ? ` (${result.authenticityConfidence}%)` : ''}
                 </div>
               </div>
             )}
@@ -231,7 +232,8 @@ export function AdminShoeCheckModal({
                   </div>
                 )}
 
-                {result.missingPhotos.length > 0 && (
+                {!(result.authenticityRisk === 'low' && result.redFlags.length === 0 && (result.authenticityConfidence ?? 0) >= 85) &&
+                  result.missingPhotos.length > 0 && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1">
                     <div className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                       <Camera className="h-3.5 w-3.5" />
@@ -250,9 +252,14 @@ export function AdminShoeCheckModal({
                   <p className="text-muted-foreground">{result.recommendation}</p>
                 </div>
 
-                <p className="text-[10px] text-muted-foreground">
-                  Super-admin AI advisory pre-check from photos only — not a formal authentication guarantee.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span>Super-admin AI advisory pre-check from photos only — not a formal authentication guarantee.</span>
+                  {result.tokenUsage && (
+                    <span className="font-mono bg-muted px-2 py-0.5 rounded">
+                      Tokens: {result.tokenUsage.totalTokens.toLocaleString()} ({result.tokenUsage.inputTokens.toLocaleString()} in · {result.tokenUsage.outputTokens.toLocaleString()} out)
+                    </span>
+                  )}
+                </div>
               </>
             )}
           </div>

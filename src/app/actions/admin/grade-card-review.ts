@@ -42,7 +42,9 @@ const AdminGradeResultSchema = z.object({
 });
 
 export type SideReview = z.infer<typeof SideReviewSchema>;
-export type AdminGradeResult = z.infer<typeof AdminGradeResultSchema>;
+export type AdminGradeResult = z.infer<typeof AdminGradeResultSchema> & {
+  tokenUsage?: { inputTokens: number; outputTokens: number; totalTokens: number };
+};
 
 async function fetchImageAsDataUri(url: string): Promise<string> {
   const parsed = new URL(url);
@@ -92,15 +94,30 @@ Inspect the full-resolution raw image(s) carefully and return a realistic potent
       promptParts.push({ media: { url: backDataUri } });
     }
 
-    const { output } = await ai.generate({
+    const response = await ai.generate({
       model: AI_CONFIG.DEFAULT_VISION_MODEL,
       prompt: promptParts,
       output: { schema: AdminGradeResultSchema },
     });
+    const output = response.output;
 
     if (!output) {
       return { success: false, error: 'AI model returned an empty response.' };
     }
+
+    const usage = response.usage;
+    const tokenUsage = usage
+      ? {
+          inputTokens: usage.inputTokens ?? 0,
+          outputTokens: usage.outputTokens ?? 0,
+          totalTokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+        }
+      : undefined;
+
+    const resultWithUsage: AdminGradeResult = {
+      ...output,
+      ...(tokenUsage ? { tokenUsage } : {}),
+    };
 
     if (params.productId) {
       await firestoreDb
@@ -108,14 +125,14 @@ Inspect the full-resolution raw image(s) carefully and return a realistic potent
         .doc(params.productId)
         .update({
           adminGradeCheck: {
-            ...output,
+            ...resultWithUsage,
             checkedAt: new Date().toISOString(),
           },
         })
         .catch(() => undefined);
     }
 
-    return { success: true, data: output };
+    return { success: true, data: resultWithUsage };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Failed to run AI card grade review.' };
   }
