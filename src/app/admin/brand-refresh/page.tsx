@@ -351,22 +351,22 @@ export default function BrandRefreshPage() {
 
       {/* Main Tabs */}
       <Tabs defaultValue="theme" className="w-full">
-        <TabsList className="grid grid-cols-2 md:grid-cols-7 h-auto bg-card border border-border p-1 rounded-xl mb-8">
-          <TabsTrigger value="theme" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
-            <Palette className="w-4 h-4 mr-2" /> Global Colors & Logo
+        <TabsList className="flex w-full overflow-x-auto justify-start gap-1.5 h-auto bg-card border border-border p-1.5 rounded-xl mb-8">
+          <TabsTrigger value="theme" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
+            <Palette className="w-4 h-4 mr-2" /> Global Colors &amp; Logo
           </TabsTrigger>
-          <TabsTrigger value="hero" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
-            <Type className="w-4 h-4 mr-2" /> Hero Banner Text & CTAs
+          <TabsTrigger value="hero" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
+            <Type className="w-4 h-4 mr-2" /> Hero Banner Text &amp; CTAs
           </TabsTrigger>
-          <TabsTrigger value="sections" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
+          <TabsTrigger value="sections" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
             <Layers className="w-4 h-4 mr-2" /> Homepage Sections (Lineup / Card / Vault)
           </TabsTrigger>
-          <TabsTrigger value="menus" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
+          <TabsTrigger value="menus" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">
             <LinkIcon className="w-4 h-4 mr-2" /> Navigation Menus
           </TabsTrigger>
-          <TabsTrigger value="footer" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">Footer & Fonts</TabsTrigger>
-          <TabsTrigger value="seo" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">SEO, Banner & Categories</TabsTrigger>
-          <TabsTrigger value="history" className="data-[state=active]:bg-primary data-[state=active]:text-black font-bold">History</TabsTrigger>
+          <TabsTrigger value="footer" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">Footer &amp; Fonts</TabsTrigger>
+          <TabsTrigger value="seo" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">SEO, Banner &amp; Categories</TabsTrigger>
+          <TabsTrigger value="history" className="shrink-0 whitespace-nowrap data-[state=active]:bg-primary data-[state=active]:text-black font-bold">History</TabsTrigger>
         </TabsList>
 
         {/* TAB 1: BRAND COLORS & LOGO */}

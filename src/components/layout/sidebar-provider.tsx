@@ -31,16 +31,20 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     const [isSellingSection, setIsSellingSection] = useState(false);
 
     useEffect(() => {
-        if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-            const saved = localStorage.getItem('benched-sidebar-open');
-            if (saved !== null) {
-                setIsSidebarOpen(saved === 'true');
-            }
+        if (typeof window === 'undefined') return;
+        const isWideDesktop = window.innerWidth >= 1800;
+        const saved = localStorage.getItem('benched-sidebar-open');
+        if (isWideDesktop) {
+            // Wide desktop: start open by default, unless the user explicitly closed it
+            setIsSidebarOpen(saved !== null ? saved === 'true' : true);
+        } else {
+            // Smaller desktop / mobile: start hidden so all screen width is available
+            setIsSidebarOpen(false);
         }
     }, []);
 
     useEffect(() => {
-        if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+        if (typeof window !== 'undefined' && window.innerWidth >= 1800) {
             localStorage.setItem('benched-sidebar-open', String(isSidebarOpen));
         }
     }, [isSidebarOpen]);

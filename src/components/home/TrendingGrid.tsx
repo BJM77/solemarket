@@ -11,7 +11,7 @@ export default function TrendingGrid({ products, title = "Trending Near You", cl
 
     return (
         <section className={className}>
-            <div className="max-w-[1440px] mx-auto px-3 md:px-6 md:px-10 relative z-10 max-w-full overflow-hidden">
+            <div className="max-w-[1440px] mx-auto px-3 md:px-6 relative z-10 overflow-hidden">
                 {hideHeader && title && (
                     <h2 className="sr-only">{title}</h2>
                 )}

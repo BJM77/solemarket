@@ -1,5 +1,6 @@
 'use client';
 import WatchPriceButton from '@/components/wants/WatchPriceButton';
+import { AdminCardGradeModal } from '@/components/admin/AdminCardGradeModal';
 import { ListingSequenceNav } from './ListingSequenceNav';
 import { usePublicSeller } from '@/hooks/use-public-seller';
 import { isPokemonListing } from '@/lib/pokemon-listings';
@@ -14,7 +15,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useMobileNav } from '@/context/MobileNavContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Pencil, Facebook } from 'lucide-react';
+import { Pencil, Facebook, Sparkles } from 'lucide-react';
 import { deleteListing } from '@/app/actions/seller/seller-actions';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import Image from 'next/image';
@@ -675,6 +676,8 @@ export default function ProductDetailsModern({
     };
 
     const [isAdminCategoryOpen, setIsAdminCategoryOpen] = useState(false);
+    const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
+    const [savedGradeCheck, setSavedGradeCheck] = useState<any>((product as any)?.adminGradeCheck ?? null);
     const [adminSelectedCategory, setAdminSelectedCategory] = useState(product?.category || initialProduct.category || 'Sneakers');
     const [adminSelectedSubCategory, setAdminSelectedSubCategory] = useState(product?.subCategory || initialProduct.subCategory || '');
     const [isSavingCategory, setIsSavingCategory] = useState(false);
@@ -1527,6 +1530,39 @@ export default function ProductDetailsModern({
                                     </Button>
                                     {isSuperAdmin && (
                                         <>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => setIsGradeModalOpen(true)}
+                                                className="h-9 px-3 rounded-xl border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 font-bold gap-1.5"
+                                            >
+                                                <Sparkles className="h-4 w-4" />
+                                                Grade Check (0–10)
+                                            </Button>
+                                            {savedGradeCheck && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsGradeModalOpen(true)}
+                                                    title="View saved AI Grade Check report"
+                                                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-black hover:bg-emerald-500/20 transition-colors"
+                                                >
+                                                    <span>{savedGradeCheck.overallGrade}/10</span>
+                                                    <span className="font-semibold opacity-80">· {savedGradeCheck.gradeLabel}</span>
+                                                </button>
+                                            )}
+                                            {product.imageUrls?.[0] && (
+                                                <AdminCardGradeModal
+                                                    open={isGradeModalOpen}
+                                                    onClose={() => setIsGradeModalOpen(false)}
+                                                    productId={product.id}
+                                                    title={product.title}
+                                                    frontImageUrl={product.imageUrls[0]}
+                                                    backImageUrl={product.imageUrls[1] ?? null}
+                                                    initialResult={savedGradeCheck}
+                                                    onSaved={(res) => setSavedGradeCheck(res)}
+                                                />
+                                            )}
                                             <Dialog open={isAdminCategoryOpen} onOpenChange={setIsAdminCategoryOpen}>
                                                 <DialogContent className="sm:max-w-md bg-white dark:bg-slate-900 border-0 shadow-2xl rounded-3xl">
                                                     <DialogHeader className="pt-4">

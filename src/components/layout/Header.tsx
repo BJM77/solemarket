@@ -32,11 +32,23 @@ export default function Header() {
     setIsClient(true);
   }, []);
 
-  // Always start every page at the top on route navigation
+  // Always start every page at the very top on load & route navigation.
+  // Disables browser auto scroll-restoration which jumps to the bottom when
+  // Suspense sections stream in on Next.js App Router.
   useEffect(() => {
-    window.scrollTo(0, 0);
-    const id = requestAnimationFrame(() => window.scrollTo(0, 0));
-    return () => cancelAnimationFrame(id);
+    if (typeof window === 'undefined') return;
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    if (window.location.hash) return;
+    const scrollTop = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    scrollTop();
+    const rafId = requestAnimationFrame(scrollTop);
+    const tId = setTimeout(scrollTop, 120);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(tId);
+    };
   }, [pathname]);
 
   return (

@@ -134,7 +134,7 @@ export function SeoContentSettings({ value, onChange }: Props) {
           <CardDescription>Heading and intro text on the main category pages.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {(Object.keys(CATEGORY_LABELS) as CategoryKey[]).map((k) => (
+          {(['shoes', 'cards'] as const).map((k) => (
             <div key={k} className="space-y-2">
               <div className="text-sm font-bold">{CATEGORY_LABELS[k]}</div>
               <Input aria-label={`${k} heading`} className={inputCls} value={value.categoryHeaders[k].title} onChange={(e) => setCat(k, { title: e.target.value })} />

@@ -12,11 +12,11 @@ import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { homeRailItemClassName } from '@/lib/home/home-rail';
 
 // 2 / 3 / 5 columns so 15 homepage-rail items fill complete rows from md up.
-// Below md the 15th card is hidden (2 columns × 7 rows). Equal gap-3 on phones.
-const HOME_RAIL_GRID = 'w-screen max-w-[100vw] ml-[calc(50%-50vw)] px-3 md:w-auto md:max-w-full md:ml-0 md:px-0 grid grid-cols-2 gap-3 md:gap-x-4 md:gap-y-8 md:grid-cols-3 lg:grid-cols-5 lg:gap-x-6 xl:gap-x-8 mt-4 md:mt-8 overflow-hidden';
+// Below md the 15th card is hidden (2 columns × 7 rows). Ultra-tight gallery spacing.
+const HOME_RAIL_GRID = 'w-screen max-w-[100vw] ml-[calc(50%-50vw)] px-1.5 md:w-auto md:max-w-full md:ml-0 md:px-0 grid grid-cols-2 gap-1 md:gap-1.5 md:grid-cols-3 lg:grid-cols-5 lg:gap-2 mt-2 md:mt-3 overflow-hidden';
 
 const GRID_LAYOUTS = {
-  default: 'w-screen max-w-[100vw] ml-[calc(50%-50vw)] px-3 md:w-auto md:max-w-full md:ml-0 md:px-0 grid grid-cols-2 gap-3 md:gap-x-4 md:gap-y-8 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 xl:gap-x-8 mt-4 md:mt-8 overflow-hidden',
+  default: 'w-screen max-w-[100vw] ml-[calc(50%-50vw)] px-1.5 md:w-auto md:max-w-full md:ml-0 md:px-0 grid grid-cols-2 gap-1 md:gap-1.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 lg:gap-2 mt-2 md:mt-3 overflow-hidden',
   justListed: HOME_RAIL_GRID,
   homeRail: HOME_RAIL_GRID,
 } as const;
@@ -54,9 +54,10 @@ export default function ProductGrid({ products, priorityCount = 6, layout = 'def
     >
       {products.map((product, index) => {
         const itemClass = homeRailItemClassName(index, layout);
-        const card = <ProductCard product={product} priority={index < priorityCount} />;
+        const hideBuyNow = layout === 'homeRail';
+        const card = <ProductCard product={product} priority={index < priorityCount} hideBuyNow={hideBuyNow} />;
         if (!itemClass) {
-          return <ProductCard key={product.id} product={product} priority={index < priorityCount} />;
+          return <ProductCard key={product.id} product={product} priority={index < priorityCount} hideBuyNow={hideBuyNow} />;
         }
         return (
           <div key={product.id} className={itemClass}>

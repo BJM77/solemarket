@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,6 +9,7 @@ import type { Product } from '@/lib/types';
 import { cn } from "@/lib/utils/ui";;
 import { Badge } from '../ui/badge';
 import { SuperSellerBadge, isSuperSeller } from '@/components/products/SuperSellerBadge';
+import { AdminCardGradeModal } from '@/components/admin/AdminCardGradeModal';
 import { cartHoldId, isOnCheckoutHold, isReservedForBuyer } from '@/lib/checkout/holds';
 import { Button } from '../ui/button';
 import { ShoppingCart, Eye, Trash2, Loader2, Clock, Users, Edit, MoreHorizontal, ShieldCheck, RefreshCw, Maximize2, Shield, TrendingUp, Coins, Package, Search, ExternalLink, Sparkles, BadgeCheck, Tag, Heart } from 'lucide-react';
@@ -82,6 +84,7 @@ interface ProductCardProps {
   onToggleSelect?: () => void;
   onOpenPriceAssistant?: (product: Product) => void;
   priority?: boolean;
+  hideBuyNow?: boolean;
 }
 
 export default function ProductCard({
@@ -92,7 +95,8 @@ export default function ProductCard({
   selected = false,
   onToggleSelect,
   onOpenPriceAssistant,
-  priority = false
+  priority = false,
+  hideBuyNow = false
 }: ProductCardProps) {
   const router = useRouter();
   // Actions only: cart contents changing (e.g. restored on load) must not re-render every card.
@@ -104,6 +108,7 @@ export default function ProductCard({
   const ownerActions = useListingOwnerActions(product, () => setIsDeleted(true));
   const [isRenewing, setIsRenewing] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
   const [isMultiDealModalOpen, setIsMultiDealModalOpen] = useState(false);
   const [multiDealModalMounted, setMultiDealModalMounted] = useState(false);
   React.useEffect(() => {
@@ -118,6 +123,62 @@ export default function ProductCard({
   React.useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Long mouse-over (450ms) 300px floating image preview on desktop
+  const [hoverPreviewPos, setHoverPreviewPos] = useState<{ left: number; top: number } | null>(null);
+  const hoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearHoverTimers = () => {
+    if (hoverOpenTimerRef.current) {
+      clearTimeout(hoverOpenTimerRef.current);
+      hoverOpenTimerRef.current = null;
+    }
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearHoverTimers();
+  }, []);
+
+  const handleImageMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (typeof window === 'undefined' || window.innerWidth < 768) return;
+    if (!product.imageUrls?.[0]) return;
+    clearHoverTimers();
+    const rect = e.currentTarget.getBoundingClientRect();
+    hoverOpenTimerRef.current = setTimeout(() => {
+      const boxW = 300;
+      const estH = 440;
+      const left = Math.max(16, Math.min(window.innerWidth - boxW - 16, rect.left + rect.width / 2 - boxW / 2));
+      const top = Math.max(16, Math.min(window.innerHeight - estH - 16, rect.top - 24));
+      setHoverPreviewPos({ left, top });
+    }, 450);
+  };
+
+  const handleImageMouseLeave = () => {
+    if (hoverOpenTimerRef.current) {
+      clearTimeout(hoverOpenTimerRef.current);
+      hoverOpenTimerRef.current = null;
+    }
+    hoverCloseTimerRef.current = setTimeout(() => {
+      setHoverPreviewPos(null);
+    }, 80);
+  };
+
+  const handlePreviewBoxEnter = () => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+
+  const handlePreviewBoxLeave = () => {
+    clearHoverTimers();
+    setHoverPreviewPos(null);
+  };
 
   const hasViewed = mounted && viewedProductIds.includes(product.id);
 
@@ -687,18 +748,6 @@ export default function ProductCard({
               <DealIndicator />
               <PriceDisplay />
             </div>
-            {canBuyNow && (
-              <Button
-                size="sm"
-                data-testid="card-buy-now"
-                className="h-8 text-xs font-bold pointer-events-auto bg-primary hover:bg-primary/90 text-primary-foreground"
-                onClick={handleBuyNow}
-                aria-label={`Buy ${product.title} now`}
-              >
-                <ShoppingCart className="h-3.5 w-3.5 mr-1" />
-                Buy Now
-              </Button>
-            )}
             <Button
               size="sm"
               variant="outline"
@@ -923,20 +972,6 @@ export default function ProductCard({
               {product.description}
             </p>
           </div>
-          {canBuyNow && (
-            <div className="mt-3 pointer-events-auto">
-              <Button
-                size="sm"
-                data-testid="card-buy-now"
-                className="h-9 font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
-                onClick={handleBuyNow}
-                aria-label={`Buy ${product.title} now`}
-              >
-                <ShoppingCart className="h-4 w-4 mr-1.5" />
-                Buy Now
-              </Button>
-            </div>
-          )}
           {(isAdmin || isSuperAdmin) && (
             <div className="flex items-center gap-2 mt-4 pt-4 border-t pointer-events-auto" onClick={(e) => e.stopPropagation()}>
               <Button variant="outline" size="sm" asChild className="h-8 w-8 p-0" title="Edit">
@@ -1039,6 +1074,27 @@ export default function ProductCard({
   // Grid View (default) - new style
   return (
     <>
+    {mounted && hoverPreviewPos && product.imageUrls?.[0] && createPortal(
+      <Link
+        href={getProductUrl(product)}
+        onClick={() => setHoverPreviewPos(null)}
+        onMouseEnter={handlePreviewBoxEnter}
+        onMouseLeave={handlePreviewBoxLeave}
+        style={{ left: hoverPreviewPos.left, top: hoverPreviewPos.top, width: 300 }}
+        className="fixed z-50 block rounded-2xl border border-border bg-background/98 backdrop-blur-md shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 cursor-pointer hover:border-primary/50"
+      >
+        <img
+          src={product.imageUrls[0]}
+          alt={product.title}
+          className="w-full aspect-[5/7] object-contain rounded-xl bg-white dark:bg-neutral-900"
+        />
+        <div className="pt-2 px-1 flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
+          <span className="font-black text-primary shrink-0">${Number(product.price || 0).toFixed(2)}</span>
+        </div>
+      </Link>,
+      document.body
+    )}
     {mobileTile}
     <div
       data-testid={`product-card-${product.id}`}
@@ -1047,7 +1103,11 @@ export default function ProductCard({
       !selectable && "hidden md:flex",
       selectable && selected ? "border-primary ring-2 ring-primary ring-offset-2" : "hover:border-primary/30"
     )} onClick={() => selectable && onToggleSelect?.()}>
-      <div className={cn("bg-white dark:bg-neutral-900 relative overflow-hidden shrink-0 w-full", imageAspectRatio)}>
+      <div
+        className={cn("bg-white dark:bg-neutral-900 relative overflow-hidden shrink-0 w-full aspect-[5/7]")}
+        onMouseEnter={handleImageMouseEnter}
+        onMouseLeave={handleImageMouseLeave}
+      >
 
         {selectable && (
           <div className="absolute top-3 left-3 z-20 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
@@ -1055,84 +1115,111 @@ export default function ProductCard({
           </div>
         )}
 
-        <div className="absolute top-2 sm:top-3 left-2 sm:left-3 z-30 flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-none origin-top-left">
-          {ownerActions.show && (
-            <div className="pointer-events-auto" onClick={(e) => e.stopPropagation()}>
-              <ListingOwnerEditButton href={ownerActions.editHref} />
+        {/* Top-Left Overlay: Title (Line 1) + Year underneath (Line 2) with subtle dark ghosting */}
+        {(() => {
+          const yearMatch = tileTitle.match(/^((?:19|20)\d{2}(?:-\d{2,4})?)\s+(.+)$/);
+          const yearLine = yearMatch ? yearMatch[1] : (product.year ? String(product.year) : null);
+          const nameLine = yearMatch ? yearMatch[2] : tileTitle;
+          return (
+            <div className="absolute top-2 left-2 right-16 z-20 pointer-events-none">
+              <div className="inline-block max-w-full rounded-lg bg-black/55 backdrop-blur-sm px-2 py-1 text-white shadow-sm">
+                <h3 className="text-[11px] sm:text-xs font-bold leading-tight truncate" title={product.title}>
+                  {nameLine}
+                </h3>
+                {yearLine && (
+                  <div className="text-[9px] sm:text-[10px] font-medium text-white/80 leading-tight truncate">
+                    {yearLine}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+          );
+        })()}
+
+        {/* Top-Right Overlay: Price with subtle dark ghosting */}
+        <div className="absolute top-2 right-2 z-20 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="rounded-lg bg-black/55 backdrop-blur-sm px-2 py-1 text-white text-[11px] sm:text-xs font-black tracking-tight shadow-sm">
+            ${Number(product.price || 0).toFixed(2)}
+          </div>
+        </div>
+
+        {/* Bottom-Left Overlay: Status Badges */}
+        {(product.status === 'pending_approval' || product.status === 'sold') && (
+          <div className="absolute bottom-2 left-2 z-20 flex items-center gap-1.5 pointer-events-none">
+            {product.status === 'pending_approval' && (
+              <Badge variant="outline" className="inline-flex items-center gap-1 bg-amber-700 text-white border-none font-bold px-1.5 py-0.5 rounded-md shadow-md pointer-events-auto text-[9px]">
+                <Clock className="h-2.5 w-2.5" />
+                PENDING
+              </Badge>
+            )}
+            {product.status === 'sold' && (
+              <Badge variant="destructive" className="inline-flex items-center gap-1 bg-primary text-primary-foreground font-black px-1.5 py-0.5 rounded-md shadow-md pointer-events-auto uppercase text-[9px]">
+                SOLD
+              </Badge>
+            )}
+          </div>
+        )}
+
+        {/* Bottom-Center Overlay: Rubbish Bin (left) · Views (middle) · Edit (right) */}
+        {(showViewsPill || ownerActions.show) && (
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 pointer-events-none">
+            {ownerActions.show && (
+              <div className="pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+                <ListingOwnerDeleteButton
+                  onClick={() => ownerActions.setConfirmOpen(true)}
+                  isDeleting={ownerActions.isDeleting}
+                />
+              </div>
+            )}
+            {showViewsPill && (
+              <span
+                className="pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-sm px-2 py-0.5 text-[10px] sm:text-xs font-bold text-white shadow-md"
+                title={`${viewCount.toLocaleString()} views`}
+                data-testid="listing-views-pill"
+              >
+                <Eye className="h-3 w-3" />
+                {viewCount.toLocaleString()}
+              </span>
+            )}
+            {ownerActions.show && (
+              <div className="pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+                <ListingOwnerEditButton href={ownerActions.editHref} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Bottom-Right Overlay: Like (Heart) Button */}
+        <div className="absolute bottom-2 right-2 z-20 flex items-center gap-1.5">
           <Button
             variant="secondary"
             size="icon"
             className={cn(
-              "h-8 w-8 sm:h-9 sm:w-9 rounded-full backdrop-blur-md border-none transition-all duration-300 pointer-events-auto shadow-md",
-              isFavorited ? "text-red-500 bg-red-50" : "bg-black/40 text-white hover:bg-black/60"
+              "h-8 w-8 rounded-full backdrop-blur-md border-none transition-all duration-300 pointer-events-auto shadow-md",
+              isFavorited ? "text-red-500 bg-red-50/90" : "bg-black/50 text-white hover:bg-black/70"
             )}
             onClick={handleFavoriteToggle}
             title={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
             aria-label={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
           >
-            <Heart className={cn("h-4 w-4 sm:h-5 sm:w-5", isFavorited && "fill-current")} />
+            <Heart className={cn("h-4 w-4", isFavorited && "fill-current")} />
           </Button>
-          {product.status === 'pending_approval' && (
-            <Badge variant="outline" className="inline-flex items-center gap-1 bg-amber-700 text-foreground border-none font-bold px-2 py-1 rounded-lg shadow-md pointer-events-auto text-[9px] sm:text-xs">
-              <Clock className="h-3 w-3" />
-              WAITING FOR MINUTES
-            </Badge>
-          )}
-          {product.status === 'sold' && (
-            <Badge variant="destructive" className="inline-flex items-center gap-1 bg-primary text-primary-foreground font-black px-2 py-1 rounded-lg shadow-md pointer-events-auto uppercase text-[9px] sm:text-xs">
-              CHECKED IN
-            </Badge>
-          )}
-          {hasViewed && (
-            <Badge variant="secondary" className="inline-flex items-center justify-center h-5 w-5 sm:h-6 sm:w-6 bg-black/50 text-white rounded-full backdrop-blur-sm pointer-events-auto shadow-sm p-0">
-              <Eye className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-            </Badge>
-          )}
-        </div>
-
-        <div className="absolute top-2 sm:top-3 right-2 sm:right-3 z-30 scale-90 sm:scale-100 origin-top-right flex flex-col items-center gap-1.5 sm:gap-2">
-          {ownerActions.show && (
-            <div className="pointer-events-auto" onClick={(e) => e.stopPropagation()}>
-              <ListingOwnerDeleteButton
-                onClick={() => ownerActions.setConfirmOpen(true)}
-                isDeleting={ownerActions.isDeleting}
-              />
-            </div>
-          )}
-          {shoeSizeBadge && (
-            <PhotoCornerBadge text={shoeSizeBadge} />
-          )}
-          {bundleTierBadge && (
-            <PhotoCornerBadge text={bundleTierBadge} />
-          )}
-          <div className="scale-75 sm:scale-100 hidden">
+          <div className="hidden">
             <QuickView
               product={product}
               trigger={
                 <Button
                   variant="secondary"
                   size="icon"
-                  className="h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-black/40 backdrop-blur-md border-none text-white hover:bg-black/60 transition-all duration-300 shadow-md pointer-events-auto"
+                  className="h-8 w-8 rounded-full bg-black/40 backdrop-blur-md border-none text-white"
                   title="Quick View"
                 >
-                  <Eye className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <Eye className="h-4 w-4" />
                 </Button>
               }
             />
           </div>
 
-          {showViewsPill && (
-            <span
-              className="absolute top-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-sm px-2 py-0.5 text-[10px] sm:text-xs font-bold text-white shadow-md"
-              title={`${viewCount.toLocaleString()} views`}
-              data-testid="listing-views-pill"
-            >
-              <Eye className="h-3 w-3" />
-              {viewCount.toLocaleString()}
-            </span>
-          )}
           {mounted && (isSuperAdmin || isAdmin) && (
             <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
               <div className="flex gap-1 group-hover:opacity-100 opacity-0 transition-opacity">
@@ -1186,15 +1273,26 @@ export default function ProductCard({
                     </Link>
                   </DropdownMenuItem>
                   {isSuperAdmin && (
-                    <DropdownMenuItem asChild>
-                      <a
-                        href={`https://www.ebay.com.au/sch/i.html?_nkw=${encodeURIComponent(getEbayQuery())}&LH_Sold=1&LH_Complete=1`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    <>
+                      <DropdownMenuItem
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsGradeModalOpen(true);
+                        }}
                       >
-                        <Search className="mr-2 h-4 w-4" /> eBay Sold Items
-                      </a>
-                    </DropdownMenuItem>
+                        <Sparkles className="mr-2 h-4 w-4 text-primary" /> Grade Check (0–10)
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <a
+                          href={`https://www.ebay.com.au/sch/i.html?_nkw=${encodeURIComponent(getEbayQuery())}&LH_Sold=1&LH_Complete=1`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Search className="mr-2 h-4 w-4" /> eBay Sold Items
+                        </a>
+                      </DropdownMenuItem>
+                    </>
                   )}
                   <DropdownMenuItem onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleToggleHold(); }}>
                     <Shield className="mr-2 h-4 w-4" />
@@ -1253,109 +1351,52 @@ export default function ProductCard({
         </Link>
       )}
 
-      <div className="px-2 py-2 sm:px-3 sm:py-2.5 flex flex-col flex-grow relative z-10 pointer-events-none min-w-0 overflow-hidden">
-        {product.oldPrice && product.oldPrice > product.price && (
-          <Badge variant="default" className="bg-red-600 text-white text-[8px] font-black px-1 py-0.5 rounded uppercase self-start mb-1 pointer-events-auto animate-pulse">
-            🔥 Price Drop
-          </Badge>
-        )}
-        <h3 className="text-xs sm:text-sm font-bold leading-tight group-hover:text-primary transition-colors truncate min-w-0" title={product.title}>
-          {tileTitle}
-        </h3>
-
-        {(isSuperSeller(product) || product.sellerVerified || Number((product as any).sellerCompletedSales) > 0 || Boolean((product as any).centering?.metrics)) && (
-          <div className="flex flex-wrap items-center gap-1 mt-0.5">
-            {isSuperSeller(product) && (
-              <SuperSellerBadge className="text-[8px] px-1 py-0" />
-            )}
-            {product.sellerVerified && !isSuperSeller(product) && (
-              <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-emerald-700 bg-emerald-500/10 border border-emerald-500/20 rounded px-1 py-0">
-                <BadgeCheck className="h-2.5 w-2.5" />
-                Verified
-              </span>
-            )}
-            {Number((product as any).sellerCompletedSales) > 0 && (
-              <span className="inline-flex items-center text-[9px] font-semibold text-muted-foreground bg-muted rounded px-1 py-0">
-                {(product as any).sellerCompletedSales} sales
-              </span>
-            )}
-            {Boolean((product as any).centering?.metrics) && (
-              <span className="inline-flex items-center text-[9px] font-semibold text-primary bg-primary/10 border border-primary/20 rounded px-1 py-0">
-                Centering measured
-              </span>
-            )}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-2 mt-auto pt-1.5 min-w-0">
-          <div className="pointer-events-auto min-w-0">
-            <div className="text-sm sm:text-lg font-black text-foreground tracking-tight flex flex-wrap items-center gap-1">
-              <PriceDisplay />
-              <DealIndicator />
-            </div>
-          </div>
-          <div className="flex gap-1 pointer-events-auto shrink-0">
-            {product.status === 'pending_approval' && isSuperAdmin && (
-              <Button
-                size="sm"
-                className="h-7 sm:h-8 bg-green-600 hover:bg-green-700 text-white font-bold py-1 px-2 sm:px-3 rounded-lg text-[10px] sm:text-xs transition-all active:scale-95"
-                onClick={handleApprove}
-                disabled={isApproving}
-              >
-                {isApproving ? <Loader2 className="h-3 w-3 sm:h-3.5 sm:w-3.5 animate-spin" /> : <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5 mr-1" />}
-                Approve
-              </Button>
-            )}
-            {canBuyNow && (
-              <Button
-                size="sm"
-                data-testid="card-buy-now"
-                className="h-7 sm:h-8 font-bold py-1 px-2 sm:px-2.5 rounded-lg text-[10px] sm:text-xs transition-all active:scale-95 bg-primary hover:bg-primary/90 text-primary-foreground"
-                onClick={handleBuyNow}
-                aria-label={`Buy ${product.title} now`}
-              >
-                Buy Now
-              </Button>
-            )}
-          </div>
+      {isAdmin && (
+        <div className="p-2 border-t flex items-center gap-2 pointer-events-auto relative z-10" onClick={(e) => e.stopPropagation()}>
+          <Button variant="secondary" size="sm" asChild className="h-8 flex-1 gap-1.5" title="Edit">
+            <Link href={`/sell/create?edit=${product.id}`}>
+              <Edit className="h-3.5 w-3.5" />
+              Edit
+            </Link>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-8 w-8 p-0 text-orange-700"
+            onClick={handleRenew}
+            disabled={isRenewing}
+            title="Renew Listing"
+          >
+            {isRenewing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-8 w-8 p-0 text-red-600"
+            onClick={() => setIsDeleting(true)}
+            title="Delete"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
-        {isAdmin && (
-          <div className="mt-2 pt-2 border-t flex items-center gap-3 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
-
-            <Button variant="secondary" size="sm" asChild className="h-9 flex-1 gap-2" title="Edit">
-              <Link href={`/sell/create?edit=${product.id}`}>
-                <Edit className="h-4 w-4" />
-                Edit
-              </Link>
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-9 w-9 p-0 text-orange-700"
-              onClick={handleRenew}
-              disabled={isRenewing}
-              title="Renew Listing"
-            >
-              {isRenewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-9 w-9 p-0 text-red-600"
-              onClick={() => setIsDeleting(true)}
-              title="Delete"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-      </div>
+      )}
       <ProductImageLightbox
         images={product.imageUrls}
         isOpen={isLightboxOpen}
         onOpenChange={setIsLightboxOpen}
         title={product.title}
       />
+      {isSuperAdmin && product.imageUrls?.[0] && (
+        <AdminCardGradeModal
+          open={isGradeModalOpen}
+          onClose={() => setIsGradeModalOpen(false)}
+          productId={product.id}
+          title={product.title}
+          frontImageUrl={product.imageUrls[0]}
+          backImageUrl={product.imageUrls[1] ?? null}
+          initialResult={(product as any).adminGradeCheck ?? null}
+        />
+      )}
       {/* Mounted on first open only: the modal reads the cart, and every card subscribing to
           the cart re-rendered the homepage rails mid-hydration when a saved cart was restored. */}
       {(isMultiDealModalOpen || multiDealModalMounted) && (
