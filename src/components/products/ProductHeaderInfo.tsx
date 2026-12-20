@@ -18,6 +18,7 @@ import type { Timestamp } from 'firebase/firestore';
 import { calculateDutchAuctionPrice } from '@/lib/pricing';
 import { Lock } from 'lucide-react';
 import { BusinessSellerNote, SuperSellerBadge, isSuperSeller } from '@/components/products/SuperSellerBadge';
+import { SellerTrustStrip } from '@/components/trust/SellerTrustStrip';
 import { useRouter } from 'next/navigation';
 
 interface ProductHeaderInfoProps {
@@ -187,6 +188,7 @@ export function ProductHeaderInfo({ product, seller, recentViews = 0, className,
 
                 {/* Trust Signals Strip Near Price */}
                 {!mobileLayout && (
+                <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 px-3 py-2 rounded-xl" data-testid="trust-signals-strip">
                     <Link href={`/seller/${product.sellerId}`} className="flex items-center gap-1 hover:text-primary transition-colors">
                         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
@@ -207,6 +209,15 @@ export function ProductHeaderInfo({ product, seller, recentViews = 0, className,
                         <ShieldCheck className="h-3.5 w-3.5" />
                         {seller?.payIdReady ? 'PayID or Cash Pickup' : 'Cash on Pickup'}
                     </span>
+                </div>
+                <SellerTrustStrip
+                    emailVerified={Boolean((seller as any)?.emailVerified)}
+                    phoneVerified={Boolean((seller as any)?.phoneVerified)}
+                    idVerified={Boolean(seller?.isVerified)}
+                    completedSalesCount={Number((seller as any)?.totalSales ?? (product as any)?.sellerCompletedSales ?? 0)}
+                    exifVerified={Boolean((product as any)?.exifVerified)}
+                    memberSince={(seller as any)?.createdAt ?? null}
+                />
                 </div>
                 )}
 

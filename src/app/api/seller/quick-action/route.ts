@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
 
     if (action === 'sold' && result.heldBy) {
       try {
-        const { triggerReviewNudge } = await import('@/app/actions/seller/nudge-actions');
+        const { triggerReviewNudge } = await import('@/lib/server/marketplace-internal');
         await triggerReviewNudge(result.productId, result.heldBy);
       } catch (e) { console.error('review nudge failed', e); }
     }

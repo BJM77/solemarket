@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { memoryRateLimit } from "@/lib/rate-limit-guard";
+import { checkRateLimit } from "@/lib/rate-limit-guard";
 import {
     SESSION_RATE_LIMIT_GLOBAL,
     SESSION_RATE_LIMIT_PER_IP,
@@ -8,16 +8,19 @@ import {
 } from "./limits";
 
 export async function POST(request: NextRequest) {
-    const ip = (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
+    const cfIp = request.headers.get("cf-connecting-ip");
+    const forwarded = request.headers.get("x-forwarded-for");
+    const ip = (cfIp || (forwarded ? forwarded.split(",").pop() : null) || "unknown").trim();
     const retryAfterSec = String(Math.ceil(SESSION_RATE_WINDOW_MS / 1000));
+    const windowSeconds = Math.ceil(SESSION_RATE_WINDOW_MS / 1000);
     // The e2e emulator build (CI only; never set in production) has every browser on one IP and signs in
     // dozens of times a minute, so the per-IP limit would randomly fail sign-ins there.
     const limiterOff =
         process.env.NEXT_PUBLIC_E2E_EMULATORS === 'true' && (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '').startsWith('demo-');
     if (
         !limiterOff && (
-        !memoryRateLimit(`auth-session:ip:${ip}`, SESSION_RATE_LIMIT_PER_IP, SESSION_RATE_WINDOW_MS) ||
-        !memoryRateLimit("auth-session:global", SESSION_RATE_LIMIT_GLOBAL, SESSION_RATE_WINDOW_MS))
+        !(await checkRateLimit("auth-session-ip", { limit: SESSION_RATE_LIMIT_PER_IP, windowSeconds, identifier: ip, persistent: true })) ||
+        !(await checkRateLimit("auth-session-global", { limit: SESSION_RATE_LIMIT_GLOBAL, windowSeconds, identifier: "all", persistent: true })))
     ) {
         return NextResponse.json(
             { error: "Too many session requests. Please try again shortly." },

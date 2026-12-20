@@ -1,5 +1,7 @@
 'use server';
 import { assertRateLimit } from '@/lib/rate-limit-guard';
+import { safeImageToDataUri } from '@/lib/server/safe-image-fetch';
+import { getUserIdFromSession } from '@/app/actions/seller/seller-actions';
 
 import { ai } from '@/ai/genkit';
 import { runPromptWithFallback } from '@/ai/utils/model-fallback';
@@ -56,16 +58,8 @@ Extract ALL of the following with maximum accuracy:
 If you cannot determine a field with confidence, provide your best educated guess based on card design, era, and visual cues rather than leaving it empty.`;
 
 async function imageToBase64(imageUrlOrBase64: string): Promise<{ mediaUrl: string }> {
-  if (imageUrlOrBase64.startsWith('data:')) {
-    return { mediaUrl: imageUrlOrBase64 };
-  }
-
-  const response = await fetch(imageUrlOrBase64);
-  const arrayBuffer = await response.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const base64Data = buffer.toString('base64');
-  const mimeType = response.headers.get('content-type') || 'image/jpeg';
-  return { mediaUrl: `data:${mimeType};base64,${base64Data}` };
+  const mediaUrl = await safeImageToDataUri(imageUrlOrBase64);
+  return { mediaUrl };
 }
 
 /** Only our own storage buckets (and data URIs) are fetched server side. */
@@ -110,7 +104,12 @@ export async function deepScanCard(
   frontImageUrlOrBase64: string,
   backImageUrlOrBase64?: string,
 ): Promise<DeepScanCardOutput> {
-    await assertRateLimit('ai', { limit: 60, windowSeconds: 600, persistent: true });
+  const uid = await getUserIdFromSession();
+  if (!uid) throw new Error('Authentication required to run AI card scan.');
+  await assertRateLimit('ai', { limit: 60, windowSeconds: 600, identifier: uid, persistent: true });
+  if (!(await isAllowedImageUrl(frontImageUrlOrBase64)) || (backImageUrlOrBase64 && !(await isAllowedImageUrl(backImageUrlOrBase64)))) {
+    throw new Error('Unsupported image URL. Only Benched storage images may be scanned.');
+  }
   console.log('[AI] deepScanCard called', { hasBack: !!backImageUrlOrBase64 });
   
   try {

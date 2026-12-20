@@ -33,7 +33,7 @@ export function isEnvSuperAdmin(
   if (uid && superAdminUids.includes(uid)) return true;
   if (!email) return false;
   // An unverified email (e.g. a password sign-up typed with a super admin's address) never counts.
-  if (emailVerified === false) return false;
+  if (emailVerified !== true) return false;
   const e = email.trim().toLowerCase();
   return superAdminEmails.some((x) => x.trim().toLowerCase() === e);
 }

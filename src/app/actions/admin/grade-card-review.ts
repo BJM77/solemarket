@@ -5,6 +5,7 @@ import { ai } from '@/ai/genkit';
 import { AI_CONFIG } from '@/config/ai';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { requireAdminAction } from '@/lib/security/admin-guard';
+import { safeImageToDataUri } from '@/lib/server/safe-image-fetch';
 
 const SideReviewSchema = z.object({
   score: z.number().min(0).max(10).describe('Condition score for this side from 0 to 10'),
@@ -47,15 +48,7 @@ export type AdminGradeResult = z.infer<typeof AdminGradeResultSchema> & {
 };
 
 async function fetchImageAsDataUri(url: string): Promise<string> {
-  const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Invalid image URL protocol');
-  }
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Failed to fetch image (${res.status})`);
-  const contentType = res.headers.get('content-type') || 'image/jpeg';
-  const buf = Buffer.from(await res.arrayBuffer());
-  return `data:${contentType};base64,${buf.toString('base64')}`;
+  return safeImageToDataUri(url);
 }
 
 export async function runAdminCardGradeReviewAction(

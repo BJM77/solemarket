@@ -3,6 +3,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
+import { assertRateLimit } from '@/lib/rate-limit-guard';
 import { logAIUsage } from '@/services/ai-usage';
 
 const ModerateContentInputSchema = z.object({
@@ -46,10 +47,17 @@ export type ModerateContentOutput = z.infer<typeof ModerateContentOutputSchema>;
 export async function moderateContent(
     input: ModerateContentInput
 ): Promise<ModerateContentOutput> {
+    const decodedToken = await verifyIdToken(input.idToken);
+    await assertRateLimit('ai:moderation', {
+        limit: 30,
+        windowSeconds: 600,
+        identifier: decodedToken.uid,
+        persistent: true,
+    });
+
     const result = await moderateContentFlow(input);
 
     // Log Usage
-    const decodedToken = await verifyIdToken(input.idToken);
     await logAIUsage('Content Moderation', 'moderation', decodedToken.uid);
 
     return result;

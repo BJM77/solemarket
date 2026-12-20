@@ -15,6 +15,8 @@ import { issueQuickActionToken, quickActionUrl } from '@/lib/security/quick-acti
 import { readContactPhone } from '@/lib/security/private-contacts-server';
 
 
+import { internalHoldProduct } from '@/lib/server/marketplace-internal';
+
 /** Nudge the want-list alerts worker (watched-listing price drops). Best effort, never throws. */
 async function kickWantAlerts() {
     try {
@@ -110,54 +112,6 @@ export async function bulkUpdateProductPrice(productIds: string[], newPrice: num
     }
 }
 
-export async function internalHoldProduct(
-    productId: string,
-    userId: string,
-    durationMinutes: number,
-    reason: 'checkout' | 'negotiation' | 'enquiry'
-) {
-    const now = new Date();
-    const docRef = firestoreDb.collection('products').doc(productId);
-    const holdDocRef = docRef.collection('holds').doc(userId);
-
-    return await firestoreDb.runTransaction(async (transaction: any) => {
-        const docSnap = await transaction.get(docRef);
-        if (!docSnap.exists) throw new Error('Product not found');
-        const data = docSnap.data();
-
-        const currentHoldExpiresAt = data.holdExpiresAt?.toDate();
-        const isCurrentlyHeld = currentHoldExpiresAt && currentHoldExpiresAt > now;
-
-        if (isCurrentlyHeld && data.heldBy !== userId) {
-            throw new Error('This item is currently reserved by another buyer.');
-        }
-
-        const holdExpiresAt = new Date(now.getTime() + durationMinutes * 60 * 1000);
-        const updateData: any = {
-            heldBy: userId,
-            holdExpiresAt: Timestamp.fromDate(holdExpiresAt),
-            holdReason: reason,
-            updatedAt: FieldValue.serverTimestamp()
-        };
-
-        transaction.update(docRef, updateData);
-
-        const holdSnap = await transaction.get(holdDocRef);
-        const currentCount = holdSnap.exists ? (holdSnap.data()?.holdCount || 0) : 0;
-
-        transaction.set(holdDocRef, {
-            userId: userId,
-            productId: productId,
-            expiresAt: Timestamp.fromDate(holdExpiresAt),
-            reason: reason,
-            holdCount: currentCount + 1,
-            updatedAt: FieldValue.serverTimestamp()
-        }, { merge: true });
-
-        return { success: true, expiresAt: holdExpiresAt };
-    });
-}
-
 export async function holdProductAction(
     productId: string,
     idToken: string,
@@ -168,7 +122,8 @@ export async function holdProductAction(
 
     try {
         const { uid: userId } = await ensureActionAuth(idToken);
-        return await internalHoldProduct(productId, userId, durationMinutes, reason);
+        const safeDuration = Math.min(30, Math.max(1, Math.floor(Number(durationMinutes) || 5)));
+        return await internalHoldProduct(productId, userId, safeDuration, reason);
     } catch (error: any) {
         console.error('Hold product error:', error);
         return { success: false, error: error.message };

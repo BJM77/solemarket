@@ -1,4 +1,5 @@
 
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
@@ -21,7 +22,10 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Seeding is currently disabled for security reasons.' }, { status: 503 });
         }
 
-        if (!authHeader?.startsWith('Bearer ') || authHeader.split(' ')[1] !== seedToken) {
+        const providedToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '';
+        const providedBuf = Buffer.from(providedToken, 'utf8');
+        const expectedBuf = Buffer.from(seedToken, 'utf8');
+        if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
             return NextResponse.json({ error: 'Unauthorized: Invalid or missing seed token' }, { status: 401 });
         }
 

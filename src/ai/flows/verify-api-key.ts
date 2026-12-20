@@ -2,6 +2,7 @@
 'use server';
 
 import { z } from 'zod';
+import { requireAdminAction } from '@/lib/security/admin-guard';
 
 const VerifyApiKeyOutputSchema = z.object({
   isValid: z.boolean().describe('Whether the API key is valid.'),
@@ -9,8 +10,9 @@ const VerifyApiKeyOutputSchema = z.object({
 });
 export type VerifyApiKeyOutput = z.infer<typeof VerifyApiKeyOutputSchema>;
 
-export async function verifyApiKey(): Promise<VerifyApiKeyOutput> {
+export async function verifyApiKey(idToken?: string): Promise<VerifyApiKeyOutput> {
   try {
+    await requireAdminAction(idToken || '');
     const apiKey = process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {
         return { isValid: false, error: "GOOGLE_GENAI_API_KEY, GEMINI_API_KEY, or GOOGLE_API_KEY environment variable is not set." };

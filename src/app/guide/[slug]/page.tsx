@@ -1,4 +1,5 @@
 import { pageAlternates } from '@/lib/seo/alternates';
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 import { notFound } from 'next/navigation';
 import GuidePageTemplate from '@/components/guides/GuidePageTemplate';
 import { getActiveProducts } from '@/app/actions/marketplace/products';
@@ -109,7 +110,7 @@ export default async function GuidePage({ params }: Props) {
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{
-                    __html: JSON.stringify({
+                    __html: serializeJsonLd({
                         '@context': 'https://schema.org',
                         '@type': 'Article',
                         headline: content.title,

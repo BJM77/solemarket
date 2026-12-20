@@ -1,32 +1,67 @@
-'use server'
+'use server';
 
+import crypto from 'crypto';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { sendEmail } from '@/services/email';
+import { checkRateLimit } from '@/lib/rate-limit-guard';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_VERIFY_ATTEMPTS = 5;
+
+function normalizeEmail(raw: string): string {
+  return String(raw || '').trim().toLowerCase();
+}
+
+function hashCode(email: string, code: string): string {
+  return crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
+}
+
+function hashesEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 /**
- * Generates a verification code and sends it to the user's email.
- * This is used specifically for confirming bids/offers.
+ * Generates a cryptographically random 6-digit verification code and sends it to the user's email.
+ * Rate-limited per email and globally, stores only a SHA-256 hash, and expires in 10 minutes.
  */
-export async function sendActionVerificationEmail(email: string) {
-    // Generate a 5-digit code for simplicity
-    const code = Math.floor(10000 + Math.random() * 90000).toString();
-    const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes from now
+export async function sendActionVerificationEmail(rawEmail: string) {
+  const email = normalizeEmail(rawEmail);
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
 
-    try {
-        // Store the code in Firestore with the email as the document ID in 'action_verifications' collection.
-        await firestoreDb.collection('action_verifications').doc(email).set({
-            code,
-            expires,
-            used: false,
-            createdAt: new Date(),
-        });
+  const emailAllowed = await checkRateLimit('otp-send', {
+    limit: 3,
+    windowSeconds: 900,
+    identifier: email,
+    persistent: true,
+  });
+  if (!emailAllowed) {
+    return { success: false, error: 'Too many verification codes requested. Please wait 15 minutes.' };
+  }
 
-        // Send the email using the unified email service.
-        const result = await sendEmail({
-            from: 'Benched Verification <onboarding@benched.au>',
-            to: email,
-            subject: `Action Required: ${code} is your code`,
-            html: `
+  // Cryptographically secure 6-digit code
+  const code = crypto.randomInt(100000, 1000000).toString();
+  const codeHash = hashCode(email, code);
+  const expires = new Date(Date.now() + 10 * 60 * 1000);
+
+  try {
+    await firestoreDb.collection('action_verifications').doc(email).set({
+      codeHash,
+      expires,
+      used: false,
+      attempts: 0,
+      createdAt: new Date(),
+    });
+
+    const result = await sendEmail({
+      from: 'Benched Verification <onboarding@benched.au>',
+      to: email,
+      subject: `Action Required: ${code} is your code`,
+      html: `
                 <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 30px; border: 1px solid #e2e8f0; border-radius: 16px; color: #1a202c; background-color: #ffffff;">
                   <div style="text-align: center; margin-bottom: 30px;">
                     <h1 style="color: #f26c0d; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -0.5px;">BENCHED</h1>
@@ -54,53 +89,81 @@ export async function sendActionVerificationEmail(email: string) {
                   <p style="font-size: 12px; color: #a0aec0; text-align: center;">&copy; ${new Date().getFullYear()} Benched Australia. All rights reserved.</p>
                 </div>
             `,
-        });
+    });
 
-        if (!result.success) {
-            return { success: false, error: result.error || 'Failed to send verification email.' };
-        }
-
-        return { success: true };
-    } catch (err: any) {
-        console.error('Error in sendActionVerificationEmail:', err);
-        return { success: false, error: 'Internal server error.' };
+    if (!result.success) {
+      return { success: false, error: result.error || 'Failed to send verification email.' };
     }
+
+    return { success: true };
+  } catch (err: any) {
+    console.error('Error in sendActionVerificationEmail:', err);
+    return { success: false, error: 'Internal server error.' };
+  }
 }
 
 /**
- * Checks a verification code against the stored code for the specified email.
+ * Verifies a 6-digit code against the stored SHA-256 hash using timing-safe comparison.
+ * Locks out after 5 failed attempts and rate-limits verification calls per email.
  */
-export async function verifyActionCode(email: string, userCode: string) {
-    try {
-        const docRef = firestoreDb.collection('action_verifications').doc(email);
-        const docSnap = await docRef.get();
+export async function verifyActionCode(rawEmail: string, userCode: string) {
+  const email = normalizeEmail(rawEmail);
+  const code = String(userCode || '').trim();
+  if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) {
+    return { success: false, error: 'Invalid email or verification code.' };
+  }
 
-        if (!docSnap.exists) {
-            return { success: false, error: 'No verification code found. Please request a new one.' };
-        }
+  const allowed = await checkRateLimit('otp-verify', {
+    limit: 10,
+    windowSeconds: 900,
+    identifier: email,
+    persistent: true,
+  });
+  if (!allowed) {
+    return { success: false, error: 'Too many verification attempts. Please request a new code later.' };
+  }
 
-        const data = docSnap.data();
-        if (!data) return { success: false, error: 'Invalid verification data.' };
+  try {
+    const docRef = firestoreDb.collection('action_verifications').doc(email);
+    const docSnap = await docRef.get();
 
-        if (data.used) {
-            return { success: false, error: 'This code has already been used. Please request a new one.' };
-        }
-
-        // Check if the current time is beyond the expiration timestamp.
-        if (new Date() > data.expires.toDate()) {
-            return { success: false, error: 'Verification code expired. Please request a new one.' };
-        }
-
-        if (data.code !== userCode) {
-            return { success: false, error: 'Incorrect code. Please try again.' };
-        }
-
-        // Mark the code as used so it cannot be reused.
-        await docRef.update({ used: true });
-
-        return { success: true };
-    } catch (err: any) {
-        console.error('Error in verifyActionCode:', err);
-        return { success: false, error: 'Verification failed.' };
+    if (!docSnap.exists) {
+      return { success: false, error: 'No verification code found. Please request a new one.' };
     }
+
+    const data = docSnap.data();
+    if (!data) return { success: false, error: 'Invalid verification data.' };
+
+    if (data.used) {
+      return { success: false, error: 'This code has already been used. Please request a new one.' };
+    }
+
+    const attempts = Number(data.attempts || 0);
+    if (attempts >= MAX_VERIFY_ATTEMPTS) {
+      await docRef.update({ used: true });
+      return { success: false, error: 'Too many incorrect attempts. Please request a new code.' };
+    }
+
+    if (new Date() > data.expires.toDate()) {
+      return { success: false, error: 'Verification code expired. Please request a new one.' };
+    }
+
+    const storedHash = typeof data.codeHash === 'string'
+      ? data.codeHash
+      : typeof data.code === 'string'
+        ? hashCode(email, data.code)
+        : '';
+
+    const candidateHash = hashCode(email, code);
+    if (!storedHash || !hashesEqual(storedHash, candidateHash)) {
+      await docRef.update({ attempts: attempts + 1 });
+      return { success: false, error: 'Incorrect code. Please try again.' };
+    }
+
+    await docRef.update({ used: true });
+    return { success: true };
+  } catch (err: any) {
+    console.error('Error in verifyActionCode:', err);
+    return { success: false, error: 'Verification failed.' };
+  }
 }

@@ -1,5 +1,6 @@
 import { brandConfig, SITE_NAME, SITE_URL } from '@/config/brand';
 import { buildReturnPolicy } from '@/lib/seo/product-jsonld';
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 
 export function StructuredData() {
   const siteUrl = (SITE_URL || 'https://benched.au').replace(/\/$/, '');
@@ -11,7 +12,7 @@ export function StructuredData() {
     <script
       type="application/ld+json"
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify([
+        __html: serializeJsonLd([
           {
             '@context': 'https://schema.org',
             '@type': 'Organization',

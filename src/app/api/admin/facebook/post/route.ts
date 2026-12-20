@@ -14,7 +14,7 @@ export const POST = withAuth(async (request: AuthenticatedRequest) => {
         // Posting to the official page is admin / super-admin only (verified custom claims,
         // or the server-side super-admin allow-list).
         const isEnvSuperAdmin = SUPER_ADMIN_UIDS.includes(decodedToken.uid) ||
-                           (!!decodedToken.email && decodedToken.emailVerified !== false && SUPER_ADMIN_EMAILS.includes(decodedToken.email.toLowerCase()));
+                           (!!decodedToken.email && decodedToken.emailVerified === true && SUPER_ADMIN_EMAILS.includes(decodedToken.email.toLowerCase()));
         if (!isEnvSuperAdmin && decodedToken.role !== 'admin' && decodedToken.role !== 'superadmin') {
             await reportDenied(request, 'admin_exports', 'Non-admin tried to post to the Facebook page', decodedToken.uid, 'role_escalation_attempt');
             return NextResponse.json({ error: 'Forbidden: admins only.' }, { status: 403 });

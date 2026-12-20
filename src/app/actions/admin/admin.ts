@@ -6,7 +6,7 @@ import { verifyIdToken } from '@/lib/firebase/auth-admin';
 import { Product } from '@/lib/types';
 import { revalidateTag, revalidatePath } from 'next/cache';
 import { logActivity } from '@/services/activity-logs';
-import { rejectAllBidsForProduct } from '../marketplace/bidding';
+import { rejectAllBidsForProduct } from '@/lib/server/marketplace-internal';
 import { ensureActionAuth } from '@/lib/action-utils';
 import { listingPriceError } from '@/lib/listings/listing-price';
 

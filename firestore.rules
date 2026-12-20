@@ -230,7 +230,9 @@ service cloud.firestore {
     match /wanted_listings/{listingId} {
       allow read: if true;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-      allow update: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid || isAdmin()) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId']);
       // Explicitly DENY permanent delete through client SDK for safety.
       // All deletions must be "soft deletes" performed via update.
       allow delete: if false;
@@ -239,7 +241,10 @@ service cloud.firestore {
     // Bids
     match /bids/{bidId} {
        allow read: if isAuthenticated() && (resource.data.bidderId == request.auth.uid || isAdmin());
-       allow create: if isAuthenticated() && request.resource.data.bidderId == request.auth.uid;
+       allow create: if isAuthenticated() &&
+         request.resource.data.bidderId == request.auth.uid &&
+         request.resource.data.amount is number &&
+         request.resource.data.amount > 0;
        allow update: if isAdmin();
     }
 

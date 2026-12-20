@@ -1091,26 +1091,35 @@ export default function ProductCard({
         onMouseEnter={handlePreviewBoxEnter}
         onMouseLeave={handlePreviewBoxLeave}
         style={{ left: hoverPreviewPos.left, top: hoverPreviewPos.top, width: hoverPreviewPos.width }}
-        className="fixed z-50 block rounded-2xl border border-border bg-background/98 backdrop-blur-md shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 cursor-pointer hover:border-primary/50"
+        className={cn(
+          "fixed z-50 block cursor-pointer",
+          hoverImgLoaded
+            ? "rounded-2xl border border-border bg-background/98 backdrop-blur-md shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 hover:border-primary/50"
+            : "pointer-events-none flex items-center justify-center aspect-[5/7]"
+        )}
       >
-        <div className="relative w-full aspect-[5/7] rounded-xl bg-white dark:bg-neutral-900 overflow-hidden flex items-center justify-center">
-          {!hoverImgLoaded && (
-            <Loader2 className="h-8 w-8 animate-spin text-primary absolute z-10" />
+        {!hoverImgLoaded && (
+          <Loader2 className="h-9 w-9 animate-spin text-primary drop-shadow-md" />
+        )}
+        <div
+          className={cn(
+            "relative w-full aspect-[5/7] rounded-xl bg-white dark:bg-neutral-900 overflow-hidden",
+            hoverImgLoaded ? "block" : "sr-only"
           )}
+        >
           <img
             src={product.imageUrls[0]}
             alt={product.title}
             onLoad={() => setHoverImgLoaded(true)}
-            className={cn(
-              "w-full h-full object-contain transition-opacity duration-100",
-              hoverImgLoaded ? "opacity-100" : "opacity-0"
-            )}
+            className="w-full h-full object-contain"
           />
         </div>
-        <div className="pt-2 px-1 flex items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
-          <span className="font-black text-primary shrink-0">${Number(product.price || 0).toFixed(2)}</span>
-        </div>
+        {hoverImgLoaded && (
+          <div className="pt-2 px-1 flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
+            <span className="font-black text-primary shrink-0">${Number(product.price || 0).toFixed(2)}</span>
+          </div>
+        )}
       </Link>,
       document.body
     )}

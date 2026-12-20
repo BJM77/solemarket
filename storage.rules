@@ -4,11 +4,15 @@ service firebase.storage {
 
     // Validation functions
     function isImage() {
-      return request.resource.contentType.matches('image/.*');
+      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
     }
     function isSizeValid() {
       // Limit to 20MB
       return request.resource.size < 20 * 1024 * 1024;
+    }
+    function isVerificationDoc() {
+      return (isImage() || request.resource.contentType == 'application/pdf')
+             && request.resource.size < 10 * 1024 * 1024;
     }
 
     // Allow public read access to product images.
@@ -26,7 +30,7 @@ service firebase.storage {
     match /verification-docs/{userId}/{allPaths=**} {
         allow read: if request.auth != null && (request.auth.uid == userId
                     || request.auth.token.role == 'admin' || request.auth.token.role == 'superadmin');
-        allow write: if request.auth != null && request.auth.uid == userId && isSizeValid();
+        allow write: if request.auth != null && request.auth.uid == userId && isVerificationDoc();
     }
     
     // Media library files are readable by anyone, writable only by administrators.

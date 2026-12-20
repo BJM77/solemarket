@@ -8,6 +8,7 @@ import { getCurrentUserIdToken } from '@/lib/firebase/auth';
 import { getOrderPaymentDetails } from '@/app/actions/marketplace/order-payments';
 import { formatPrice } from '@/lib/utils/format';
 import { HoldCountdown } from '@/components/checkout/HoldCountdown';
+import { PayIdSafetyBanner } from '@/components/trust/PayIdSafetyBanner';
 
 /** Shape shared by signed-in orders (getOrderPaymentDetails) and guest orders (order token page). */
 export interface PaymentDetails {
@@ -167,6 +168,7 @@ export function OrderPaymentInstructionsView({ d, guest = false, onExpire }: { d
                         <li>Put the reference in the description so the seller can match your payment.</li>
                         <li>The seller marks the order as paid when the money arrives; {guest ? 'this page will then show Paid' : "you'll get a notification"}.</li>
                     </ol>
+                    <PayIdSafetyBanner role="buyer" />
                 </>
             ) : (
                 <div className="flex items-start gap-3" data-testid="pay-cash">

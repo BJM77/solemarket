@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { PayIdSafetyBanner } from '@/components/trust/PayIdSafetyBanner';
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
 import { getMyPayoutDetails, savePayoutDetails } from '@/app/actions/marketplace/order-payments';
 
@@ -79,6 +80,7 @@ export function PayIdSettings({ compact = false }: { compact?: boolean }) {
                         {saved && <span className="text-sm font-semibold text-emerald-600">PayID payments on</span>}
                     </div>
                     <p className="text-xs text-muted-foreground">When a buyer pays, check the money has arrived in your account, then press &quot;Mark as paid&quot; on the order.</p>
+                    <PayIdSafetyBanner role="seller" />
                 </>
             )}
         </form>

@@ -1,6 +1,7 @@
 
 'use server';
 import { assertRateLimit } from '@/lib/rate-limit-guard';
+import { getUserIdFromSession } from '@/app/actions/seller/seller-actions';
 
 import {z} from 'zod';
 
@@ -27,7 +28,12 @@ export type ScanHotWheelsOutput = z.infer<typeof ScanHotWheelsOutputSchema>;
 export async function scanHotWheels(
   input: ScanHotWheelsInput
 ): Promise<ScanHotWheelsOutput> {
-    await assertRateLimit('ai', { limit: 60, windowSeconds: 600, persistent: true });
+  const uid = await getUserIdFromSession();
+  if (!uid) throw new Error('Authentication required to run AI scan.');
+  await assertRateLimit('ai', { limit: 60, windowSeconds: 600, identifier: uid, persistent: true });
+  if (!/^data:image\/(jpeg|png|webp|gif|avif);base64,/i.test(input.imageDataUri || '')) {
+    throw new Error('Invalid image data URI format.');
+  }
   try {
     const apiKey = process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {

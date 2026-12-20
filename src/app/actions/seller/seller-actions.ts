@@ -9,7 +9,7 @@ import { cookies } from "next/headers";
 import { verifyIdToken } from "@/lib/firebase/auth-admin";
 import { SUPER_ADMIN_UIDS } from "@/lib/constants";
 import { logActivity } from "@/services/activity-logs";
-import { rejectAllBidsForProduct } from "../marketplace/bidding";
+import { rejectAllBidsForProduct } from "@/lib/server/marketplace-internal";
 import { assertNewListingsAllowed } from '@/lib/super-seller/server';
 import { scheduleListingIndexNow } from '@/lib/seo/indexnow';
 import { listingPriceError } from '@/lib/listings/listing-price';
@@ -157,7 +157,7 @@ export async function markAsSold(idToken: string, productId: string, fulfillment
 
         // Trigger review nudge if someone was holding/enquiring
         if (productData.heldBy) {
-            const { triggerReviewNudge } = await import('./nudge-actions');
+            const { triggerReviewNudge } = await import('@/lib/server/marketplace-internal');
             await triggerReviewNudge(productId, productData.heldBy);
         }
         revalidatePath('/sell/dashboard');
@@ -242,8 +242,41 @@ export async function updateListing(idToken: string, productId: string, data: an
 
         const isPriceDropped = data.price !== undefined && Number(data.price) < Number(productData.price);
 
+        const ALLOWED_SELLER_UPDATE_KEYS = new Set([
+            'title', 'title_lowercase', 'description', 'price', 'condition', 'category', 'subCategory',
+            'brand', 'model', 'manufacturer', 'year', 'size', 'sizeUs', 'colorway', 'styleCode',
+            'player', 'team', 'set', 'setName', 'cardNumber', 'parallel', 'rarity', 'sport',
+            'isGraded', 'gradingCompany', 'grade', 'certNumber', 'isAutographed', 'isNumbered',
+            'numberedOutOf', 'isRookie', 'imageUrls', 'imageFocalPoints', 'status', 'isDraft',
+            'quantity', 'shippingMethod', 'shippingPrice', 'localPickup', 'location',
+            'acceptsOffers', 'isReverseBidding', 'startingBid', 'reservePrice', 'buyNowPrice',
+            'multiCardTier', 'isBundleEligible', 'keywords', 'tags', 'specs', 'notes',
+            'centering', 'enquiryStatus', 'isSold', 'soldAt',
+        ]);
+
+        const isAdminCaller = decodedToken.role === 'admin' ||
+            decodedToken.role === 'superadmin' ||
+            decodedToken.admin === true ||
+            SUPER_ADMIN_UIDS.includes(userId);
+
+        const BLOCKED_PRIVATE_KEYS = new Set([
+            'phoneNumber', 'phone', 'mobile', 'sellerPhone', 'contactPhone', 'email', 'sellerEmail',
+            'contactEmail', 'payId', 'payID', 'payIdName', 'streetAddress', 'postcode', 'abn',
+            'bankAccount', 'bsb', 'quickActionToken', 'sellerId',
+        ]);
+
+        const safeData: Record<string, any> = {};
+        if (data && typeof data === 'object') {
+            for (const [key, value] of Object.entries(data)) {
+                if (BLOCKED_PRIVATE_KEYS.has(key)) continue;
+                if (ALLOWED_SELLER_UPDATE_KEYS.has(key) || (isAdminCaller && !key.startsWith('__'))) {
+                    safeData[key] = value;
+                }
+            }
+        }
+
         const updatePayload: any = {
-            ...data,
+            ...safeData,
             updatedAt: new Date(),
         };
 

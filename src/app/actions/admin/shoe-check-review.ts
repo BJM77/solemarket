@@ -5,6 +5,7 @@ import { ai } from '@/ai/genkit';
 import { AI_CONFIG } from '@/config/ai';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { requireAdminAction } from '@/lib/security/admin-guard';
+import { safeImageToDataUri } from '@/lib/server/safe-image-fetch';
 
 const AuthenticityCheckItemSchema = z.object({
   area: z.string().describe('Key authenticity inspection area (e.g. Inside Size Tag, Footbed / Insole Stitching, Heel Logo & Shape, Side Logo / Swoosh, Toebox & Perforations, Outsole & Tread, Box Label)'),
@@ -35,15 +36,7 @@ export type AdminShoeCheckResult = z.infer<typeof AdminShoeCheckSchema> & {
 };
 
 async function fetchImageAsDataUri(url: string): Promise<string> {
-  const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Invalid image URL protocol');
-  }
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Failed to fetch image (${res.status})`);
-  const contentType = res.headers.get('content-type') || 'image/jpeg';
-  const buf = Buffer.from(await res.arrayBuffer());
-  return `data:${contentType};base64,${buf.toString('base64')}`;
+  return safeImageToDataUri(url);
 }
 
 export async function runAdminShoeCheckAction(

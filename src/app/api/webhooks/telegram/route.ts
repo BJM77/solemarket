@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { reportError } from '@/lib/monitoring';
 import { NextRequest, NextResponse } from 'next/server';
 import { sendTelegramNotification } from '@/lib/telegram';
@@ -18,8 +19,10 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Webhook misconfigured' }, { status: 500 });
         }
 
-        const secretToken = req.headers.get('x-telegram-bot-api-secret-token');
-        if (secretToken !== TELEGRAM_SECRET_TOKEN) {
+        const secretToken = req.headers.get('x-telegram-bot-api-secret-token') || '';
+        const providedBuf = Buffer.from(secretToken, 'utf8');
+        const expectedBuf = Buffer.from(TELEGRAM_SECRET_TOKEN, 'utf8');
+        if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
             console.warn('Unauthorized Telegram Webhook attempt: Invalid secret token.');
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }

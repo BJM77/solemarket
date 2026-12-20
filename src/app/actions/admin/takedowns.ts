@@ -5,7 +5,7 @@ import { firestoreDb } from '@/lib/firebase/admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { ensureActionAuth } from '@/lib/action-utils';
 import { adminBlockMobile } from '@/lib/checkout/blocks-server';
-import { rejectAllBidsForProduct } from '@/app/actions/marketplace/bidding';
+import { rejectAllBidsForProduct } from '@/lib/server/marketplace-internal';
 import { logActivity } from '@/services/activity-logs';
 import { revalidatePath, revalidateTag } from 'next/cache';
 

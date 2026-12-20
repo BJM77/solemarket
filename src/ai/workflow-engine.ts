@@ -1,4 +1,5 @@
 import { ensureActionAuth } from '@/lib/action-utils';
+import { assertRateLimit } from '@/lib/rate-limit-guard';
 import { logAIUsage, type AIUsageType } from '@/services/ai-usage';
 import { withRetry } from './utils/retry';
 
@@ -34,10 +35,16 @@ export async function runAIWorkflow<T>(
     let userId = 'system';
 
     try {
-        // 1. Authorization check
+        // 1. Authorization check & per-user persistent rate limit
         if (options.requireAuth !== false) {
             const auth = await ensureActionAuth(input.idToken);
             userId = auth.uid;
+            await assertRateLimit(`ai:${options.feature}`, {
+                limit: 30,
+                windowSeconds: 600,
+                identifier: userId,
+                persistent: true,
+            });
         }
 
         // 2. Execute Prompt with Retries

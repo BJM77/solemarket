@@ -11,13 +11,13 @@ import { cn } from '@/lib/utils/ui';
  */
 export const MARKET_TICKER_THEME_CLASSES = {
   background: 'bg-primary',
-  foreground: 'text-primary-foreground',
+  foreground: 'text-white',
   radius: 'rounded-xl',
   weight: 'font-bold',
   shadow: 'shadow-md shadow-primary/20',
-  badge: 'bg-primary-foreground text-primary rounded-md font-bold',
-  /** Waiting-state message: full-strength text (any fade drops some team themes below WCAG AA). */
-  waitingText: 'text-primary-foreground',
+  badge: 'bg-white text-primary rounded-md font-bold',
+  /** Waiting-state message: full-strength white text for crisp contrast. */
+  waitingText: 'text-white',
   /** Ticker item hover: underline instead of fading the text colour (fading fails AA). */
   itemHover: 'hover:underline underline-offset-4',
 } as const;

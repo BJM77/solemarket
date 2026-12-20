@@ -1,5 +1,7 @@
 'use server';
 import { assertRateLimit } from '@/lib/rate-limit-guard';
+import { safeImageToDataUri } from '@/lib/server/safe-image-fetch';
+import { getUserIdFromSession } from '@/app/actions/seller/seller-actions';
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
@@ -22,21 +24,13 @@ export type DeepScanShoeOutput = z.infer<typeof DeepScanShoeOutputSchema>;
 export async function deepScanShoe(
   imageUrlOrBase64: string,
 ): Promise<DeepScanShoeOutput> {
-    await assertRateLimit('ai', { limit: 60, windowSeconds: 600, persistent: true });
+  const uid = await getUserIdFromSession();
+  if (!uid) throw new Error('Authentication required to run AI shoe scan.');
+  await assertRateLimit('ai', { limit: 60, windowSeconds: 600, identifier: uid, persistent: true });
   console.log('[AI] deepScanShoe called');
   
   try {
-    let mimeType = 'image/jpeg';
-    let mediaUrl = imageUrlOrBase64;
-
-    if (!imageUrlOrBase64.startsWith('data:')) {
-      const response = await fetch(imageUrlOrBase64);
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      const base64Data = buffer.toString('base64');
-      mimeType = response.headers.get('content-type') || 'image/jpeg';
-      mediaUrl = `data:${mimeType};base64,${base64Data}`;
-    }
+    const mediaUrl = await safeImageToDataUri(imageUrlOrBase64);
 
     const result = await ai.generate({
       model: 'googleai/gemini-flash-latest',

@@ -1,5 +1,7 @@
 'use server';
 import { assertRateLimit } from '@/lib/rate-limit-guard';
+import { safeImageToDataUri } from '@/lib/server/safe-image-fetch';
+import { getUserIdFromSession } from '@/app/actions/seller/seller-actions';
 
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
@@ -27,22 +29,16 @@ const DeepScanCoinOutputSchema = z.object({
 export type DeepScanCoinOutput = z.infer<typeof DeepScanCoinOutputSchema>;
 
 async function prepareMediaUrl(urlOrBase64: string): Promise<string> {
-  if (urlOrBase64.startsWith('data:')) {
-    return urlOrBase64;
-  }
-  const response = await fetch(urlOrBase64);
-  const arrayBuffer = await response.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const base64Data = buffer.toString('base64');
-  const mimeType = response.headers.get('content-type') || 'image/jpeg';
-  return `data:${mimeType};base64,${base64Data}`;
+  return safeImageToDataUri(urlOrBase64);
 }
 
 export async function deepScanCoin(
   imageUrlOrBase64: string,
   backImageUrlOrBase64?: string,
 ): Promise<DeepScanCoinOutput> {
-    await assertRateLimit('ai', { limit: 60, windowSeconds: 600, persistent: true });
+  const uid = await getUserIdFromSession();
+  if (!uid) throw new Error('Authentication required to run AI scan.');
+  await assertRateLimit('ai', { limit: 60, windowSeconds: 600, identifier: uid, persistent: true });
   console.log('[AI] deepScanCoin called');
   
   try {
