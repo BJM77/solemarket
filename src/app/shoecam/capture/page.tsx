@@ -109,11 +109,11 @@ export default function ShoePhotoBooth() {
   const [syncQueue, setSyncQueue] = useState<PendingUpload[]>([]);
   const [syncStatuses, setSyncStatuses] = useState<Map<string, SyncStatus>>(new Map());
   const [lastQuality, setLastQuality] = useState<QualityMetrics | null>(null);
-  const [currentSide, setCurrentSide] = useState<ShoeSide>('FRONT45');
+  const [currentSide, setCurrentSide] = useState<ShoeSide>('LABEL');
   
+  const [tempLabel, setTempLabel] = useState<Blob | null>(null);
   const [tempFront45, setTempFront45] = useState<Blob | null>(null);
   const [tempSide, setTempSide] = useState<Blob | null>(null);
-  const [tempTop, setTempTop] = useState<Blob | null>(null);
   
   const [torchActive, setTorchActive] = useState(false);
   const [sessionThumbnails, setSessionThumbnails] = useState<string[]>([]);
@@ -293,7 +293,13 @@ export default function ShoePhotoBooth() {
         createdUrlsRef.current.push(objectUrl);
         setCapturedImages(prev => ({ ...prev, [currentSide]: objectUrl }));
 
-        if (currentSide === 'FRONT45') {
+        if (currentSide === 'LABEL') {
+          setTempLabel(blob);
+          setCurrentSide('FRONT45');
+          setLabStatus("CAPTURE FRONT 45°");
+          triggerVibrate([30, 50, 30]);
+          setIsProcessing(false);
+        } else if (currentSide === 'FRONT45') {
           setTempFront45(blob);
           setCurrentSide('SIDE');
           setLabStatus("CAPTURE SIDE");
@@ -305,19 +311,13 @@ export default function ShoePhotoBooth() {
           setLabStatus("CAPTURE TOP");
           triggerVibrate([30, 50, 30]);
           setIsProcessing(false);
-        } else if (currentSide === 'TOP') {
-          setTempTop(blob);
-          setCurrentSide('LABEL');
-          setLabStatus("CAPTURE BOX LABEL");
-          triggerVibrate([30, 50, 30]);
-          setIsProcessing(false);
         } else {
-          if (!tempFront45 || !tempSide || !tempTop) {
-            toast({ variant: "destructive", title: "Sequence Error", description: "Missing previous photos in sequence. Resetting." });
+          if (!tempLabel || !tempFront45 || !tempSide) {
+            toast({ variant: "destructive", title: "Sequence Error", description: "Missing previous photos in sequence (Shoe Tag is required first). Resetting." });
+            setTempLabel(null);
             setTempFront45(null);
             setTempSide(null);
-            setTempTop(null);
-            setCurrentSide('FRONT45');
+            setCurrentSide('LABEL');
             setIsProcessing(false);
             return;
           }
@@ -326,8 +326,8 @@ export default function ShoePhotoBooth() {
             id,
             front45Blob: tempFront45,
             sideBlob: tempSide,
-            topBlob: tempTop,
-            labelBlob: blob,
+            topBlob: blob,
+            labelBlob: tempLabel,
             status: 'PENDING',
             retries: 0,
             createdAt: Date.now()
@@ -337,11 +337,11 @@ export default function ShoePhotoBooth() {
           setSyncQueue(prev => [...prev, newUpload]);
           setSessionThumbnails(prev => [objectUrl, ...prev]);
 
+          setTempLabel(null);
           setTempFront45(null);
           setTempSide(null);
-          setTempTop(null);
-          setCurrentSide('FRONT45');
-          setLabStatus("ANALYZING");
+          setCurrentSide('LABEL');
+          setLabStatus("ANALYZING TAG & SHOE");
           
           setActiveUploadId(id);
           activeUploadRef.current = id;
@@ -530,11 +530,24 @@ export default function ShoePhotoBooth() {
               {currentSide === 'FRONT45' && <div className="absolute inset-8 border border-border rounded-2xl rotate-3 pointer-events-none" />}
               {currentSide === 'LABEL' && <div className="absolute inset-x-8 top-1/4 bottom-1/4 border-2 border-dashed border-white/50 rounded-xl pointer-events-none" />}
               
-              <div className="absolute top-6 inset-x-0 flex justify-center gap-2 pointer-events-none z-20">
-                <Badge className="bg-black/50 text-white">
-                  {currentSide === 'FRONT45' ? '1. FRONT 45°' : currentSide === 'SIDE' ? '2. SIDE' : currentSide === 'TOP' ? '3. TOP' : '4. BOX LABEL'}
-                </Badge>
-                {isProcessing && <Badge className="bg-yellow-500/80 text-foreground"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> {labStatus}</Badge>}
+              <div className="absolute top-6 inset-x-0 flex flex-col items-center gap-1.5 pointer-events-none z-20 px-4">
+                <div className="flex justify-center gap-2">
+                  <Badge className="bg-black/75 text-white font-bold">
+                    {currentSide === 'LABEL'
+                      ? '1. INSIDE SHOE TAG (REQUIRED)'
+                      : currentSide === 'FRONT45'
+                        ? '2. FRONT 45° (COVER PHOTO)'
+                        : currentSide === 'SIDE'
+                          ? '3. SIDE PROFILE'
+                          : '4. TOP VIEW'}
+                  </Badge>
+                  {isProcessing && <Badge className="bg-yellow-500/80 text-foreground"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> {labStatus}</Badge>}
+                </div>
+                {currentSide === 'LABEL' && (
+                  <span className="rounded-full bg-black/70 px-3 py-1 text-[10px] font-medium text-white/90 text-center">
+                    Auto-fills shoe details &amp; checks tag authenticity · Placed last in listing gallery
+                  </span>
+                )}
               </div>
             </>
           )}
