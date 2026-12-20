@@ -75,7 +75,7 @@ export default function TermsPage() {
 
         <h2>9. Contact Us</h2>
         <p>
-          If you have any questions about these Terms, please contact us at legal@benched.au.
+          If you have any questions about these Terms, please contact us at support@benched.au.
         </p>
       </div>
     </div>

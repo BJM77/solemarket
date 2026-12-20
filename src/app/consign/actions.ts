@@ -151,7 +151,7 @@ async function sendConfirmationEmail(email: string, name: string): Promise<void>
  * Sends a notification email to the admin.
  */
 async function sendAdminNotificationEmail(data: any): Promise<void> {
-    const ADMIN_EMAIL = 'ben@benched.au'; 
+    const ADMIN_EMAIL = 'support@benched.au'; 
     try {
         await sendEmail({
             from: 'Benched Bot <system@benched.au>',

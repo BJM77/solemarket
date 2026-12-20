@@ -58,7 +58,7 @@ export default function PrivacyPage() {
         <h2>6. Contact Us</h2>
         <p>
           If you have any questions about this Privacy Policy, please contact our Privacy Officer at: <br />
-          <strong>Email:</strong> privacy@benched.au <br />
+          <strong>Email:</strong> support@benched.au <br />
           <strong>Address:</strong> Benched, Perth, Western Australia
         </p>
       </div>

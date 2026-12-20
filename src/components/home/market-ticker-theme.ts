@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils/ui';
 export const MARKET_TICKER_THEME_CLASSES = {
   background: 'bg-primary',
   foreground: 'text-white',
-  radius: 'rounded-xl',
+  radius: 'rounded-none',
   weight: 'font-bold',
   shadow: 'shadow-md shadow-primary/20',
   badge: 'bg-white text-primary rounded-md font-bold',
@@ -35,10 +35,10 @@ export function marketTickerSurfaceClass({
     MARKET_TICKER_THEME_CLASSES.radius,
     MARKET_TICKER_THEME_CLASSES.weight,
     MARKET_TICKER_THEME_CLASSES.shadow,
-    'overflow-hidden relative z-30 border border-primary',
+    'w-full overflow-hidden relative z-30 border-y border-primary',
     waiting && 'flex items-center justify-center gap-3',
     compact
       ? 'py-0 h-full w-full flex items-center'
-      : 'py-1.5 md:py-2 mx-4 md:mx-6 my-1.5 md:my-2',
+      : 'py-1.5 md:py-2',
   );
 }

@@ -15,7 +15,7 @@ export async function sendContactEmail(formData: FormData) {
     try {
         const result = await sendEmail({
             from: 'Benched Contact <onboarding@benched.au>', // Update this if you have a verified domain
-            to: 'ben@benched.au', // Send to the admin
+            to: 'support@benched.au', // Send to the admin
             replyTo: email, // Direct reply to user
             subject: `[Benched Contact] ${subject || 'New Message'}`,
             text: `
