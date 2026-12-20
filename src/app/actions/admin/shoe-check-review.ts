@@ -6,19 +6,26 @@ import { AI_CONFIG } from '@/config/ai';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { requireAdminAction } from '@/lib/security/admin-guard';
 
+const AuthenticityCheckItemSchema = z.object({
+  area: z.string().describe('Key authenticity inspection area (e.g. Inside Size Tag, Footbed / Insole Stitching, Heel Logo & Shape, Side Logo / Swoosh, Toebox & Perforations, Outsole & Tread, Box Label)'),
+  status: z.enum(['checked_ok', 'flagged', 'not_checked']).describe('checked_ok if clearly visible and looks consistent, flagged if suspicious, not_checked if photo is missing or too blurry to verify'),
+  note: z.string().describe('If not_checked, MUST say: "Not checked — Request picture of <area> and review once the new picture has been added." Otherwise give a concise finding.'),
+});
+
 const AdminShoeCheckSchema = z.object({
   conditionScore: z.number().min(0).max(10).describe('Overall sneaker condition score from 0 to 10 (half-points allowed)'),
   conditionLabel: z.string().describe('Short condition band: Deadstock (DS), VNDS, Gently Worn, Moderate Wear, or Heavy Wear'),
   authenticityRisk: z.enum(['low', 'medium', 'high']).describe('Visual replica/counterfeit risk level based on the provided photos'),
   authenticitySummary: z.string().describe('Brief overall authenticity pre-check summary'),
   conditionBreakdown: z.object({
-    uppers: z.string().describe('Condition of leather, suede, mesh, knit, scuffs, or stains'),
-    creasing: z.string().describe('Toebox and vamp creasing assessment'),
-    midsoleOutsole: z.string().describe('Midsole yellowing/paint chips, outsole tread wear, star loss, or heel drag'),
-    interiorHeel: z.string().describe('Sockliner pilling, insole logo wear, heel collar condition'),
+    uppers: z.string().describe('Condition of leather, suede, mesh, knit, scuffs, or stains, or "Not checked" if not visible'),
+    creasing: z.string().describe('Toebox and vamp creasing assessment, or "Not checked" if not visible'),
+    midsoleOutsole: z.string().describe('Midsole yellowing/paint chips, outsole tread wear, star loss, or heel drag, or "Not checked" if not visible'),
+    interiorHeel: z.string().describe('Sockliner pilling, insole logo wear, heel collar condition, or "Not checked" if not visible'),
   }),
+  authenticityChecklist: z.array(AuthenticityCheckItemSchema).describe('Checklist covering Inside Size Tag, Footbed / Insole Stitching, Heel Logo & Shape, Side Logo / Swoosh, Toebox & Perforations, Outsole & Tread, and Box Label — mark any unseen area as not_checked'),
   redFlags: z.array(z.string()).describe('Specific visual areas that may indicate a replica/copy (stitching flaws, logo/Swoosh/Jumpman shape or placement, toebox/heel silhouette, glue stains, size-tag font/spacing, box label mismatch); empty array if none spotted'),
-  missingPhotos: z.array(z.string()).describe('Important verification angles not shown in the listing (e.g. inside size tag, insole stitching, heel tab close-up, box label)'),
+  missingPhotos: z.array(z.string()).describe('Actionable photo requests formatted as "Request picture of <specific area> and review once the new picture has been added."'),
   recommendation: z.string().describe('Actionable advice for the super admin (approve, request specific close-up photos, or hold for manual review)'),
 });
 
@@ -65,8 +72,12 @@ Photos provided: ${dataUris.length}
 
 Inspect the raw high-resolution photos carefully for BOTH condition AND potential replica/copy red flags:
 1. **Condition Score (0-10)** and conditionLabel (Deadstock (DS), VNDS, Gently Worn, Moderate Wear, Heavy Wear), plus conditionBreakdown (uppers, creasing, midsoleOutsole, interiorHeel).
-2. **Authenticity Red-Flag Check**: Look closely at stitching consistency, Swoosh/Jumpman/logo shape & placement, toebox & heel silhouette, midsole paint lines, glue stains, inside size-tag font/spacing, and box label if shown. List any suspicious areas in **redFlags** and set **authenticityRisk** ('low', 'medium', or 'high').
-3. **Missing Verification Photos**: List key angles missing from the listing (e.g. inside size tag, footbed stitching, heel logo, outsole, box label) in **missingPhotos**.
+2. **Authenticity Checklist & Red-Flag Check**: Evaluate all 7 key areas in **authenticityChecklist** (Inside Size Tag, Footbed / Insole Stitching, Heel Logo & Shape, Side Logo / Swoosh, Toebox & Perforations, Outsole & Tread, Box Label).
+   - If an area IS clearly visible and looks consistent, mark status as 'checked_ok'.
+   - If an area looks suspicious or non-genuine, mark status as 'flagged' and add it to **redFlags**.
+   - If an area is NOT visible or too blurry to verify, you MUST mark status as 'not_checked' and set note to: "Not checked — Request picture of <area> and review once the new picture has been added."
+   - Also mark any unseen conditionBreakdown field as "Not checked — photo not available."
+3. **Missing Verification Photos**: For every key authenticity area that is missing, add an entry in **missingPhotos** phrased exactly as: "Request picture of <specific area> and review once the new picture has been added."
 4. **Recommendation**: Clear next step for the super admin.`,
       },
     ];

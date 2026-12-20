@@ -197,11 +197,45 @@ export function AdminShoeCheckModal({
                   </div>
                 </div>
 
+                {result.authenticityChecklist && result.authenticityChecklist.length > 0 && (
+                  <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2">
+                    <div className="font-bold text-foreground">Authenticity Inspection Checklist</div>
+                    <div className="space-y-1.5">
+                      {result.authenticityChecklist.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-start justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-foreground">{item.area}</div>
+                            <p className="text-[11px] text-muted-foreground">{item.note}</p>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              item.status === 'checked_ok'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : item.status === 'flagged'
+                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                  : 'bg-zinc-500/15 text-zinc-700 dark:text-zinc-300'
+                            }`}
+                          >
+                            {item.status === 'checked_ok'
+                              ? 'Checked'
+                              : item.status === 'flagged'
+                                ? 'Flagged'
+                                : 'Not Checked'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {result.missingPhotos.length > 0 && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1">
                     <div className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                       <Camera className="h-3.5 w-3.5" />
-                      Missing Photos to Request for Full Verification
+                      Action Required — Request Additional Photos &amp; Re-Review
                     </div>
                     <ul className="list-disc pl-4 space-y-0.5 text-amber-900 dark:text-amber-200">
                       {result.missingPhotos.map((m, idx) => (
