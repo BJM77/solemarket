@@ -6,6 +6,15 @@ import { AI_CONFIG } from '@/config/ai';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { requireAdminAction } from '@/lib/security/admin-guard';
 
+const SideReviewSchema = z.object({
+  score: z.number().min(0).max(10).describe('Condition score for this side from 0 to 10'),
+  centeringRatio: z.string().describe('Estimated L/R and T/B centering ratio for this side, or "Borderless"'),
+  corners: z.string().describe('Corner sharpness, whitening, dings, or rounding on this side'),
+  edges: z.string().describe('Edge chipping, whitening, silvering, or roughness on this side'),
+  surface: z.string().describe('Surface gloss, print quality, and visible flaws on this side'),
+  majorIssues: z.array(z.string()).describe('Any major scratches, creases, print lines, dimples, or defects on this side; empty array if none'),
+});
+
 const AdminGradeResultSchema = z.object({
   overallGrade: z.number().min(0).max(10).describe('Potential numeric condition grade from 0 to 10 (half-points allowed, e.g. 8.5, 9, 9.5, 10)'),
   gradeLabel: z.string().describe('Short label such as Gem Mint, Mint, Near Mint-Mint, Near Mint, Excellent, or Damaged'),
@@ -16,20 +25,23 @@ const AdminGradeResultSchema = z.object({
   }),
   corners: z.object({
     score: z.number().min(0).max(10),
-    notes: z.string().describe('Assessment of all 4 corners: sharpness, whitening, dings, or rounding'),
+    notes: z.string().describe('Overall assessment of all 4 corners across front and back'),
   }),
   edges: z.object({
     score: z.number().min(0).max(10),
-    notes: z.string().describe('Assessment of edges: chipping, silvering, roughness, or nicks'),
+    notes: z.string().describe('Overall assessment of edges across front and back'),
   }),
   surface: z.object({
     score: z.number().min(0).max(10),
-    majorIssues: z.array(z.string()).describe('List of any major scratches, print lines, creases, dimples, stains, or foil defects visible on the card face; empty array if none spotted'),
+    majorIssues: z.array(z.string()).describe('List of any major scratches, print lines, creases, dimples, stains, or foil defects visible; empty array if none'),
     notes: z.string().describe('Overall assessment of card face, gloss, holo/refractor surface, and print quality'),
   }),
+  frontReview: SideReviewSchema.describe('Dedicated visual review of the FRONT of the card'),
+  backReview: SideReviewSchema.nullable().describe('Dedicated visual review of the BACK of the card, or null if no back image was provided'),
   recommendation: z.string().describe('Actionable advice for the super admin (e.g. worth submitting for grading vs. sell raw)'),
 });
 
+export type SideReview = z.infer<typeof SideReviewSchema>;
 export type AdminGradeResult = z.infer<typeof AdminGradeResultSchema>;
 
 async function fetchImageAsDataUri(url: string): Promise<string> {
@@ -67,17 +79,16 @@ Do not mention any third-party grading company names in your response.
 Card title: ${params.title || 'Trading Card'}
 
 Inspect the full-resolution raw image(s) carefully and return a realistic potential grade from 0 to 10 (be strict and honest — do not inflate grades):
-1. Centering (0-10): Estimate L/R and T/B centering ratio if borders are visible.
-2. Corners (0-10): Inspect all 4 corners closely for whitening, soft tips, dings, or fraying.
-3. Edges (0-10): Inspect all 4 edges for chipping, whitening, or silvering.
-4. Surface & Face (0-10): Carefully scan the card face for major scratches, print lines, creases, dimples, stains, or holo defects. List any major problems in majorIssues.
-5. Overall Potential Grade (0-10) and a clear recommendation (worth grading vs. sell raw).`,
+1. Provide a dedicated **frontReview** (score 0-10, centeringRatio, corners, edges, surface, and any majorIssues like scratches/creases/print lines).
+2. ${backDataUri ? 'Provide a dedicated **backReview** (score 0-10, centeringRatio, corners, edges, surface, and any majorIssues like whitening/chipping/scratches on the back).' : 'No back image was provided, so set **backReview** to null and note in recommendation that this is a front-only estimate.'}
+3. Provide combined sub-scores (centering, corners, edges, surface), the **overallGrade (0-10)**, and a clear **recommendation**.`,
       },
+      { text: 'FRONT image of the card:' },
       { media: { url: frontDataUri } },
     ];
 
     if (backDataUri) {
-      promptParts.push({ text: 'Back image of the card:' });
+      promptParts.push({ text: 'BACK image of the card:' });
       promptParts.push({ media: { url: backDataUri } });
     }
 
