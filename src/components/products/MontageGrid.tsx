@@ -96,7 +96,7 @@ export default function MontageGrid({ products, lastProductRef, isAdmin = false,
                     e.stopPropagation();
                     onOpenPriceAssistant(product);
                   }}
-                  title="Price Assistant"
+                  title="Open eBay Sold Items"
                 >
                   <TrendingUp className="h-3.5 w-3.5" />
                 </Button>

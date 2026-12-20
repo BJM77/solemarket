@@ -249,8 +249,8 @@ export async function updateListing(idToken: string, productId: string, data: an
             'isGraded', 'gradingCompany', 'grade', 'certNumber', 'isAutographed', 'isNumbered',
             'numberedOutOf', 'isRookie', 'imageUrls', 'imageFocalPoints', 'status', 'isDraft',
             'quantity', 'shippingMethod', 'shippingPrice', 'localPickup', 'location',
-            'acceptsOffers', 'isReverseBidding', 'startingBid', 'reservePrice', 'buyNowPrice',
-            'multiCardTier', 'isBundleEligible', 'keywords', 'tags', 'specs', 'notes',
+            'acceptsOffers', 'isNegotiable', 'floorPrice', 'autoAcceptPrice', 'isReverseBidding', 'startingBid', 'reservePrice', 'buyNowPrice',
+            'keywords', 'tags', 'specs', 'notes',
             'centering', 'enquiryStatus', 'isSold', 'soldAt',
         ]);
 

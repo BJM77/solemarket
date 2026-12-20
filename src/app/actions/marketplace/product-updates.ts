@@ -309,27 +309,34 @@ export async function deleteProductsAction(productIds: string[], idToken: string
     if (!productIds.length || !idToken) return { success: false, error: 'Missing data' };
     try {
         const decoded = await ensureActionAuth(idToken);
-        const batch = firestoreDb.batch();
-        
+        const ids = Array.from(new Set(productIds.filter(Boolean).map(String)));
         const productsRef = firestoreDb.collection('products');
-        const snapshots = await Promise.all(productIds.map(id => productsRef.doc(id).get()));
-        
+        const BATCH_LIMIT = 400;
         let deletedCount = 0;
-        snapshots.forEach(snap => {
-            if (snap.exists) {
-                const data = snap.data();
-                if (data?.sellerId === decoded.uid || decoded.role === 'admin' || decoded.role === 'superadmin') {
-                    batch.update(snap.ref, { 
-                        status: 'deleted',
-                        updatedAt: FieldValue.serverTimestamp()
-                    });
-                    deletedCount++;
-                }
-            }
-        });
 
-        if (deletedCount > 0) {
-            await batch.commit();
+        for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
+            const chunk = ids.slice(i, i + BATCH_LIMIT);
+            const snapshots = await firestoreDb.getAll(...chunk.map((id) => productsRef.doc(id)));
+            const batch = firestoreDb.batch();
+            let batchCount = 0;
+
+            snapshots.forEach((snap: any) => {
+                if (snap.exists) {
+                    const data = snap.data();
+                    if (data?.sellerId === decoded.uid || decoded.role === 'admin' || decoded.role === 'superadmin') {
+                        batch.update(snap.ref, {
+                            status: 'deleted',
+                            updatedAt: FieldValue.serverTimestamp(),
+                        });
+                        batchCount++;
+                        deletedCount++;
+                    }
+                }
+            });
+
+            if (batchCount > 0) {
+                await batch.commit();
+            }
         }
 
         revalidateTag('products-featured');

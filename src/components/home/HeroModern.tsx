@@ -30,7 +30,7 @@ export default function HeroModern({ listingCount = 0 }: { listingCount?: number
                         )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:items-center sm:justify-center md:gap-4 slide-up mb-2 md:mb-16" style={{ animationDelay: '0.3s' }}>
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:items-center sm:justify-center md:gap-4 slide-up mb-2" style={{ animationDelay: '0.3s' }}>
                         {hero.buttons && hero.buttons.filter((btn) => !/drops/i.test(btn.label)).map((btn) => (
                             <Link
                                 key={btn.id}
@@ -46,26 +46,6 @@ export default function HeroModern({ listingCount = 0 }: { listingCount?: number
                         >
                             Sell Now
                         </Link>
-                    </div>
-
-                    {/* Metrics Section */}
-                    <div className="hidden md:grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto slide-up pt-6 md:pt-8 border-t border-slate-200 dark:border-white/10" style={{ animationDelay: '0.4s' }}>
-                        <div className="text-center">
-                            <div className="text-xl md:text-3xl font-black text-slate-900 dark:text-white mb-0.5 md:mb-1">Local</div>
-                            <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Verified Auth</div>
-                        </div>
-                        <div className="text-center">
-                            <div className="text-xl md:text-3xl font-black text-slate-900 dark:text-white mb-0.5 md:mb-1">Community</div>
-                            <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Peer-to-Peer</div>
-                        </div>
-                        <div className="text-center">
-                            <div className="text-xl md:text-3xl font-black text-primary mb-0.5 md:mb-1">{listingCount.toLocaleString('en-AU')}</div>
-                            <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Active Listings</div>
-                        </div>
-                        <div className="text-center">
-                            <div className="text-xl md:text-3xl font-black text-slate-900 dark:text-white mb-0.5 md:mb-1">0%</div>
-                            <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Selling Fees</div>
-                        </div>
                     </div>
                 </div>
             </div>

@@ -10,12 +10,15 @@ import { Plus, Trash2 } from 'lucide-react';
 import { MultibuyTier } from '@/types/multibuy';
 import { BundleTierPicker } from '@/components/sell/BundleTierPicker';
 import { tierGroupFor } from '@/lib/tier-bundles';
+import { useUserPermissions } from '@/hooks/use-user-permissions';
 
 interface MultibuyConfigProps {
     form: any;
 }
 
 export function MultibuyConfig({ form }: MultibuyConfigProps) {
+    const { isAdmin, isSuperAdmin } = useUserPermissions();
+    const canManagePackages = isAdmin || isSuperAdmin;
     const category = form.watch('category');
     const price = Number(form.watch('price'));
     const gradingCompany = form.watch('gradingCompany');
@@ -24,7 +27,7 @@ export function MultibuyConfig({ form }: MultibuyConfigProps) {
     const manualTierRef = useRef(false);
 
     useEffect(() => {
-        if (manualTierRef.current) return;
+        if (!canManagePackages || manualTierRef.current) return;
         const isCardGroup = tierGroupFor(category) === 'cards';
         const isRaw = !gradingCompany || gradingCompany === 'Raw';
         if (isCardGroup && isRaw && price > 0 && price <= 5 && multiCardTier === undefined) {
@@ -34,7 +37,9 @@ export function MultibuyConfig({ form }: MultibuyConfigProps) {
             form.setValue('multiCardTier', undefined, { shouldDirty: true });
             setAutoTickedBronze(false);
         }
-    }, [category, price, gradingCompany, multiCardTier, autoTickedBronze, form]);
+    }, [canManagePackages, category, price, gradingCompany, multiCardTier, autoTickedBronze, form]);
+
+    if (!canManagePackages) return null;
 
     return (
         <>

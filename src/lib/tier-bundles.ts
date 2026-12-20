@@ -186,3 +186,49 @@ export function multibuyFilterState(tier?: BundleTier) {
         multiCardTiers: tier ? [tier] : [...BUNDLE_TIERS],
     };
 }
+
+/** Downward-mix package hierarchy: higher packages include all lower tiers. */
+export const TIER_RANK: Record<BundleTier, number> = { bronze: 1, silver: 2, gold: 3 };
+
+export const TIER_TOOLTIP: Record<BundleTier, string> = {
+    gold: 'Gold Package: Mix & match Gold, Silver & Bronze cards together for the best deal. Click to view Gold listings.',
+    silver: 'Silver Package: Mix & match Silver & Bronze cards together (upgrade to Gold to include Gold cards). Click to view Silver listings.',
+    bronze: 'Bronze Package: Bronze cards only (upgrade to Silver or Gold to include higher-tier cards). Click to view Bronze listings.',
+};
+
+export function allowedItemTiersForPackage(pkgTier: BundleTier): BundleTier[] {
+    if (pkgTier === 'gold') return ['gold', 'silver', 'bronze'];
+    if (pkgTier === 'silver') return ['silver', 'bronze'];
+    return ['bronze'];
+}
+
+export function canAddTierToPackage(pkgTier: BundleTier, itemTier: BundleTier): boolean {
+    return TIER_RANK[itemTier] <= TIER_RANK[pkgTier];
+}
+
+export function computePackageSavings(itemPrices: number[], rule: TierRule) {
+    const sorted = [...itemPrices].filter((p) => Number.isFinite(p) && p > 0).sort((a, b) => b - a);
+    const n = rule.quantity;
+    let sets = 0;
+    let originalTotal = 0;
+    let packageTotal = 0;
+    for (let i = 0; i < sorted.length; i += n) {
+        const grp = sorted.slice(i, i + n);
+        const sum = grp.reduce((a, b) => a + b, 0);
+        if (grp.length === n && rule.price < sum) {
+            sets++;
+            originalTotal += sum;
+            packageTotal += rule.price;
+        } else {
+            originalTotal += sum;
+            packageTotal += sum;
+        }
+    }
+    const savings = Math.max(0, Math.round((originalTotal - packageTotal) * 100) / 100);
+    return {
+        sets,
+        originalTotal: Math.round(originalTotal * 100) / 100,
+        packageTotal: Math.round(packageTotal * 100) / 100,
+        savings,
+    };
+}

@@ -9,11 +9,11 @@ import { isListingIndexable, listingSeoState } from '@/lib/seo/listing-status';
 import { schemaBrand } from '@/lib/seo/listing-seo';
 
 /** What Benched sells, in the words the AI feed, llms.txt and the homepage use. */
-export const MARKETPLACE_SECTIONS = ['Sneakers', 'Basketball Cards', 'Pokémon & Trading Cards', 'Coins & Bullion'] as const;
+export const MARKETPLACE_SECTIONS = ['Sneakers', 'Basketball Cards'] as const;
 export type MarketplaceSection = (typeof MARKETPLACE_SECTIONS)[number];
 
 export const MARKETPLACE_DESCRIPTION =
-  "Benched.au is Australia's peer-to-peer marketplace for sneakers, collector cards (basketball and Pokémon) and rare coins.";
+  "Benched.au is Australia's peer-to-peer marketplace for basketball cards, graded slabs, and sneakers.";
 
 /** Public seller fields the feed needs (from users/{sellerId}). */
 export type FeedSeller = {
@@ -26,8 +26,6 @@ export type FeedSeller = {
 type ListingData = Record<string, any>;
 
 export function feedSection(data: ListingData): MarketplaceSection {
-  if (isCoinListing(data as any)) return 'Coins & Bullion';
-  if (isPokemonListing(data as any)) return 'Pokémon & Trading Cards';
   if (isCardCategory(data.category)) return 'Basketball Cards';
   return 'Sneakers';
 }
@@ -61,8 +59,9 @@ export function feedSellerName(seller: FeedSeller, listingSellerName?: unknown):
   return null;
 }
 
-/** Should the listing appear in the feed at all? Live, not a draft, priced above $0. */
+/** Should the listing appear in the feed at all? Live, not a draft, priced above $0, basketball cards & sneakers only. */
 export function includeInAiFeed(data: ListingData): boolean {
+  if (isCoinListing(data as any) || isPokemonListing(data as any)) return false;
   return isListingIndexable(data as any);
 }
 

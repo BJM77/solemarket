@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { ai } from '@/ai/genkit';
-import { AI_CONFIG } from '@/config/ai';
+import { runPromptWithFallback } from '@/ai/utils/model-fallback';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { requireAdminAction } from '@/lib/security/admin-guard';
 import { safeImageToDataUri } from '@/lib/server/safe-image-fetch';
@@ -87,23 +87,32 @@ Inspect the full-resolution raw image(s) carefully and return a realistic potent
       promptParts.push({ media: { url: backDataUri } });
     }
 
-    const response = await ai.generate({
-      model: AI_CONFIG.DEFAULT_VISION_MODEL,
-      prompt: promptParts,
-      output: { schema: AdminGradeResultSchema },
-    });
-    const output = response.output;
+    let capturedUsage: any = null;
+    const { output } = await runPromptWithFallback<null, AdminGradeResult>(
+      async (_i, o) => {
+        const res = await ai.generate({
+          model: o?.model,
+          prompt: promptParts,
+          output: { schema: AdminGradeResultSchema },
+        });
+        capturedUsage = res.usage ?? null;
+        return res as any;
+      },
+      null,
+      { label: 'admin-card-grade-review', timeoutMs: 30_000, budgetMs: 75_000, passes: 2 }
+    );
 
     if (!output) {
       return { success: false, error: 'AI model returned an empty response.' };
     }
 
-    const usage = response.usage;
-    const tokenUsage = usage
+    const tokenUsage = capturedUsage
       ? {
-          inputTokens: usage.inputTokens ?? 0,
-          outputTokens: usage.outputTokens ?? 0,
-          totalTokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+          inputTokens: capturedUsage.inputTokens ?? 0,
+          outputTokens: capturedUsage.outputTokens ?? 0,
+          totalTokens:
+            capturedUsage.totalTokens ??
+            (capturedUsage.inputTokens ?? 0) + (capturedUsage.outputTokens ?? 0),
         }
       : undefined;
 

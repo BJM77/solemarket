@@ -58,7 +58,7 @@ export async function placeBidAction(
             const product = productSnap.data() as Product;
             if (who.uid || who.mobile) assertNotBlocked(await readBlocks(who, [String(product.sellerId)], transaction), who, [String(product.sellerId)]);
 
-            if (!product.isReverseBidding && !product.isNegotiable) {
+            if (!product.isReverseBidding && product.isNegotiable === false) {
                 throw new Error('This product does not accept bids or offers');
             }
 
@@ -73,7 +73,7 @@ export async function placeBidAction(
             const currentBids = product.bids || [];
 
             if (product.floorPrice && amount < product.floorPrice) {
-                throw new Error(`This offer is below the seller's minimum of $${product.floorPrice.toLocaleString()}.`);
+                throw new Error("This offer is below the seller's minimum acceptable offer.");
             }
 
             // Identify previous highest bidder for notification

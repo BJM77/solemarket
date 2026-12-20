@@ -2,6 +2,7 @@
 import WatchPriceButton from '@/components/wants/WatchPriceButton';
 import { AdminCardGradeModal } from '@/components/admin/AdminCardGradeModal';
 import { AdminShoeCheckModal } from '@/components/admin/AdminShoeCheckModal';
+import { TransferListingsModal } from '@/components/admin/TransferListingsModal';
 import { ListingSequenceNav } from './ListingSequenceNav';
 import { usePublicSeller } from '@/hooks/use-public-seller';
 import { isPokemonListing } from '@/lib/pokemon-listings';
@@ -16,7 +17,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useMobileNav } from '@/context/MobileNavContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Pencil, Facebook, Sparkles } from 'lucide-react';
+import { Pencil, Facebook, Sparkles, ArrowRightLeft, Lock } from 'lucide-react';
 import { deleteListing } from '@/app/actions/seller/seller-actions';
 import { useUserPermissions } from '@/hooks/use-user-permissions';
 import Image from 'next/image';
@@ -119,6 +120,7 @@ import { isBundleTier } from '@/lib/tier-bundles';
 const FacebookExportDialog = dynamic(() => import('@/components/products/FacebookExportDialog').then((m) => m.FacebookExportDialog), { ssr: false });
 const ConditionGuide = dynamic(() => import('./ConditionGuide').then((m) => m.ConditionGuide));
 const OfferModal = dynamic(() => import('@/components/products/OfferModal').then((m) => m.OfferModal));
+const InlineListingEditor = dynamic(() => import('@/components/products/InlineListingEditor').then((m) => m.InlineListingEditor), { ssr: false });
 const GuestMessageDialog = dynamic(() => import('@/components/product/GuestMessageDialog').then((m) => m.GuestMessageDialog));
 const BiddingInterface = dynamic(() => import('@/components/products/BiddingInterface').then((m) => m.BiddingInterface));
 const ProductBundleOffers = dynamic(() => import('@/components/bundles/ProductBundleOffers').then((m) => m.ProductBundleOffers));
@@ -156,6 +158,7 @@ export default function ProductDetailsModern({
     const { markAsViewed } = useViewedProducts();
 
     const [isDeleting, setIsDeleting] = useState(false);
+    const [isInlineEditing, setIsInlineEditing] = useState(false);
     const [isPhoneRevealed, setIsPhoneRevealed] = useState(false);
     // Released by the server only after a successful enquiry/hold (never on the public doc).
     const [heldContact, setHeldContact] = useState<{ phone: string; proofOfSaleUrl: string } | null>(null);
@@ -678,6 +681,7 @@ export default function ProductDetailsModern({
 
     const [isAdminCategoryOpen, setIsAdminCategoryOpen] = useState(false);
     const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
+    const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
     const [savedGradeCheck, setSavedGradeCheck] = useState<any>((product as any)?.adminGradeCheck ?? null);
     const [savedShoeCheck, setSavedShoeCheck] = useState<any>((product as any)?.adminShoeCheck ?? null);
     const [adminSelectedCategory, setAdminSelectedCategory] = useState(product?.category || initialProduct.category || 'Sneakers');
@@ -852,10 +856,17 @@ export default function ProductDetailsModern({
             <Button type="button" size="icon" variant="outline" className="h-8 w-8 rounded-full text-blue-600" title="Export to Facebook" aria-label="Export to Facebook" onClick={() => setIsFbExportOpen(true)} data-testid="admin-export-facebook">
                 <Facebook className="h-3.5 w-3.5" />
             </Button>
-            <Button asChild size="icon" variant="outline" className="h-8 w-8 rounded-full" title="Edit listing" aria-label="Edit listing">
-                <Link href={isCoinListing(product) ? `/coins/sell?edit=${productId}` : `/sell/create?edit=${productId}`} data-testid="admin-edit-listing">
-                    <Pencil className="h-3.5 w-3.5" />
-                </Link>
+            <Button
+                type="button"
+                size="icon"
+                variant={isInlineEditing ? 'default' : 'outline'}
+                className="h-8 w-8 rounded-full"
+                title="Quick edit on page"
+                aria-label="Edit listing on page"
+                onClick={() => setIsInlineEditing((prev) => !prev)}
+                data-testid="admin-edit-listing"
+            >
+                <Pencil className="h-3.5 w-3.5" />
             </Button>
             <AlertDialog>
                 <AlertDialogTrigger asChild>
@@ -1310,6 +1321,42 @@ export default function ProductDetailsModern({
                                 </div>
 
                                 <div className="space-y-4 lg:order-1 lg:mt-3">
+                                    {canManageListing && isInlineEditing && (
+                                        <InlineListingEditor
+                                            product={{ ...product, id: product.id || String(productId) }}
+                                            isAdmin={isSuperAdmin || hasAdminRole}
+                                            fullEditHref={isCoinListing(product) ? `/coins/sell?edit=${productId}` : `/sell/create?edit=${productId}`}
+                                            onClose={() => setIsInlineEditing(false)}
+                                            onSaved={() => {
+                                                router.refresh();
+                                            }}
+                                        />
+                                    )}
+                                    {canManageListing && !isInlineEditing && (
+                                        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs">
+                                            <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                                                <Lock className="h-3.5 w-3.5 text-primary shrink-0" />
+                                                {product.floorPrice ? (
+                                                    <span>
+                                                        Your Minimum Offer:{' '}
+                                                        <span className="font-black text-primary">${formatPrice(product.floorPrice)}</span>
+                                                        <span className="ml-1 text-[10px] font-normal text-muted-foreground">(private)</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-muted-foreground">No minimum offer set</span>
+                                                )}
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="h-7 px-2.5 text-[11px] font-bold"
+                                                onClick={() => setIsInlineEditing(true)}
+                                            >
+                                                Quick Edit
+                                            </Button>
+                                        </div>
+                                    )}
                                     {/* Stock Status */}
                                     {(!product.quantity || product.quantity === 0) && (
                                         <div className="mb-4 flex items-center gap-3 border border-destructive/20 bg-destructive/5 text-destructive p-4 rounded-lg">
@@ -1438,7 +1485,7 @@ export default function ProductDetailsModern({
                                                         )}
 
 
-                                                        {(product.isNegotiable || product.isUntimed) && (
+                                                        {product.isNegotiable !== false && !product.externalUrl && (
                                                             <OfferModal
                                                                 product={product}
                                                                 user={user}
@@ -1542,6 +1589,23 @@ export default function ProductDetailsModern({
                                                 <Sparkles className="h-4 w-4" />
                                                 {isShoeListing ? 'Shoe Check (0–10)' : 'Grade Check (0–10)'}
                                             </Button>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => setIsTransferModalOpen(true)}
+                                                className="h-9 px-3 rounded-xl font-bold gap-1.5"
+                                            >
+                                                <ArrowRightLeft className="h-4 w-4" />
+                                                Transfer
+                                            </Button>
+                                            <TransferListingsModal
+                                                open={isTransferModalOpen}
+                                                onClose={() => setIsTransferModalOpen(false)}
+                                                productIds={[product.id]}
+                                                label={product.title}
+                                                onTransferred={() => router.refresh()}
+                                            />
                                             {!isShoeListing && savedGradeCheck && (
                                                 <button
                                                     type="button"

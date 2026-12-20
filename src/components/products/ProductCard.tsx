@@ -59,7 +59,7 @@ import { isCardCategory } from '@/lib/constants/marketplace';
 import { shortListingTitle, formatShoeSizeBadge } from '@/lib/utils/short-listing-title';
 import { isCoinListing } from '@/lib/coin-listings';
 import { coinTileBadge, coinTileTitle } from '@/lib/coins/display';
-import { formatBundleTierBadge } from '@/lib/tier-bundles';
+import { formatBundleTierBadge, isBundleTier, TIER_TOOLTIP } from '@/lib/tier-bundles';
 import { MultiDealSelectionModal } from '@/components/products/MultiDealSelectionModal';
 import { useListingOwnerActions, ListingOwnerEditButton, ListingOwnerDeleteButton, ListingOwnerDeleteDialog } from '@/components/products/ListingOwnerActions';
 import { getSellerMultibuyEligibleItems } from '@/app/actions/marketplace/multibuy-items';
@@ -125,11 +125,14 @@ export default function ProductCard({
     setMounted(true);
   }, []);
 
-  // Long mouse-over (850ms) 2x floating image preview on desktop with preload spinner
+  // Long mouse-over (850ms) 2x floating image preview on desktop with cursor-side spinner
   const [hoverPreviewPos, setHoverPreviewPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [hoverCursorPos, setHoverCursorPos] = useState<{ x: number; y: number } | null>(null);
   const [hoverImgLoaded, setHoverImgLoaded] = useState(false);
   const hoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverPreloadRef = useRef<HTMLImageElement | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const clearHoverTimers = () => {
     if (hoverOpenTimerRef.current) {
@@ -140,16 +143,30 @@ export default function ProductCard({
       clearTimeout(hoverCloseTimerRef.current);
       hoverCloseTimerRef.current = null;
     }
+    if (hoverPreloadRef.current) {
+      hoverPreloadRef.current.onload = null;
+      hoverPreloadRef.current.onerror = null;
+      hoverPreloadRef.current = null;
+    }
   };
 
   useEffect(() => {
     return () => clearHoverTimers();
   }, []);
 
+  const handleImageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    if (hoverCursorPos && !hoverImgLoaded) {
+      setHoverCursorPos({ x: e.clientX, y: e.clientY });
+    }
+  };
+
   const handleImageMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
     if (typeof window === 'undefined' || window.innerWidth < 768) return;
-    if (!product.imageUrls?.[0]) return;
+    const url = product.imageUrls?.[0];
+    if (!url) return;
     clearHoverTimers();
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
     const rect = e.currentTarget.getBoundingClientRect();
     hoverOpenTimerRef.current = setTimeout(() => {
       const maxH = window.innerHeight - 96;
@@ -158,21 +175,42 @@ export default function ProductCard({
       const estH = Math.round(boxW * (7 / 5)) + 48;
       const left = Math.max(16, Math.min(window.innerWidth - boxW - 16, rect.left + rect.width / 2 - boxW / 2));
       const top = Math.max(16, Math.min(window.innerHeight - estH - 16, rect.top + rect.height / 2 - estH / 2));
+
       setHoverImgLoaded(false);
-      setHoverPreviewPos({ left, top, width: boxW });
+      setHoverPreviewPos(null);
+      setHoverCursorPos({ x: lastPointerRef.current.x, y: lastPointerRef.current.y });
+
+      const preloader = new window.Image();
+      hoverPreloadRef.current = preloader;
+      preloader.onload = () => {
+        if (hoverPreloadRef.current !== preloader) return;
+        setHoverCursorPos(null);
+        setHoverImgLoaded(true);
+        setHoverPreviewPos({ left, top, width: boxW });
+      };
+      preloader.onerror = () => {
+        if (hoverPreloadRef.current !== preloader) return;
+        setHoverCursorPos(null);
+        setHoverPreviewPos(null);
+      };
+      preloader.src = url;
+      if (preloader.complete && preloader.naturalWidth > 0) {
+        setHoverCursorPos(null);
+        setHoverImgLoaded(true);
+        setHoverPreviewPos({ left, top, width: boxW });
+      }
     }, 850);
   };
 
   const handleImagePointerDown = () => {
     clearHoverTimers();
+    setHoverCursorPos(null);
     setHoverPreviewPos(null);
   };
 
   const handleImageMouseLeave = () => {
-    if (hoverOpenTimerRef.current) {
-      clearTimeout(hoverOpenTimerRef.current);
-      hoverOpenTimerRef.current = null;
-    }
+    clearHoverTimers();
+    setHoverCursorPos(null);
     hoverCloseTimerRef.current = setTimeout(() => {
       setHoverPreviewPos(null);
     }, 80);
@@ -366,7 +404,7 @@ export default function ProductCard({
               e.stopPropagation();
               onOpenPriceAssistant(product);
             }}
-            title="Price Assistant"
+            title="Open eBay Sold Items"
           >
             <TrendingUp className="h-3.5 w-3.5" />
           </Button>
@@ -1084,42 +1122,35 @@ export default function ProductCard({
   // Grid View (default) - new style
   return (
     <>
-    {mounted && hoverPreviewPos && product.imageUrls?.[0] && createPortal(
+    {mounted && hoverCursorPos && !hoverImgLoaded && createPortal(
+      <div
+        style={{ left: hoverCursorPos.x + 14, top: hoverCursorPos.y + 14 }}
+        className="fixed z-50 pointer-events-none"
+      >
+        <Loader2 className="h-5 w-5 animate-spin text-primary drop-shadow-md" />
+      </div>,
+      document.body
+    )}
+    {mounted && hoverPreviewPos && hoverImgLoaded && product.imageUrls?.[0] && createPortal(
       <Link
         href={getProductUrl(product)}
         onClick={() => setHoverPreviewPos(null)}
         onMouseEnter={handlePreviewBoxEnter}
         onMouseLeave={handlePreviewBoxLeave}
         style={{ left: hoverPreviewPos.left, top: hoverPreviewPos.top, width: hoverPreviewPos.width }}
-        className={cn(
-          "fixed z-50 block cursor-pointer",
-          hoverImgLoaded
-            ? "rounded-2xl border border-border bg-background/98 backdrop-blur-md shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 hover:border-primary/50"
-            : "pointer-events-none flex items-center justify-center aspect-[5/7]"
-        )}
+        className="fixed z-50 block rounded-2xl border border-border bg-background/98 backdrop-blur-md shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 cursor-pointer hover:border-primary/50"
       >
-        {!hoverImgLoaded && (
-          <Loader2 className="h-9 w-9 animate-spin text-primary drop-shadow-md" />
-        )}
-        <div
-          className={cn(
-            "relative w-full aspect-[5/7] rounded-xl bg-white dark:bg-neutral-900 overflow-hidden",
-            hoverImgLoaded ? "block" : "sr-only"
-          )}
-        >
+        <div className="relative w-full aspect-[5/7] rounded-xl bg-white dark:bg-neutral-900 overflow-hidden">
           <img
             src={product.imageUrls[0]}
             alt={product.title}
-            onLoad={() => setHoverImgLoaded(true)}
             className="w-full h-full object-contain"
           />
         </div>
-        {hoverImgLoaded && (
-          <div className="pt-2 px-1 flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
-            <span className="font-black text-primary shrink-0">${Number(product.price || 0).toFixed(2)}</span>
-          </div>
-        )}
+        <div className="pt-2 px-1 flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
+          <span className="font-black text-primary shrink-0">${Number(product.price || 0).toFixed(2)}</span>
+        </div>
       </Link>,
       document.body
     )}
@@ -1134,6 +1165,7 @@ export default function ProductCard({
       <div
         className={cn("bg-white dark:bg-neutral-900 relative overflow-hidden shrink-0 w-full aspect-[5/7]")}
         onMouseEnter={handleImageMouseEnter}
+        onMouseMove={handleImageMouseMove}
         onMouseLeave={handleImageMouseLeave}
         onPointerDown={handleImagePointerDown}
       >
@@ -1144,20 +1176,49 @@ export default function ProductCard({
           </div>
         )}
 
-        {/* Top-Left Overlay: Title (Line 1) + Year underneath (Line 2) with subtle dark ghosting */}
+        {/* Top-Left Overlay: Title (Line 1) + Year & Tier underneath (Line 2) with subtle dark ghosting */}
         {(() => {
           const yearMatch = tileTitle.match(/^((?:19|20)\d{2}(?:-\d{2,4})?)\s+(.+)$/);
           const yearLine = yearMatch ? yearMatch[1] : (product.year ? String(product.year) : null);
           const nameLine = yearMatch ? yearMatch[2] : tileTitle;
+          const rawTier = typeof product.multiCardTier === 'string' ? product.multiCardTier.toLowerCase() : '';
+          const tierLabel =
+            rawTier === 'gold' ? 'Gold' : rawTier === 'silver' ? 'Silver' : rawTier === 'bronze' ? 'Bronze' : null;
+          const tierColor =
+            rawTier === 'gold'
+              ? 'text-yellow-300'
+              : rawTier === 'silver'
+                ? 'text-slate-200'
+                : rawTier === 'bronze'
+                  ? 'text-orange-300'
+                  : '';
+          const tierKey = isBundleTier(rawTier) ? rawTier : null;
           return (
             <div className="absolute top-2 left-2 right-16 z-20 pointer-events-none">
               <div className="inline-block max-w-full rounded-lg bg-black/55 backdrop-blur-sm px-2 py-1 text-white shadow-sm">
                 <h3 className="text-[11px] sm:text-xs font-bold leading-tight truncate" title={product.title}>
                   {nameLine}
                 </h3>
-                {yearLine && (
-                  <div className="text-[9px] sm:text-[10px] font-medium text-white/80 leading-tight truncate">
-                    {yearLine}
+                {(yearLine || tierLabel) && (
+                  <div className="text-[9px] sm:text-[10px] font-medium text-white/80 leading-tight truncate flex items-center gap-1">
+                    {yearLine && <span>{yearLine}</span>}
+                    {yearLine && tierLabel && <span className="opacity-60">-</span>}
+                    {tierLabel && tierKey ? (
+                      <Link
+                        href={`/cards?tier=${tierKey}&group=cards`}
+                        onClick={(e) => e.stopPropagation()}
+                        title={TIER_TOOLTIP[tierKey]}
+                        aria-label={`View ${tierLabel} listings`}
+                        className={cn(
+                          "font-bold pointer-events-auto hover:underline underline-offset-2",
+                          tierColor
+                        )}
+                      >
+                        {tierLabel}
+                      </Link>
+                    ) : tierLabel ? (
+                      <span className={cn("font-bold", tierColor)}>{tierLabel}</span>
+                    ) : null}
                   </div>
                 )}
               </div>

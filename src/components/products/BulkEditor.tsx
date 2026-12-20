@@ -18,7 +18,8 @@ import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
-import { Loader2 } from 'lucide-react';
+import { ArrowRightLeft, Loader2 } from 'lucide-react';
+import { TransferListingsModal } from '@/components/admin/TransferListingsModal';
 import {
     Select,
     SelectContent,
@@ -58,6 +59,7 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
     const { firestore } = useFirebase();
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
+    const [showTransferModal, setShowTransferModal] = useState(false);
     const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
     const [isUpdating, setIsUpdating] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -290,8 +292,33 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
                         {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Delete Selected
                     </Button>
+                    {isAdmin && (
+                        <Button
+                            type="button"
+                            onClick={() => setShowTransferModal(true)}
+                            disabled={isUpdating || isDeleting || selectedProductIds.size === 0}
+                            variant="outline"
+                            className="mb-0.5 gap-1.5"
+                        >
+                            <ArrowRightLeft className="h-4 w-4" />
+                            Transfer ({selectedProductIds.size})
+                        </Button>
+                    )}
                 </div>
             </div>
+            {isAdmin && (
+                <TransferListingsModal
+                    open={showTransferModal}
+                    onClose={() => setShowTransferModal(false)}
+                    productIds={Array.from(selectedProductIds)}
+                    label={`${selectedProductIds.size} selected listing${selectedProductIds.size === 1 ? '' : 's'}`}
+                    onTransferred={async () => {
+                        const fetchedProducts = await getProductsForBulkEdit((await getIdTokenLazy()) || '', sellerId);
+                        setProducts(fetchedProducts as Product[]);
+                        setSelectedProductIds(new Set());
+                    }}
+                />
+            )}
 
             <div className="border rounded-lg overflow-hidden">
                 <Table>

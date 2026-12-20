@@ -37,11 +37,10 @@ function CategoryPillsInner({ className, availability }: CategoryPillsProps) {
     const isCardsContext = !isPokemonContext && (pathname?.includes('/cards') || currentCategory === 'Collector Cards' || currentCategory === 'Trading Cards');
     const isShoesContext = pathname?.includes('/shoes') || currentCategory === 'Sneakers';
 
-    // 1. Global Pills (Always first)
+    // 1. Global Pills (omit All — Browse All lives in "The Lineup"; hide cross-category pill on dedicated pages)
     const globalPills: Pill[] = [
-        { name: 'All', href: '/browse' },
-        { name: 'Shoes', href: '/shoes' },
-        { name: 'Cards', href: '/cards' },
+        ...(!isCardsContext ? [{ name: 'Shoes', href: '/shoes' }] : []),
+        ...(!isShoesContext ? [{ name: 'Cards', href: '/cards' }] : []),
     ];
 
     // 2. Contextual Pills (Relevant to the page)

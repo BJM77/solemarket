@@ -83,7 +83,7 @@ export default async function HomePage() {
   return (
     <main>
       <TopBannerAd />
-      <HeroModern listingCount={listingCount} />
+      <HeroModern />
       <Suspense fallback={<TrendingSkeleton />}>
         <CardsSection />
       </Suspense>
@@ -91,6 +91,28 @@ export default async function HomePage() {
       <Suspense fallback={<TrendingSkeleton />}>
         <ShoesSection />
       </Suspense>
+      <section className="py-6 md:py-10 bg-background">
+        <div className="container mx-auto px-4 md:px-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto pt-6 md:pt-8 border-t border-slate-200 dark:border-white/10">
+            <div className="text-center">
+              <div className="text-xl md:text-3xl font-black text-slate-900 dark:text-white mb-0.5 md:mb-1">Local</div>
+              <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Verified Auth</div>
+            </div>
+            <div className="text-center">
+              <div className="text-xl md:text-3xl font-black text-slate-900 dark:text-white mb-0.5 md:mb-1">Community</div>
+              <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Peer-to-Peer</div>
+            </div>
+            <div className="text-center">
+              <div className="text-xl md:text-3xl font-black text-primary mb-0.5 md:mb-1">{listingCount.toLocaleString('en-AU')}</div>
+              <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Active Listings</div>
+            </div>
+            <div className="text-center">
+              <div className="text-xl md:text-3xl font-black text-slate-900 dark:text-white mb-0.5 md:mb-1">0%</div>
+              <div className="text-[11px] md:text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest">Selling Fees</div>
+            </div>
+          </div>
+        </div>
+      </section>
       <MarketPulseTeaser />
       <BrandLogos />
       <CategoryGrid />

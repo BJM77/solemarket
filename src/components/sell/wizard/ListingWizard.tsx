@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { handleStaleDeploy } from '@/lib/stale-deploy';
 import { useUser } from '@/firebase';
+import { useUserPermissions } from '@/hooks/use-user-permissions';
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
 import { uploadImages } from '@/lib/firebase/storage';
 import { createProductAction } from '@/app/actions/marketplace/products';
@@ -48,6 +49,8 @@ const STEP_TITLES: Record<StepId, string> = {
  */
 export default function ListingWizard() {
   const { user, isUserLoading } = useUser();
+  const { isAdmin, isSuperAdmin } = useUserPermissions();
+  const canManagePackages = isAdmin || isSuperAdmin;
   const router = useRouter();
   const { toast } = useToast();
   const [draft, setDraft] = useState<WizardDraft>(EMPTY_DRAFT);
@@ -351,18 +354,19 @@ export default function ListingWizard() {
       )}
 
       {step === 'multibuy' && (
-        <div className="space-y-5">
-          <BundleTierPicker category={draft.category} value={draft.multiCardTier} onChange={(v) => update({ multiCardTier: v })} />
-          <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border p-4">
-            <span>
-              <span className="block font-semibold">Multi-buy discount</span>
-              <span className="text-xs text-muted-foreground">Buyers save a % when they buy several of your items in this category.</span>
-            </span>
-            <Switch
-              checked={!!draft.multibuyEnabled}
-              aria-label="Multi-buy discount"
-              onCheckedChange={(v) => update({
-                multibuyEnabled: v,
+        canManagePackages ? (
+          <div className="space-y-5">
+            <BundleTierPicker category={draft.category} value={draft.multiCardTier} onChange={(v) => update({ multiCardTier: v })} />
+            <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border p-4">
+              <span>
+                <span className="block font-semibold">Multi-buy discount</span>
+                <span className="text-xs text-muted-foreground">Buyers save a % when they buy several of your items in this category.</span>
+              </span>
+              <Switch
+                checked={!!draft.multibuyEnabled}
+                aria-label="Multi-buy discount"
+                onCheckedChange={(v) => update({
+                  multibuyEnabled: v,
                 multibuyTiers: v && !(draft.multibuyTiers || []).length ? [{ minQuantity: 2, discountPercent: 5 }, { minQuantity: 5, discountPercent: 10 }] : draft.multibuyTiers,
               })}
             />
@@ -417,6 +421,11 @@ export default function ListingWizard() {
             )}
           </div>
         </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-muted/40 p-5 text-sm text-muted-foreground">
+            Package tiers and multi-buy deals are currently available to Benched admins only. Click <strong>Next</strong> to review and publish your listing.
+          </div>
+        )
       )}
 
       {step === 'review' && draft.category && (

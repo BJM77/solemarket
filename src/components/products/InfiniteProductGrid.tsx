@@ -43,7 +43,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { getIdTokenLazy as getCurrentUserIdToken } from '@/lib/firebase/lazy';
 import { cn } from "@/lib/utils/ui";
-const PriceAssistantModal = dynamic(() => import('@/components/admin/PriceAssistantModal'), { ssr: false });
+import { buildEbaySoldUrl } from '@/lib/ebay-url';
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CategoryPills } from './CategoryPills';
 import { CoinCategoryPills } from '@/components/coins/CoinCategoryPills';
@@ -225,8 +225,7 @@ function InfiniteProductGridInner({
   };
 
   // Price Assistant State
-  const [assistantProduct, setAssistantProduct] = useState<{ id: string, title: string, price: number } | null>(null);
-  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
   // Use a ref for the observer to avoid recreating it
@@ -410,12 +409,8 @@ function InfiniteProductGridInner({
   };
 
   const openPriceAssistant = useCallback((product: Product) => {
-    setAssistantProduct({
-      id: product.id,
-      title: product.title,
-      price: product.price
-    });
-    setIsAssistantOpen(true);
+    const url = buildEbaySoldUrl(product);
+    window.open(url, '_blank', 'noopener,noreferrer');
   }, []);
 
   const itemLabel = useMemo(() => {
@@ -589,7 +584,28 @@ function InfiniteProductGridInner({
             {intro && <p className="mt-3 max-w-2xl text-sm text-muted-foreground" data-testid="category-intro">{intro}</p>}
           </div>
         )}
-        <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end flex-wrap">
+        <div className="flex flex-col items-end gap-2 w-full sm:w-auto">
+          {!isCoinsStorefront && (() => {
+            const effectiveCategory = currentSearchParams.category || initialFilterState.category;
+            const isCardsPage = pathname?.includes('/cards') || effectiveCategory === 'Collector Cards' || effectiveCategory === 'Trading Cards';
+            const isShoesPage = pathname?.includes('/shoes') || effectiveCategory === 'Sneakers';
+            if (isCardsPage) {
+              return (
+                <Button asChild variant="outline" size="sm" className="h-8 text-xs font-bold uppercase tracking-wider">
+                  <Link href="/shoes">Shop Shoes</Link>
+                </Button>
+              );
+            }
+            if (isShoesPage) {
+              return (
+                <Button asChild variant="outline" size="sm" className="h-8 text-xs font-bold uppercase tracking-wider">
+                  <Link href="/cards">Shop Cards</Link>
+                </Button>
+              );
+            }
+            return null;
+          })()}
+          <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end flex-wrap">
           {!isAdmin && <SaveSearchButton params={currentSearchParams} />}
           {isClient && typeof Select !== 'undefined' && (
             <Select value={sortOrder} onValueChange={(v) => handleFilterChange('sort', v)}>
@@ -698,6 +714,7 @@ function InfiniteProductGridInner({
                 </div>
               </>
             )}
+          </div>
           </div>
         </div>
       </header>
@@ -840,14 +857,6 @@ function InfiniteProductGridInner({
         </div>
       )}
 
-      {/* Price Assistant Modal */}
-      {assistantProduct && (
-        <PriceAssistantModal
-          isOpen={isAssistantOpen}
-          onClose={() => setIsAssistantOpen(false)}
-          product={assistantProduct}
-        />
-      )}
     </div>
   );
 }

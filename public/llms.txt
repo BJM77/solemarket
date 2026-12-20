@@ -14,7 +14,7 @@ Benched (https://benched.au) is an Australian peer-to-peer marketplace based in 
 ## Selling
 - Free to list with zero seller fees; sellers are paid directly by the buyer (PayID or cash).
 - Photo-based AI listing tools fill in card and sneaker details automatically; bulk tools help collectors and shops list large stacks quickly.
-- Bronze and Silver bundle tiers let sellers offer multi-buy deals on basketball cards.
+- Bronze, Silver, and Gold bundle tiers let sellers offer multi-buy deals on basketball cards.
 
 ## Key pages
 - Browse everything: https://benched.au/browse
@@ -30,6 +30,7 @@ Benched (https://benched.au) is an Australian peer-to-peer marketplace based in 
 - Safety tips: https://benched.au/safety-tips
 - Prohibited items: https://benched.au/prohibited-items
 - Terms: https://benched.au/terms
+- Returns policy: https://benched.au/returns
 - Privacy: https://benched.au/privacy
 
 ## For crawlers and answer engines
