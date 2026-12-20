@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils/ui";;
 import { Badge } from '../ui/badge';
 import { SuperSellerBadge, isSuperSeller } from '@/components/products/SuperSellerBadge';
 import { AdminCardGradeModal } from '@/components/admin/AdminCardGradeModal';
+import { AdminShoeCheckModal } from '@/components/admin/AdminShoeCheckModal';
 import { cartHoldId, isOnCheckoutHold, isReservedForBuyer } from '@/lib/checkout/holds';
 import { Button } from '../ui/button';
 import { ShoppingCart, Eye, Trash2, Loader2, Clock, Users, Edit, MoreHorizontal, ShieldCheck, RefreshCw, Maximize2, Shield, TrendingUp, Coins, Package, Search, ExternalLink, Sparkles, BadgeCheck, Tag, Heart } from 'lucide-react';
@@ -1281,7 +1282,7 @@ export default function ProductCard({
                           setIsGradeModalOpen(true);
                         }}
                       >
-                        <Sparkles className="mr-2 h-4 w-4 text-primary" /> Grade Check (0–10)
+                        <Sparkles className="mr-2 h-4 w-4 text-primary" /> {/shoe|sneaker|footwear|kick/i.test(`${product.category || ''} ${product.subCategory || ''}`) ? 'Shoe Check (0–10)' : 'Grade Check (0–10)'}
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
                         <a
@@ -1387,15 +1388,27 @@ export default function ProductCard({
         title={product.title}
       />
       {isSuperAdmin && product.imageUrls?.[0] && (
-        <AdminCardGradeModal
-          open={isGradeModalOpen}
-          onClose={() => setIsGradeModalOpen(false)}
-          productId={product.id}
-          title={product.title}
-          frontImageUrl={product.imageUrls[0]}
-          backImageUrl={product.imageUrls[1] ?? null}
-          initialResult={(product as any).adminGradeCheck ?? null}
-        />
+        /shoe|sneaker|footwear|kick/i.test(`${product.category || ''} ${product.subCategory || ''}`) ? (
+          <AdminShoeCheckModal
+            open={isGradeModalOpen}
+            onClose={() => setIsGradeModalOpen(false)}
+            productId={product.id}
+            title={product.title}
+            brand={product.brand}
+            imageUrls={product.imageUrls}
+            initialResult={(product as any).adminShoeCheck ?? null}
+          />
+        ) : (
+          <AdminCardGradeModal
+            open={isGradeModalOpen}
+            onClose={() => setIsGradeModalOpen(false)}
+            productId={product.id}
+            title={product.title}
+            frontImageUrl={product.imageUrls[0]}
+            backImageUrl={product.imageUrls[1] ?? null}
+            initialResult={(product as any).adminGradeCheck ?? null}
+          />
+        )
       )}
       {/* Mounted on first open only: the modal reads the cart, and every card subscribing to
           the cart re-rendered the homepage rails mid-hydration when a saved cart was restored. */}

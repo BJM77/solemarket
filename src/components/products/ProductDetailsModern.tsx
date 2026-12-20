@@ -1,6 +1,7 @@
 'use client';
 import WatchPriceButton from '@/components/wants/WatchPriceButton';
 import { AdminCardGradeModal } from '@/components/admin/AdminCardGradeModal';
+import { AdminShoeCheckModal } from '@/components/admin/AdminShoeCheckModal';
 import { ListingSequenceNav } from './ListingSequenceNav';
 import { usePublicSeller } from '@/hooks/use-public-seller';
 import { isPokemonListing } from '@/lib/pokemon-listings';
@@ -678,6 +679,7 @@ export default function ProductDetailsModern({
     const [isAdminCategoryOpen, setIsAdminCategoryOpen] = useState(false);
     const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
     const [savedGradeCheck, setSavedGradeCheck] = useState<any>((product as any)?.adminGradeCheck ?? null);
+    const [savedShoeCheck, setSavedShoeCheck] = useState<any>((product as any)?.adminShoeCheck ?? null);
     const [adminSelectedCategory, setAdminSelectedCategory] = useState(product?.category || initialProduct.category || 'Sneakers');
     const [adminSelectedSubCategory, setAdminSelectedSubCategory] = useState(product?.subCategory || initialProduct.subCategory || '');
     const [isSavingCategory, setIsSavingCategory] = useState(false);
@@ -1538,9 +1540,9 @@ export default function ProductDetailsModern({
                                                 className="h-9 px-3 rounded-xl border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 font-bold gap-1.5"
                                             >
                                                 <Sparkles className="h-4 w-4" />
-                                                Grade Check (0–10)
+                                                {isShoeListing ? 'Shoe Check (0–10)' : 'Grade Check (0–10)'}
                                             </Button>
-                                            {savedGradeCheck && (
+                                            {!isShoeListing && savedGradeCheck && (
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsGradeModalOpen(true)}
@@ -1551,17 +1553,49 @@ export default function ProductDetailsModern({
                                                     <span className="font-semibold opacity-80">· {savedGradeCheck.gradeLabel}</span>
                                                 </button>
                                             )}
+                                            {isShoeListing && savedShoeCheck && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsGradeModalOpen(true)}
+                                                    title="View saved AI Shoe Check report"
+                                                    className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-black transition-colors ${
+                                                        savedShoeCheck.authenticityRisk === 'high'
+                                                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                                                            : savedShoeCheck.authenticityRisk === 'medium'
+                                                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                                                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                                    }`}
+                                                >
+                                                    <span>{savedShoeCheck.conditionScore}/10</span>
+                                                    <span className="font-semibold opacity-80">
+                                                        · {savedShoeCheck.authenticityRisk === 'high' ? 'High Risk' : savedShoeCheck.authenticityRisk === 'medium' ? 'Inspect' : 'Low Risk'}
+                                                    </span>
+                                                </button>
+                                            )}
                                             {product.imageUrls?.[0] && (
-                                                <AdminCardGradeModal
-                                                    open={isGradeModalOpen}
-                                                    onClose={() => setIsGradeModalOpen(false)}
-                                                    productId={product.id}
-                                                    title={product.title}
-                                                    frontImageUrl={product.imageUrls[0]}
-                                                    backImageUrl={product.imageUrls[1] ?? null}
-                                                    initialResult={savedGradeCheck}
-                                                    onSaved={(res) => setSavedGradeCheck(res)}
-                                                />
+                                                isShoeListing ? (
+                                                    <AdminShoeCheckModal
+                                                        open={isGradeModalOpen}
+                                                        onClose={() => setIsGradeModalOpen(false)}
+                                                        productId={product.id}
+                                                        title={product.title}
+                                                        brand={product.brand}
+                                                        imageUrls={product.imageUrls}
+                                                        initialResult={savedShoeCheck}
+                                                        onSaved={(res) => setSavedShoeCheck(res)}
+                                                    />
+                                                ) : (
+                                                    <AdminCardGradeModal
+                                                        open={isGradeModalOpen}
+                                                        onClose={() => setIsGradeModalOpen(false)}
+                                                        productId={product.id}
+                                                        title={product.title}
+                                                        frontImageUrl={product.imageUrls[0]}
+                                                        backImageUrl={product.imageUrls[1] ?? null}
+                                                        initialResult={savedGradeCheck}
+                                                        onSaved={(res) => setSavedGradeCheck(res)}
+                                                    />
+                                                )
                                             )}
                                             <Dialog open={isAdminCategoryOpen} onOpenChange={setIsAdminCategoryOpen}>
                                                 <DialogContent className="sm:max-w-md bg-white dark:bg-slate-900 border-0 shadow-2xl rounded-3xl">
