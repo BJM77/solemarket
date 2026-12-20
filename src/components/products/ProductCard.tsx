@@ -125,8 +125,9 @@ export default function ProductCard({
     setMounted(true);
   }, []);
 
-  // Long mouse-over (450ms) 300px floating image preview on desktop
-  const [hoverPreviewPos, setHoverPreviewPos] = useState<{ left: number; top: number } | null>(null);
+  // Long mouse-over (850ms) 2x floating image preview on desktop with preload spinner
+  const [hoverPreviewPos, setHoverPreviewPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [hoverImgLoaded, setHoverImgLoaded] = useState(false);
   const hoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -151,11 +152,14 @@ export default function ProductCard({
     clearHoverTimers();
     const rect = e.currentTarget.getBoundingClientRect();
     hoverOpenTimerRef.current = setTimeout(() => {
-      const boxW = 300;
-      const estH = 440;
+      const maxH = window.innerHeight - 96;
+      const maxWFromH = Math.floor(maxH * (5 / 7));
+      const boxW = Math.max(260, Math.min(Math.round(rect.width * 2), maxWFromH, window.innerWidth - 32));
+      const estH = Math.round(boxW * (7 / 5)) + 48;
       const left = Math.max(16, Math.min(window.innerWidth - boxW - 16, rect.left + rect.width / 2 - boxW / 2));
-      const top = Math.max(16, Math.min(window.innerHeight - estH - 16, rect.top - 24));
-      setHoverPreviewPos({ left, top });
+      const top = Math.max(16, Math.min(window.innerHeight - estH - 16, rect.top + rect.height / 2 - estH / 2));
+      setHoverImgLoaded(false);
+      setHoverPreviewPos({ left, top, width: boxW });
     }, 850);
   };
 
@@ -1086,14 +1090,23 @@ export default function ProductCard({
         onClick={() => setHoverPreviewPos(null)}
         onMouseEnter={handlePreviewBoxEnter}
         onMouseLeave={handlePreviewBoxLeave}
-        style={{ left: hoverPreviewPos.left, top: hoverPreviewPos.top, width: 300 }}
+        style={{ left: hoverPreviewPos.left, top: hoverPreviewPos.top, width: hoverPreviewPos.width }}
         className="fixed z-50 block rounded-2xl border border-border bg-background/98 backdrop-blur-md shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150 cursor-pointer hover:border-primary/50"
       >
-        <img
-          src={product.imageUrls[0]}
-          alt={product.title}
-          className="w-full aspect-[5/7] object-contain rounded-xl bg-white dark:bg-neutral-900"
-        />
+        <div className="relative w-full aspect-[5/7] rounded-xl bg-white dark:bg-neutral-900 overflow-hidden flex items-center justify-center">
+          {!hoverImgLoaded && (
+            <Loader2 className="h-8 w-8 animate-spin text-primary absolute z-10" />
+          )}
+          <img
+            src={product.imageUrls[0]}
+            alt={product.title}
+            onLoad={() => setHoverImgLoaded(true)}
+            className={cn(
+              "w-full h-full object-contain transition-opacity duration-100",
+              hoverImgLoaded ? "opacity-100" : "opacity-0"
+            )}
+          />
+        </div>
         <div className="pt-2 px-1 flex items-center justify-between gap-2 text-xs">
           <span className="font-bold text-foreground line-clamp-1">{product.title}</span>
           <span className="font-black text-primary shrink-0">${Number(product.price || 0).toFixed(2)}</span>
