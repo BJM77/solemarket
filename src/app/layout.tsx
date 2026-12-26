@@ -12,6 +12,7 @@ import { brandConfig, SITE_NAME, SITE_URL } from '@/config/brand';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import { BottomNav } from '@/components/layout/BottomNav';
+import { BundleProgressBar } from '@/components/products/BundleProgressBar';
 import { LazyCartDrawer } from "@/components/cart/LazyCartDrawer";
 import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
 import { ExitTracker } from '@/components/analytics/ExitTracker';
@@ -168,6 +169,7 @@ export default async function RootLayout({
           </main>
           <MainSiteOnly>
             <Footer config={siteConfig.footer} />
+            <BundleProgressBar />
             <BottomNav />
           </MainSiteOnly>
           <LazyCartDrawer />

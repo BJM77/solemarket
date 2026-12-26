@@ -18,8 +18,17 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { signInWithEmail, signInWithGoogle } from "@/lib/firebase/auth";
+import { requestPasswordReset, signInWithEmail, signInWithGoogle } from "@/lib/firebase/auth";
 import { sanitizeRedirect } from "@/lib/auth/sanitize-redirect";
 import { Loader2 } from "lucide-react";
 
@@ -35,6 +44,10 @@ function SignInFormInner() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isResetOpen, setIsResetOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [isResetSending, setIsResetSending] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -49,6 +62,50 @@ function SignInFormInner() {
     },
     mode: "onChange",
   });
+
+  const openResetDialog = () => {
+    setResetEmail(form.getValues("email") || "");
+    setResetSent(false);
+    setIsResetOpen(true);
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = resetEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      toast({
+        title: "Invalid email",
+        description: "Please enter a valid email address.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsResetSending(true);
+    const { error } = await requestPasswordReset(trimmed);
+    setIsResetSending(false);
+
+    if (error && error.code !== 'auth/user-not-found') {
+      let msg = "Could not send password reset email. Please try again.";
+      if (error.code === 'auth/too-many-requests') {
+        msg = "Too many requests. Please wait a few minutes before trying again.";
+      } else if (error.code === 'auth/invalid-email') {
+        msg = "Please enter a valid email address.";
+      }
+      toast({
+        title: "Reset failed",
+        description: msg,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setResetSent(true);
+    toast({
+      title: "Check your inbox",
+      description: `If an account exists for ${trimmed}, we've sent a password reset link.`,
+    });
+  };
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
@@ -186,8 +243,13 @@ function SignInFormInner() {
           </div>
           <div className="flex items-center justify-between">
             <div />
-            <Button variant="link" asChild className="p-0 text-sm">
-              <Link href="#">Forgot password?</Link>
+            <Button
+              type="button"
+              variant="link"
+              className="p-0 text-sm"
+              onClick={openResetDialog}
+            >
+              Forgot password?
             </Button>
           </div>
           <div>
@@ -225,6 +287,53 @@ function SignInFormInner() {
           </Button>
         </form>
       </Form>
+
+      <Dialog open={isResetOpen} onOpenChange={setIsResetOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset your password</DialogTitle>
+            <DialogDescription>
+              Enter your account email address and we&apos;ll send you a link to reset your password.
+            </DialogDescription>
+          </DialogHeader>
+          {resetSent ? (
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">
+                If an account exists for <span className="font-semibold text-foreground">{resetEmail.trim()}</span>, a password reset link has been sent. Check your spam or junk folder if it doesn&apos;t arrive within a minute.
+              </p>
+              <DialogFooter>
+                <Button type="button" onClick={() => setIsResetOpen(false)}>
+                  Back to Sign In
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <form onSubmit={handlePasswordReset} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="reset-email">Email address</Label>
+                <Input
+                  id="reset-email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                />
+              </div>
+              <DialogFooter className="gap-2">
+                <Button type="button" variant="outline" onClick={() => setIsResetOpen(false)} disabled={isResetSending}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isResetSending}>
+                  {isResetSending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Send Reset Link
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

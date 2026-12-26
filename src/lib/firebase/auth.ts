@@ -11,6 +11,7 @@ import {
   signInWithPopup,
   browserPopupRedirectResolver,
   sendEmailVerification,
+  sendPasswordResetEmail,
 } from "firebase/auth";
 import { auth } from "./config";
 import { createUserProfile } from "./client-ops";
@@ -106,6 +107,15 @@ export async function signInWithEmail(email: string, password: string) {
     return { user: safeUser, error: null };
   } catch (error: any) {
     return { user: null, error: { code: error.code, message: error.message } };
+  }
+}
+
+export async function requestPasswordReset(email: string) {
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+    return { error: null };
+  } catch (error: any) {
+    return { error: { code: error.code, message: error.message } };
   }
 }
 

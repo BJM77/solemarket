@@ -2,6 +2,8 @@
 'use client';
 
 import { detectOffPlatform, OFF_PLATFORM_WARNING } from '@/lib/messaging/off-platform';
+import { BUYER_QUICK_REPLIES, type ChatDealState, type DealStep } from '@/lib/messaging/deal-tracker';
+import { ChatDealTracker } from '@/components/messages/ChatDealTracker';
 import { useEffect, useState, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useUser } from '@/firebase';
@@ -59,6 +61,7 @@ type Conversation = {
     status: string;
     total: number;
   };
+  deal?: ChatDealState;
 };
 
 type Message = {
@@ -289,6 +292,24 @@ function ConversationView({ conversationId }: { conversationId: string }) {
         </div>
       )}
 
+      {conversation.deal && user?.uid && (
+        <ChatDealTracker
+          deal={conversation.deal}
+          currentUserId={user.uid}
+          onUpdateStep={async (nextStep: DealStep, trackingNumber?: string, carrier?: ChatDealState['carrier']) => {
+            const nextDeal: ChatDealState = {
+              ...conversation.deal!,
+              step: nextStep,
+              ...(trackingNumber ? { trackingNumber, carrier: carrier || conversation.deal?.carrier || 'auspost' } : {}),
+              updatedAt: new Date().toISOString(),
+            };
+            await updateDoc(doc(db, 'conversations', conversation.id), {
+              deal: nextDeal,
+            });
+          }}
+        />
+      )}
+
       {/* Messages */}
       <ScrollArea className="flex-1 p-4">
         <div className="space-y-4">
@@ -318,6 +339,20 @@ function ConversationView({ conversationId }: { conversationId: string }) {
 
       {/* Input */}
       <div className="p-4 border-t bg-background">
+        {messages.length === 0 && (
+          <div className="flex flex-wrap gap-1.5 mb-2.5">
+            {BUYER_QUICK_REPLIES.map((reply) => (
+              <button
+                key={reply}
+                type="button"
+                onClick={() => setNewMessage(reply)}
+                className="rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium hover:bg-muted hover:border-primary/40 transition-colors"
+              >
+                {reply}
+              </button>
+            ))}
+          </div>
+        )}
         <form onSubmit={handleSendMessage} className="flex gap-4">
           <Input
             value={newMessage}

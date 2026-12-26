@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -13,7 +13,7 @@ import { AdminCardGradeModal } from '@/components/admin/AdminCardGradeModal';
 import { AdminShoeCheckModal } from '@/components/admin/AdminShoeCheckModal';
 import { cartHoldId, isOnCheckoutHold, isReservedForBuyer } from '@/lib/checkout/holds';
 import { Button } from '../ui/button';
-import { ShoppingCart, Eye, Trash2, Loader2, Clock, Users, Edit, MoreHorizontal, ShieldCheck, RefreshCw, Maximize2, Shield, TrendingUp, Coins, Package, Search, ExternalLink, Sparkles, BadgeCheck, Tag, Heart } from 'lucide-react';
+import { ShoppingCart, Eye, Trash2, Loader2, Clock, Users, Edit, MoreHorizontal, ShieldCheck, RefreshCw, RotateCw, Maximize2, Shield, TrendingUp, Coins, Package, Search, ExternalLink, Sparkles, BadgeCheck, Tag, Heart } from 'lucide-react';
 import dynamic from 'next/dynamic';
 // Admin-only and on-demand dialogs are split out of the listing grid bundle.
 const EbaySearchModal = dynamic(() => import('@/components/admin/EbaySearchModal').then((m) => m.EbaySearchModal), { ssr: false });
@@ -105,6 +105,24 @@ export default function ProductCard({
   const { toast } = useToast();
   const { user } = useUser();
   const [isDeleting, setIsDeleting] = useState(false);
+  const isCardItem = isCardCategory(product.category);
+  const photoCount = Array.isArray(product.imageUrls) ? product.imageUrls.filter(Boolean).length : 0;
+  const hasMultiplePhotos = photoCount > 1;
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  // Keep index valid if product updates
+  const safeImageIndex = hasMultiplePhotos ? activeImageIndex % (isCardItem ? Math.min(2, photoCount) : photoCount) : 0;
+  const activeImageUrl = product.imageUrls?.[safeImageIndex] || product.imageUrls?.[0] || '';
+  const nextImageIndex = hasMultiplePhotos
+    ? (safeImageIndex + 1) % (isCardItem ? Math.min(2, photoCount) : photoCount)
+    : 0;
+  const isFlippedToBack = isCardItem && safeImageIndex === 1;
+  const preloadNextImage = useCallback(() => {
+    if (!hasMultiplePhotos) return;
+    const nextUrl = product.imageUrls?.[nextImageIndex];
+    if (!nextUrl) return;
+    const img = new window.Image();
+    img.src = nextUrl;
+  }, [hasMultiplePhotos, nextImageIndex, product.imageUrls]);
   const [isDeleted, setIsDeleted] = useState(false);
   const ownerActions = useListingOwnerActions(product, () => setIsDeleted(true));
   const [isRenewing, setIsRenewing] = useState(false);
@@ -163,7 +181,7 @@ export default function ProductCard({
 
   const handleImageMouseEnter = (e: React.MouseEvent<HTMLDivElement>) => {
     if (typeof window === 'undefined' || window.innerWidth < 768) return;
-    const url = product.imageUrls?.[0];
+    const url = activeImageUrl;
     if (!url) return;
     clearHoverTimers();
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -1072,9 +1090,9 @@ export default function ProductCard({
         className="absolute inset-0"
         data-testid="mobile-product-tile"
       >
-        {product.imageUrls?.[0] && (
+        {activeImageUrl && (
           <Image
-            src={product.imageUrls[0]}
+            src={activeImageUrl}
             alt={product.title}
             fill
             // Same sizes/quality as the desktop SmartImage below, so both variants resolve to one
@@ -1084,7 +1102,7 @@ export default function ProductCard({
             priority={priority}
             fetchPriority={priority ? 'high' : undefined}
             className="object-cover"
-            style={productCoverStyle(product, 0)}
+            style={productCoverStyle(product, safeImageIndex)}
           />
         )}
         <div className={cn("absolute right-1.5 z-10 flex flex-col items-end gap-1", ownerActions.show ? "top-12" : "top-1.5")}>
@@ -1100,9 +1118,26 @@ export default function ProductCard({
           )}
         </div>
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/50 to-transparent px-2 pb-2 pt-8">
-          <p className="truncate text-xs font-semibold leading-tight text-white" aria-hidden="true" title={product.title}>{tileTitle}</p>
+          <p className={cn("truncate text-xs font-semibold leading-tight text-white", hasMultiplePhotos && "pr-12")} aria-hidden="true" title={product.title}>{tileTitle}</p>
         </div>
       </Link>
+      {hasMultiplePhotos && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveImageIndex(nextImageIndex);
+          }}
+          onTouchStart={preloadNextImage}
+          title={isCardItem ? (isFlippedToBack ? 'Show front of card' : 'Flip to back of card') : `Next photo (${nextImageIndex + 1}/${photoCount})`}
+          aria-label={isCardItem ? (isFlippedToBack ? 'Show front' : 'Show back') : `Show photo ${nextImageIndex + 1} of ${photoCount}`}
+          className="absolute bottom-1.5 right-1.5 z-20 inline-flex items-center gap-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-sm active:scale-95 transition shadow"
+        >
+          <RotateCw className={cn('h-2.5 w-2.5 transition-transform duration-300', isFlippedToBack && 'rotate-180')} />
+          <span>{isCardItem ? (isFlippedToBack ? 'Front' : 'Back') : `${safeImageIndex + 1}/${photoCount}`}</span>
+        </button>
+      )}
       {ownerActions.show && (
         <>
           <div className="absolute top-1.5 left-1.5 z-20" onClick={(e) => e.stopPropagation()}>
@@ -1131,7 +1166,7 @@ export default function ProductCard({
       </div>,
       document.body
     )}
-    {mounted && hoverPreviewPos && hoverImgLoaded && product.imageUrls?.[0] && createPortal(
+    {mounted && hoverPreviewPos && hoverImgLoaded && activeImageUrl && createPortal(
       <Link
         href={getProductUrl(product)}
         onClick={() => setHoverPreviewPos(null)}
@@ -1142,7 +1177,7 @@ export default function ProductCard({
       >
         <div className="relative w-full aspect-[5/7] rounded-xl bg-white dark:bg-neutral-900 overflow-hidden">
           <img
-            src={product.imageUrls[0]}
+            src={activeImageUrl}
             alt={product.title}
             className="w-full h-full object-contain"
           />
@@ -1226,11 +1261,31 @@ export default function ProductCard({
           );
         })()}
 
-        {/* Top-Right Overlay: Price with subtle dark ghosting */}
-        <div className="absolute top-2 right-2 z-20 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+        {/* Top-Right Overlay: Price + compact Front/Back (cards) or Photo Cycle (shoes) pill */}
+        <div className="absolute top-2 right-2 z-20 flex flex-col items-end gap-1 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
           <div className="rounded-lg bg-black/55 backdrop-blur-sm px-2 py-1 text-white text-[11px] sm:text-xs font-black tracking-tight shadow-sm">
             ${Number(product.price || 0).toFixed(2)}
           </div>
+          {hasMultiplePhotos && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                clearHoverTimers();
+                setHoverCursorPos(null);
+                setHoverPreviewPos(null);
+                setActiveImageIndex(nextImageIndex);
+              }}
+              onMouseEnter={preloadNextImage}
+              title={isCardItem ? (isFlippedToBack ? 'Show front of card' : 'Flip to back of card') : `Next photo (${nextImageIndex + 1}/${photoCount})`}
+              aria-label={isCardItem ? (isFlippedToBack ? 'Show front' : 'Show back') : `Show photo ${nextImageIndex + 1} of ${photoCount}`}
+              className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm hover:bg-black/90 transition shadow-sm"
+            >
+              <RotateCw className={cn('h-2.5 w-2.5 transition-transform duration-300', isFlippedToBack && 'rotate-180')} />
+              <span>{isCardItem ? (isFlippedToBack ? 'Front' : 'Back') : `${safeImageIndex + 1}/${photoCount}`}</span>
+            </button>
+          )}
         </div>
 
         {/* Bottom-Left Overlay: Status Badges */}
@@ -1419,7 +1474,7 @@ export default function ProductCard({
           >
             <SmartImage
               product={product}
-              imageIndex={0}
+              imageIndex={safeImageIndex}
               sizes="(max-width: 767px) 50vw, (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, (max-width: 1535px) 20vw, 17vw"
               priority={priority}
               quality={50}
