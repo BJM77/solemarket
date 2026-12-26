@@ -111,6 +111,17 @@ if (typeof window !== 'undefined') {
       if (process.env.NODE_ENV === 'production') {
         import("firebase/performance").then(({ getPerformance }) => { perf = getPerformance(app); }).catch(() => {});
       }
+      const recaptchaSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
+      if (recaptchaSiteKey) {
+        import("firebase/app-check")
+          .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+            initializeAppCheck(app, {
+              provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+              isTokenAutoRefreshEnabled: true,
+            });
+          })
+          .catch(() => {});
+      }
     };
     if ('requestIdleCallback' in window) window.requestIdleCallback(loadDeferred, { timeout: 5000 });
     else setTimeout(loadDeferred, 3000);

@@ -2,25 +2,56 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isAllowedStorageImageUrl } from '@/lib/facebook-export/helpers';
 import { memoryRateLimit } from '@/lib/rate-limit-guard';
 import { afterRoute, guardRoute, reportDenied } from '@/lib/security/server';
+import { authAdmin } from '@/lib/firebase/admin';
 
 /**
  * Same-origin copy of a listing photo, so the browser can draw it on a canvas
- * (Firebase Storage sends no CORS headers for benched.au). Only images in this
- * project's own storage bucket are fetched, so this can't be used as an open proxy.
+ * (Firebase Storage sends no CORS headers for benched.au). Requires an authenticated
+ * session AND only fetches images in this project's own storage bucket.
  */
 export const runtime = 'nodejs';
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
+async function isAuthenticatedRequest(request: NextRequest): Promise<boolean> {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader?.startsWith('Bearer ')) {
+    try {
+      await authAdmin.verifyIdToken(authHeader.slice(7));
+      return true;
+    } catch {
+      // fall through to cookie check
+    }
+  }
+  const sessionCookie = request.cookies.get('session')?.value;
+  if (sessionCookie) {
+    try {
+      await authAdmin.verifySessionCookie(sessionCookie, false);
+      return true;
+    } catch {
+      try {
+        await authAdmin.verifyIdToken(sessionCookie);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
 export async function GET(request: NextRequest) {
+  const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+  if (!memoryRateLimit('image-proxy:' + ip, 120, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  }
+  if (!(await isAuthenticatedRequest(request))) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
   const target = request.nextUrl.searchParams.get('url') || '';
   if (!isAllowedStorageImageUrl(target)) {
     await reportDenied(request, 'public_api', 'Image proxy asked for a non-benched URL');
     return NextResponse.json({ error: 'Unsupported image URL' }, { status: 400 });
-  }
-  const ip = (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
-  if (!memoryRateLimit('image-proxy:' + ip, 120, 60_000)) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
   }
   const blocked = await guardRoute(request, 'public_api');
   if (blocked) return blocked;

@@ -29,12 +29,18 @@ async function getFirebasePublicKeys() {
   return keys;
 }
 
+const EXPLOIT_SCANNER_RE = /(?:^|\/)(?:\.env(?:\.[^/]+)?|\.git(?:\/|$)|wp-login\.php|wp-admin(?:\/|$)|wp-content(?:\/|$)|xmlrpc\.php|phpinfo\.php|cgi-bin(?:\/|$))|\.(?:php|asp|aspx|jsp|bak|sql)$/i;
+
 export async function middleware(request: NextRequest) {
+  if (EXPLOIT_SCANNER_RE.test(request.nextUrl.pathname)) {
+    return new NextResponse(null, { status: 404 });
+  }
+
   const isDev = process.env.NODE_ENV === 'development';
 
   const cspHeader = `
     default-src 'self';
-    script-src 'self' 'unsafe-inline' ${isDev ? "'unsafe-eval'" : ""} https://apis.google.com https://www.googletagmanager.com https://js.stripe.com https://m.stripe.network https://cdn.jsdelivr.net https://static.cloudflareinsights.com https://connect.facebook.net;
+    script-src 'self' 'unsafe-inline' ${isDev ? "'unsafe-eval'" : ""} https://apis.google.com https://www.googletagmanager.com https://js.stripe.com https://m.stripe.network https://cdn.jsdelivr.net https://static.cloudflareinsights.com https://connect.facebook.net https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/;
     worker-src 'self' blob:;
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
     img-src 'self' data: blob: https: *.googleapis.com *.firebasestorage.app *.firebaseapp.com https://www.facebook.com *.unsplash.com;
@@ -43,7 +49,7 @@ export async function middleware(request: NextRequest) {
     base-uri 'self';
     form-action 'self' https://www.facebook.com;
     frame-ancestors 'none';
-    frame-src https://js.stripe.com https://hooks.stripe.com https://*.firebaseapp.com https://www.facebook.com;
+    frame-src https://js.stripe.com https://hooks.stripe.com https://*.firebaseapp.com https://www.facebook.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/;
     connect-src 'self' https://*.googleapis.com https://firebaseremoteconfig.googleapis.com https://*.firebasestorage.app https://*.firebaseapp.com https://www.googletagmanager.com https://www.google-analytics.com https://api.stripe.com https://maps.googleapis.com https://*.facebook.com blob: data:;
     ${isDev ? '' : 'upgrade-insecure-requests;'}
   `.replace(/\s{2,}/g, ' ').trim();

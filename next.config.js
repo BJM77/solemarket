@@ -25,6 +25,7 @@ const nextConfig = {
     'sharp',
   ],
   experimental: {
+    webpackMemoryOptimizations: true,
     serverActions: {
       bodySizeLimit: '10mb',
       allowedOrigins: [
