@@ -1,5 +1,3 @@
-import { STOREFRONTS } from '@/config/storefronts';
-
 /**
  * Helpers for src/app/sitemap.ts.
  *
@@ -32,18 +30,12 @@ export function toSitemapDate(...candidates: unknown[]): Date | undefined {
 }
 
 /**
- * Child sitemaps for the /sitemap.xml index: the main chunks plus the coins and
- * Pokémon sitemaps while those storefronts live on benched.au (same list robots.txt
- * advertises). Once a storefront has its own host, its sitemap is served there instead.
+ * Child sitemaps for the /sitemap.xml index: only the main Basketball Cards & Sneakers chunks.
  */
 export function sitemapIndexLocs(
   baseUrl: string,
   chunkIds: Array<number | string>,
-  launched: { coins: boolean; pokemon: boolean } = { coins: STOREFRONTS.coins.launched, pokemon: STOREFRONTS.pokemon.launched },
 ): string[] {
   const base = baseUrl.replace(/\/$/, '');
-  const locs = (chunkIds.length ? chunkIds : [0]).map((id) => `${base}/sitemap/${id}.xml`);
-  if (!launched.coins) locs.push(`${base}/coins/sitemap.xml`);
-  if (!launched.pokemon) locs.push(`${base}/pokemon/sitemap.xml`);
-  return locs;
+  return (chunkIds.length ? chunkIds : [0]).map((id) => `${base}/sitemap/${id}.xml`);
 }

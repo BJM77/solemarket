@@ -63,8 +63,8 @@ export class ErrorBoundary extends React.Component<
                         message: error.message,
                         context: {
                             area: 'client-error-boundary',
-                            stack: error.stack?.slice(0, 2000),
-                            componentStack: errorInfo.componentStack?.slice(0, 2000),
+                            stack: error.stack?.slice(0, 800),
+                            componentStack: errorInfo.componentStack?.slice(0, 800),
                             url: window.location.href,
                         },
                         clientTime: new Date().toISOString(),

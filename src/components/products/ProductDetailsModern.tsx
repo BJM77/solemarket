@@ -746,20 +746,59 @@ export default function ProductDetailsModern({
     };
 
     useEffect(() => {
-        if (!productId || viewRecordedRef.current === productId) return;
+        if (!productId || !product || isUserLoading || viewRecordedRef.current === productId) return;
+        // Skip automated crawlers / headless bots
+        if (typeof navigator !== 'undefined' && (navigator.webdriver || /bot|crawl|spider|slurp|headless/i.test(navigator.userAgent || ''))) {
+            viewRecordedRef.current = productId;
+            return;
+        }
+        // Never count admin or seller self-views
+        if (isSuperAdmin || hasAdminRole || (user?.uid && user.uid === product.sellerId)) {
+            viewRecordedRef.current = productId;
+            return;
+        }
+
+        // 30-minute per-browser-session cooldown so refreshes & Back/Forward don't inflate views
+        const sessionKey = `benched_viewed_${productId}`;
+        try {
+            const lastViewed = Number(sessionStorage.getItem(sessionKey) || '0');
+            if (lastViewed && Date.now() - lastViewed < 30 * 60 * 1000) {
+                viewRecordedRef.current = productId;
+                return;
+            }
+            sessionStorage.setItem(sessionKey, String(Date.now()));
+        } catch {
+            // sessionStorage unavailable; server-side cooldown still protects
+        }
+
         viewRecordedRef.current = productId;
+
+        let viewerId = user?.uid;
+        if (!viewerId) {
+            try {
+                const stored = localStorage.getItem('benched_anon_vid');
+                if (stored) {
+                    viewerId = stored;
+                } else {
+                    const fresh = `anon_${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`;
+                    localStorage.setItem('benched_anon_vid', fresh);
+                    viewerId = fresh;
+                }
+            } catch {
+                // fallback to anonymous increment
+            }
+        }
+
         const recordView = async () => {
             try {
-                await recordProductView(productId, user?.uid);
+                await recordProductView(productId, viewerId);
                 trackEcommerceEvent.viewItem(product);
             } catch (error) {
                 console.error("Failed to record product view:", error);
             }
         };
-        if (product) {
-            recordView();
-        }
-    }, [productId, user?.uid, product]);
+        recordView();
+    }, [productId, user?.uid, product, isUserLoading, isSuperAdmin, hasAdminRole]);
 
     useEffect(() => {
         if (product) {

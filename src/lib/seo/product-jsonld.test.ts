@@ -122,7 +122,7 @@ describe('shipping and returns come from what the site really does', () => {
   it('uses "returns not permitted" and links the terms, with no made-up return window', () => {
     const r: any = buildReturnPolicy();
     expect(r.returnPolicyCategory).toBe('https://schema.org/MerchantReturnNotPermitted');
-    expect(r.merchantReturnLink).toBe('https://benched.au/terms');
+    expect(r.merchantReturnLink).toBe('https://benched.au/returns');
     expect(r).not.toHaveProperty('merchantReturnDays');
     expect((buildProductJsonLd({ product: base }) as any).offers.hasMerchantReturnPolicy).toEqual(r);
   });

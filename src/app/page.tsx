@@ -50,6 +50,26 @@ async function ShoesSection() {
 import TopBannerAd from "@/components/home/TopBannerAd";
 import { MarketPulseTeaser } from "@/components/home/MarketPulseTeaser";
 import { WorthLookupCard } from "@/components/research/WorthLookupCard";
+import { SeoFaqSection } from "@/components/seo/SeoFaqSection";
+
+const HOME_FAQS = [
+  {
+    question: "Where can I buy and sell NBA basketball cards in Australia with no seller fees?",
+    answer: "Benched (benched.au) is an Australian peer-to-peer marketplace based in Perth, Western Australia dedicated to basketball cards and sneakers. Listing is 100% free with 0% seller fees, and prices are in Australian Dollars (AUD).",
+  },
+  {
+    question: "How does payment work on Benched?",
+    answer: "Buyers pay the seller directly via Australian PayID or cash on pickup in Perth. Benched does not hold funds or charge checkout commissions, so collectors keep 100% of their sale.",
+  },
+  {
+    question: "Do sellers on Benched ship Australia-wide?",
+    answer: "Yes. Most sellers offer tracked shipping across Australia via Australia Post, Team Global Express, or Sendle, as well as local cash pickup in Perth, WA.",
+  },
+  {
+    question: "Can I bundle multiple basketball cards for a discount?",
+    answer: "Yes. Eligible listings in Bronze, Silver, and Gold tiers automatically unlock multi-card bundle savings in your cart, and Gold or Silver packages let you mix and match lower tiers too.",
+  },
+];
 
 function TrendingSkeleton() {
   return (
@@ -118,6 +138,7 @@ export default async function HomePage() {
       <CategoryGrid />
       <CardCategoryGrid />
       <TrustBar />
+      <SeoFaqSection heading="Benched Australia — Common Questions" questions={HOME_FAQS} />
       <section className="py-24 bg-background border-t border-border">
         <div className="max-w-4xl mx-auto px-4 text-center">
             <h2 className="text-3xl md:text-5xl font-black uppercase mb-8 tracking-tighter">Basketball Cards &amp; Sneakers from Australian Collectors</h2>

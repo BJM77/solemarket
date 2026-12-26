@@ -27,6 +27,7 @@ Benched (https://benched.au) is an Australian peer-to-peer marketplace based in 
 - Wanted to Buy: https://benched.au/wtb
 - How payment works: https://benched.au/help#how-payment-works
 - How it works: https://benched.au/how-it-works
+- Fee comparison (eBay vs Facebook vs Benched Australia): https://benched.au/guides/ebay-vs-facebook-vs-benched-australia
 - Safety tips: https://benched.au/safety-tips
 - Prohibited items: https://benched.au/prohibited-items
 - Terms: https://benched.au/terms

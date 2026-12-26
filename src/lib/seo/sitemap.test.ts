@@ -31,14 +31,12 @@ describe('toSitemapDate', () => {
 });
 
 describe('sitemapIndexLocs', () => {
-  it('lists the main chunks plus the coins and Pokémon sitemaps robots.txt advertises', async () => {
+  it('lists only the main Basketball Cards & Sneakers sitemap chunks', async () => {
     const { sitemapIndexLocs } = await import('./sitemap');
-    expect(sitemapIndexLocs('https://benched.au/', [0], { coins: false, pokemon: false })).toEqual([
+    expect(sitemapIndexLocs('https://benched.au/', [0])).toEqual([
       'https://benched.au/sitemap/0.xml',
-      'https://benched.au/coins/sitemap.xml',
-      'https://benched.au/pokemon/sitemap.xml',
     ]);
-    expect(sitemapIndexLocs('https://benched.au', [0, 1], { coins: true, pokemon: true })).toEqual([
+    expect(sitemapIndexLocs('https://benched.au', [0, 1])).toEqual([
       'https://benched.au/sitemap/0.xml',
       'https://benched.au/sitemap/1.xml',
     ]);

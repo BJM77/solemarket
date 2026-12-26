@@ -15,6 +15,22 @@ import { SEO_TOPICS } from '@/config/seo-topics';
 import { browseShoesDescription } from '@/lib/seo/page-descriptions';
 import { MySizeBar } from '@/components/shoes/MySizeBar';
 import { SizeDropNotice } from '@/components/shoes/SizeDropNotice';
+import { SeoFaqSection } from '@/components/seo/SeoFaqSection';
+
+const SHOE_FAQS = [
+  {
+    question: 'What sneaker brands and basketball shoes are listed on Benched?',
+    answer: 'Australian sellers list Air Jordan, Nike Basketball (Kobe, LeBron, KD, Ja, Book, Sabrina), adidas, New Balance, ASICS, Puma, Under Armour, and lifestyle sneakers in US sizing priced in AUD.',
+  },
+  {
+    question: 'How do I check authenticity and condition before buying shoes?',
+    answer: 'Every shoe listing includes seller photos (including inside size tags), condition labels such as DS (Deadstock/New) or VNDS, and optional Perth cash-on-pickup inspection before you pay.',
+  },
+  {
+    question: 'Are there any buyer or seller fees on sneakers?',
+    answer: 'No. Benched charges 0% seller fees. Buyers pay the seller directly via PayID or cash on pickup in Perth, with tracked Australia-wide postage available via Australia Post, Team Global Express, or Sendle.',
+  },
+];
 
 const SNEAKER_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Sneakers');
 
@@ -153,6 +169,9 @@ export default async function ShoesBrowsePage({
           ))}
         </ul>
       </nav>
+      {Object.keys(resolvedParams).every((k) => k === 'view') && (
+        <SeoFaqSection heading="Buying Basketball Shoes & Sneakers in Australia — FAQ" questions={SHOE_FAQS} />
+      )}
     </>
   );
 }

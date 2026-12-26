@@ -272,8 +272,11 @@ export async function createBulkProductsAction(
     }
 }
 
-export async function recordProductView(productId: string, userId?: string) {
+export async function recordProductView(productId: string, viewerId?: string) {
     const productRef = firestoreDb.collection('products').doc(productId);
+    const safeViewerId = viewerId
+        ? String(viewerId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80)
+        : '';
 
     return firestoreDb.runTransaction(async (transaction: any) => {
         const productDoc = await transaction.get(productRef);
@@ -282,29 +285,57 @@ export async function recordProductView(productId: string, userId?: string) {
             return;
         }
 
-        const updates: any = {
-            views: admin.firestore.FieldValue.increment(1),
-            lastViewedTimestamp: admin.firestore.FieldValue.serverTimestamp(),
-        };
-
-        if (userId) {
-            const viewRef = productRef.collection('views').doc(userId);
-            const viewDoc = await transaction.get(viewRef);
-
-            if (!viewDoc.exists) {
-                updates.uniqueViews = admin.firestore.FieldValue.increment(1);
-                transaction.set(viewRef, {
-                    timestamp: admin.firestore.FieldValue.serverTimestamp(),
-                    userId: userId
-                });
-            } else {
-                transaction.update(viewRef, {
-                    timestamp: admin.firestore.FieldValue.serverTimestamp()
-                });
-            }
+        const productData = productDoc.data() || {};
+        // Never count seller self-views
+        if (safeViewerId && productData.sellerId && safeViewerId === productData.sellerId) {
+            return;
         }
 
-        transaction.update(productRef, updates);
+        const nowMs = Date.now();
+        const COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes per viewer
+
+        if (safeViewerId) {
+            const viewRef = productRef.collection('views').doc(safeViewerId);
+            const viewDoc = await transaction.get(viewRef);
+
+            if (viewDoc.exists) {
+                const prevTs = viewDoc.data()?.timestamp;
+                const prevMs =
+                    prevTs && typeof prevTs.toMillis === 'function'
+                        ? prevTs.toMillis()
+                        : prevTs?._seconds
+                            ? prevTs._seconds * 1000
+                            : 0;
+                // Deduplicate rapid refreshes / back-forward revisits within 30 minutes
+                if (prevMs && nowMs - prevMs < COOLDOWN_MS) {
+                    return;
+                }
+                transaction.update(viewRef, {
+                    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+                });
+            } else {
+                transaction.set(viewRef, {
+                    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+                    viewerId: safeViewerId,
+                    isGuest: safeViewerId.startsWith('anon_'),
+                });
+            }
+
+            const updates: any = {
+                views: admin.firestore.FieldValue.increment(1),
+                lastViewedTimestamp: admin.firestore.FieldValue.serverTimestamp(),
+            };
+            if (!viewDoc.exists) {
+                updates.uniqueViews = admin.firestore.FieldValue.increment(1);
+            }
+            transaction.update(productRef, updates);
+            return;
+        }
+
+        transaction.update(productRef, {
+            views: admin.firestore.FieldValue.increment(1),
+            lastViewedTimestamp: admin.firestore.FieldValue.serverTimestamp(),
+        });
     });
 }
 

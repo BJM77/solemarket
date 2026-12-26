@@ -59,6 +59,76 @@ export const SEO_GUIDES: Guide[] = [
         author: 'Alex (Benched Cards Expert)',
         readingTime: '8 min read',
         category: 'Collector Cards'
+    },
+    {
+        slug: 'ebay-vs-facebook-vs-benched-australia',
+        title: 'eBay vs Facebook Marketplace vs Benched: True Cost of Selling Cards & Sneakers in Australia (2026)',
+        excerpt: 'Compare seller fees, payout speed, PayID safety, and buyer discovery across eBay Australia, Facebook Marketplace, and Benched.',
+        content: `
+      <h2>Where Should Australian Collectors Sell Basketball Cards &amp; Sneakers?</h2>
+      <p>If you sell NBA cards, graded slabs, or basketball shoes in Australia, platform fees and time-wasters quickly eat into your collection value. Below is a direct comparison of what you actually keep on a <strong>$100 AUD</strong> sale across the three main options in Australia.</p>
+
+      <h2>Side-by-Side Comparison (Australia, AUD)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Feature</th>
+            <th>Benched (benched.au)</th>
+            <th>eBay Australia</th>
+            <th>Facebook Marketplace / Groups</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Seller Fees</strong></td>
+            <td><strong>0% ($0)</strong></td>
+            <td>~13.4% + $0.30 (often higher with promoted listings)</td>
+            <td>0% (local/PayID)</td>
+          </tr>
+          <tr>
+            <td><strong>You Keep on a $100 Sale</strong></td>
+            <td><strong>$100.00 AUD</strong></td>
+            <td>~$86.30 AUD (before promoted ad fees)</td>
+            <td>$100.00 AUD</td>
+          </tr>
+          <tr>
+            <td><strong>Payment Method</strong></td>
+            <td>Direct PayID or Perth cash pickup</td>
+            <td>Managed payouts (delayed clearing)</td>
+            <td>PayID or cash</td>
+          </tr>
+          <tr>
+            <td><strong>Built for Cards &amp; Sneakers?</strong></td>
+            <td>Yes — US shoe size memory, player/set pages, front/back flip, multi-card bundles</td>
+            <td>General marketplace</td>
+            <td>No — posts get buried in feeds within hours</td>
+          </tr>
+          <tr>
+            <td><strong>Search Engine &amp; AI Visibility</strong></td>
+            <td>Indexed on Google &amp; AI search with live AUD prices</td>
+            <td>High Google visibility</td>
+            <td>Private groups are invisible to Google Search</td>
+          </tr>
+          <tr>
+            <td><strong>Deal &amp; Postage Tracking</strong></td>
+            <td>In-chat 4-step Deal Tracker + AusPost / Team Global Express / Sendle links + PayID scam alerts</td>
+            <td>Built-in tracking</td>
+            <td>Manual chat only</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Why Paying 13%+ Fees Adds Up Fast</h2>
+      <p>Selling 20 cards or 5 pairs of sneakers worth $2,000 AUD total costs roughly <strong>$270+ in eBay fees</strong>. On Benched, listing is free and buyers pay you directly via PayID or cash on pickup in Perth — so you keep every dollar to reinvest in your PC.</p>
+
+      <h2>Best of Both Worlds: Share Your Benched Stack in Facebook Groups</h2>
+      <p>You don&apos;t have to abandon Aussie Facebook groups. List your cards once on Benched, claim your clean storefront link (<code>benched.au/u/yourhandle</code>), and use the built-in <strong>Share Collage</strong> tool to generate a priced 2×2 or 3×3 image ready to paste into Facebook or Instagram — sending serious buyers straight to your live listings.</p>
+    `,
+        coverImage: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?q=80&w=2600&auto=format&fit=crop',
+        date: '2026-12-26',
+        author: 'Benched Editorial Team',
+        readingTime: '4 min read',
+        category: 'General'
     }
 ];
 

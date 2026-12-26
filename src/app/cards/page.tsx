@@ -13,7 +13,23 @@ import ItemListSchema from '@/components/seo/ItemListSchema';
 import SectionPaginationServer from '@/components/seo/SectionPaginationServer';
 import { SEO_TOPICS } from '@/config/seo-topics';
 import HubEntityLinks from '@/components/seo/HubEntityLinks';
+import { SeoFaqSection } from '@/components/seo/SeoFaqSection';
 import { browseCardsDescription } from '@/lib/seo/page-descriptions';
+
+const CARD_FAQS = [
+  {
+    question: 'What basketball cards can I find on Benched Australia?',
+    answer: 'Collectors list NBA, WNBA, and NBL singles including Panini Prizm, Select, Donruss Optic, Mosaic, Topps Chrome, rookie cards (RC), autographs, numbered parallels, and graded slabs (PSA, BGS, SGC, CGC) priced in AUD.',
+  },
+  {
+    question: 'How do multi-card Bronze, Silver, and Gold bundle deals work?',
+    answer: 'Add eligible cards from the same seller to unlock bundle pricing automatically in your cart. Bronze packages combine Bronze cards, Silver packages let you mix Silver and Bronze, and Gold packages let you mix Gold, Silver, and Bronze for the biggest saving.',
+  },
+  {
+    question: 'Can I make an offer on a basketball card?',
+    answer: 'Yes. Open any available listing and click Make an Offer to send an AUD offer directly to the seller, or message them to ask about combined Australia Post shipping or Perth pickup.',
+  },
+];
 
 const CARD_TOPICS = SEO_TOPICS.filter((t) => t.category === 'Collector Cards');
 
@@ -136,6 +152,9 @@ export default async function CardsBrowsePage({
         <Suspense fallback={null}>
           <HubEntityLinks />
         </Suspense>
+      )}
+      {Object.keys(resolvedParams).every((k) => k === 'view') && (
+        <SeoFaqSection heading="Buying Basketball Cards in Australia — FAQ" questions={CARD_FAQS} />
       )}
     </>
   );

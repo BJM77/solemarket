@@ -22,7 +22,7 @@ export function ArticleSchema({
     dateModified,
     authorName,
     publisherName = "Benched AU",
-    publisherLogo = "https://benched.au/logo.png"
+    publisherLogo = "https://benched.au/benchedlogo.png"
 }: ArticleSchemaProps) {
     const jsonLd = {
         "@context": "https://schema.org",

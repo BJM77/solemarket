@@ -82,7 +82,7 @@ export function buildReturnPolicy(siteUrl: string = SITE_ORIGIN) {
     '@type': 'MerchantReturnPolicy',
     applicableCountry: 'AU',
     returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted',
-    merchantReturnLink: `${siteUrl}/terms`,
+    merchantReturnLink: `${siteUrl}/returns`,
   };
 }
 

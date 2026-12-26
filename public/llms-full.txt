@@ -23,6 +23,8 @@ Benched (https://benched.au) is an Australian peer-to-peer marketplace founded i
 - **XML Sitemap:** https://benched.au/sitemap.xml
 - **AI Product Feed (JSON):** https://benched.au/api/ai-feed
 - **Google Merchant Feed (XML):** https://benched.au/feeds/google-merchant.xml
+- **Australia Marketplace Fee Comparison Guide:** https://benched.au/guides/ebay-vs-facebook-vs-benched-australia
+- **Returns Policy:** https://benched.au/returns
 - **Schema.org:** Product, Offer (AUD), BreadcrumbList, FAQPage, Article, Dataset, and ItemList JSON-LD across listing, directory, and guide pages.
 
 ## Contact & Seller Enquiries

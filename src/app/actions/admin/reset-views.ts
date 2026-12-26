@@ -26,7 +26,7 @@ export async function resetAllProductViewsAction(
       const batch = firestoreDb.batch();
       const chunk = docs.slice(i, i + BATCH_LIMIT);
       for (const doc of chunk) {
-        batch.update(doc.ref, { views: 0 });
+        batch.update(doc.ref, { views: 0, uniqueViews: 0 });
       }
       await batch.commit();
     }

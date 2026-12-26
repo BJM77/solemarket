@@ -34,13 +34,11 @@ describe('AI feed items', () => {
     expect(feedSellerName(null, 'Jess Cards')).toBe('Jess Cards');
   });
 
-  it('includes Pokémon and coin listings with their canonical URLs', () => {
-    const pokemon = buildAiFeedItem('p1', { ...card, title: '2016 Pokémon XY Evolutions Pikachu #35', brand: 'Pokémon', model: '' }, null);
-    expect(pokemon.section).toBe('Pokémon & Trading Cards');
-    expect(pokemon.product_url).toBe('https://benched.au/cards/2016-pokemon-xy-evolutions-pikachu-35/p1');
-    const coin = buildAiFeedItem('c1', { title: '1930 Australian Penny', category: 'Coins', price: 500, status: 'available' }, null);
-    expect(coin.section).toBe('Coins & Bullion');
-    expect(coin.product_url).toBe('https://benched.au/coins/1930-australian-penny/c1');
+  it('excludes Pokémon and coin listings from the main AI feed', () => {
+    const pokemon = { ...card, title: '2016 Pokémon XY Evolutions Pikachu #35', brand: 'Pokémon', model: '' };
+    const coin = { title: '1930 Australian Penny', category: 'Coins', price: 500, status: 'available' };
+    expect(includeInAiFeed(pokemon)).toBe(false);
+    expect(includeInAiFeed(coin)).toBe(false);
   });
 
   it('leaves out $0, draft and sold listings', () => {
@@ -50,10 +48,10 @@ describe('AI feed items', () => {
     expect(includeInAiFeed({ ...card, status: 'sold' })).toBe(false);
   });
 
-  it('describes every section Benched sells', () => {
-    expect(MARKETPLACE_SECTIONS).toEqual(['Sneakers', 'Basketball Cards', 'Pokémon & Trading Cards', 'Coins & Bullion']);
-    expect(MARKETPLACE_DESCRIPTION).toMatch(/sneakers/);
-    expect(MARKETPLACE_DESCRIPTION).toMatch(/Pokémon/);
-    expect(MARKETPLACE_DESCRIPTION).toMatch(/coins/);
+  it('describes only Sneakers and Basketball Cards', () => {
+    expect(MARKETPLACE_SECTIONS).toEqual(['Sneakers', 'Basketball Cards']);
+    expect(MARKETPLACE_DESCRIPTION).toMatch(/basketball cards/i);
+    expect(MARKETPLACE_DESCRIPTION).toMatch(/sneakers/i);
+    expect(MARKETPLACE_DESCRIPTION).not.toMatch(/Pokémon|coins/i);
   });
 });

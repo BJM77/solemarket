@@ -1,14 +1,19 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/context/CartContext';
 import { UserNav } from './user-nav';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { NewOrderAlerts } from '../notifications/NewOrderAlerts';
-import { SellerOffersBell } from '../notifications/SellerOffersBell';
 import { useUser } from '@/firebase';
 import { TeamPickerButton } from '@/components/team-theme/TeamPicker';
+
+const SellerOffersBell = dynamic(
+    () => import('../notifications/SellerOffersBell').then((m) => m.SellerOffersBell),
+    { ssr: false }
+);
 
 export default function HeaderActions() {
     const { itemCount, setIsCartOpen } = useCart();

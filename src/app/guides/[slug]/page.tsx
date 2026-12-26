@@ -69,7 +69,7 @@ export default async function GuideArticlePage({ params }: Props) {
             name: 'Benched',
             logo: {
                 '@type': 'ImageObject',
-                url: `${SITE_URL}/logo.png`,
+                url: `${SITE_URL}/benchedlogo.png`,
             },
         },
         mainEntityOfPage: {
