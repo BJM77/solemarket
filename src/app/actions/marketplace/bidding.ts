@@ -362,6 +362,57 @@ export async function rejectBidAction(productId: string, idToken: string, bidId:
     }
 }
 
+export async function counterBidAction(
+    productId: string,
+    idToken: string,
+    bidId: string,
+    counterAmount: number
+) {
+    try {
+        const decodedToken = await verifyIdToken(idToken);
+        const sellerId = decodedToken.uid;
+        const amount = Math.round(Number(counterAmount) * 100) / 100;
+        if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) {
+            return { success: false, error: 'Please enter a valid counter-offer amount.' };
+        }
+
+        const result = await firestoreDb.runTransaction(async (transaction: any) => {
+            const productRef = firestoreDb.collection('products').doc(productId);
+            const productSnap = await transaction.get(productRef);
+
+            if (!productSnap.exists) throw new Error('Product not found');
+            const product = productSnap.data() as Product;
+            if (product.sellerId !== sellerId) throw new Error('Unauthorized: Only the seller can counter offers');
+
+            const bids = product.bids || [];
+            const target = bids.find((b) => b.id === bidId);
+            if (!target) throw new Error('Offer not found');
+            if (target.status !== 'pending') throw new Error('Offer is no longer pending');
+
+            const updatedBids = bids.map((b) =>
+                b.id === bidId ? { ...b, status: 'rejected' as const, counterAmount: amount } : b
+            );
+            transaction.update(productRef, { bids: updatedBids });
+
+            return { bidderId: target.bidderId, productTitle: product.title };
+        });
+
+        await sendNotification(
+            result.bidderId,
+            'system',
+            'Counter-Offer Received',
+            `The seller countered your offer on "${result.productTitle}" with $${amount.toLocaleString()} AUD. View the listing to submit a new offer or message the seller.`,
+            `/product/${productId}`
+        );
+
+        revalidatePath(`/product/${productId}`);
+        return { success: true, message: `Counter-offer of $${amount.toLocaleString()} sent.` };
+    } catch (error: any) {
+        console.error('Counter bid failed:', error);
+        return { success: false, error: error.message || 'Failed to send counter-offer.' };
+    }
+}
+
 export async function getSellerProductsWithOffers(idToken: string) {
     try {
         const decodedToken = await verifyIdToken(idToken);

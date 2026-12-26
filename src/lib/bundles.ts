@@ -189,29 +189,104 @@ export function priceCart(
     }
 
     // Bronze / Silver / Gold tier bundles (see src/lib/tier-bundles.ts), same seller only.
+    // Supports downward-mix: Bronze = bronze only; Silver = silver + leftover bronze; Gold = gold + leftover silver/bronze.
     const tierUnits = lines.map(() => 0);
     const tierBundles: AppliedTierBundle[] = [];
     const tierNudges: TierNudge[] = [];
     const ts = opts.tierSettings;
     if (ts && ts.enabled) {
-        const pools = new Map<string, { sellerId: string; group: TierGroup; tier: BundleTier; units: TierUnit[] }>();
+        type GroupUnit = TierUnit & { tier: BundleTier; used?: boolean };
+        const sellerGroups = new Map<string, { sellerId: string; group: TierGroup; units: GroupUnit[] }>();
         lines.forEach((l, i) => {
             if (l.fixedTotal !== undefined || !isBundleTier(l.bundleTier)) return;
             const group = tierGroupFor(l.category);
             if (!group) return;
-            const key = `${l.sellerId}::${group}::${l.bundleTier}`;
-            const pool = pools.get(key) || { sellerId: l.sellerId, group, tier: l.bundleTier, units: [] };
-            for (let u = 0; u < l.quantity - claimed[i]; u++) pool.units.push({ line: i, cents: toCents(l.unitPrice) });
-            pools.set(key, pool);
-        });
-        for (const [key, pool] of pools) {
-            const rule = ts[pool.group][pool.tier];
-            const r = priceTierPool(pool.units, rule);
-            r.assigned.forEach(a => { lineCents[a.line] += a.cents; claimed[a.line] += 1; tierUnits[a.line] += 1; });
-            if (r.sets > 0) {
-                tierBundles.push({ key, sellerId: pool.sellerId, group: pool.group, tier: pool.tier, sets: r.sets, quantity: rule.quantity, price: fromCents(r.priceCents), originalValue: fromCents(r.originalCents) });
+            const key = `${l.sellerId}::${group}`;
+            const bucket = sellerGroups.get(key) || { sellerId: l.sellerId, group, units: [] };
+            for (let u = 0; u < l.quantity - claimed[i]; u++) {
+                bucket.units.push({ line: i, cents: toCents(l.unitPrice), tier: l.bundleTier });
             }
-            if (pool.units.length > 0) tierNudges.push(tierNudge(pool.sellerId, pool.group, pool.tier, pool.units.length, rule, r.sets));
+            sellerGroups.set(key, bucket);
+        });
+
+        for (const [, bucket] of sellerGroups) {
+            const { sellerId, group, units } = bucket;
+            const tiersInOrder: BundleTier[] = ['bronze', 'silver', 'gold'];
+            const appliedSetsByTier: Record<BundleTier, number> = { bronze: 0, silver: 0, gold: 0 };
+
+            for (const tier of tiersInOrder) {
+                const eligible = units.filter((u) => {
+                    if (u.used) return false;
+                    if (tier === 'bronze') return u.tier === 'bronze';
+                    if (tier === 'silver') return u.tier === 'silver' || u.tier === 'bronze';
+                    return true; // gold allows gold, silver, bronze
+                });
+                // Only run a higher tier if at least one unit of that tier is present
+                if (!eligible.some((u) => u.tier === tier)) continue;
+
+                const rule = ts[group][tier];
+                const r = priceTierPool(eligible, rule);
+                if (r.sets > 0) {
+                    const usedByLine = new Map<number, number>();
+                    r.assigned.forEach((a) => {
+                        lineCents[a.line] += a.cents;
+                        claimed[a.line] += 1;
+                        tierUnits[a.line] += 1;
+                        usedByLine.set(a.line, (usedByLine.get(a.line) || 0) + 1);
+                    });
+                    // Mark the corresponding units as used (highest-priced first, matching priceTierPool)
+                    const sortedEligible = [...eligible].sort((a, b) => b.cents - a.cents || a.line - b.line);
+                    for (const u of sortedEligible) {
+                        const rem = usedByLine.get(u.line) || 0;
+                        if (rem > 0) {
+                            u.used = true;
+                            usedByLine.set(u.line, rem - 1);
+                        }
+                    }
+                    appliedSetsByTier[tier] = r.sets;
+                    tierBundles.push({
+                        key: `${sellerId}::${group}::${tier}`,
+                        sellerId,
+                        group,
+                        tier,
+                        sets: r.sets,
+                        quantity: rule.quantity,
+                        price: fromCents(r.priceCents),
+                        originalValue: fromCents(r.originalCents),
+                    });
+                }
+            }
+
+            // Emit nudge for any unbundled leftover units (using highest tier present), or for the highest applied set
+            const leftovers = units.filter((u) => !u.used);
+            if (leftovers.length > 0) {
+                const targetTier: BundleTier = leftovers.some((u) => u.tier === 'gold')
+                    ? 'gold'
+                    : leftovers.some((u) => u.tier === 'silver')
+                        ? 'silver'
+                        : 'bronze';
+                const rule = ts[group][targetTier];
+                tierNudges.push(
+                    tierNudge(sellerId, group, targetTier, leftovers.length, rule, appliedSetsByTier[targetTier])
+                );
+            } else {
+                const appliedTier: BundleTier | undefined = (['gold', 'silver', 'bronze'] as BundleTier[]).find(
+                    (t) => appliedSetsByTier[t] > 0
+                );
+                if (appliedTier) {
+                    const rule = ts[group][appliedTier];
+                    tierNudges.push(
+                        tierNudge(
+                            sellerId,
+                            group,
+                            appliedTier,
+                            appliedSetsByTier[appliedTier] * rule.quantity,
+                            rule,
+                            appliedSetsByTier[appliedTier]
+                        )
+                    );
+                }
+            }
         }
     }
 

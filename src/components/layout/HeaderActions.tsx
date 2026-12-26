@@ -6,6 +6,7 @@ import { useCart } from '@/context/CartContext';
 import { UserNav } from './user-nav';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { NewOrderAlerts } from '../notifications/NewOrderAlerts';
+import { SellerOffersBell } from '../notifications/SellerOffersBell';
 import { useUser } from '@/firebase';
 import { TeamPickerButton } from '@/components/team-theme/TeamPicker';
 
@@ -22,7 +23,8 @@ export default function HeaderActions() {
             )}
 
             {user && (
-                <div>
+                <div className="flex items-center">
+                    <SellerOffersBell />
                     <NotificationBell />
                     <NewOrderAlerts />
                 </div>

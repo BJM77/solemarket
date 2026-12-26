@@ -456,21 +456,27 @@ function InfiniteProductGridInner({
             <Search className="h-10 w-10 text-muted-foreground opacity-50" />
           </div>
           <h3 className="text-2xl font-black uppercase tracking-tight mb-2">No listings found</h3>
-          <p className="text-muted-foreground text-lg max-w-md mb-8">
+          <p className="text-muted-foreground text-base max-w-md mb-6">
             {hasActiveFilters 
-              ? "We couldn't find any products matching your selected filters. Try adjusting or removing some filters to see more results."
-              : "There are currently no products available in this category."}
+              ? "We couldn't find any listings matching your search right now. Get notified the moment one drops, or post a free Want-To-Buy request."
+              : "There are currently no listings available here. Post a free Want-To-Buy so Aussie sellers can come to you."}
           </p>
-          {hasActiveFilters && (
-            <Button 
-                variant="default" 
-                size="lg" 
-                className="font-bold text-sm uppercase tracking-wider"
-                onClick={() => router.push(clearHref, { scroll: false })}
-            >
-              Clear All Filters
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {hasActiveFilters && (
+              <Button 
+                  variant="outline" 
+                  size="default" 
+                  className="font-bold text-xs uppercase tracking-wider"
+                  onClick={() => router.push(clearHref, { scroll: false })}
+              >
+                Clear All Filters
+              </Button>
+            )}
+            {!isAdmin && <SaveSearchButton params={currentSearchParams} />}
+            <Button asChild size="default" className="font-bold text-xs uppercase tracking-wider">
+              <Link href="/wtb">Post a Free WTB</Link>
             </Button>
-          )}
+          </div>
         </div>
       );
     }

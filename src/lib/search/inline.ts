@@ -140,10 +140,40 @@ export function tokenize(q: string): string[] {
   return normalizeText(q).split(' ').filter(Boolean);
 }
 
+/** Zero-cost collector nickname & hobby shorthand expansions. */
+export const COLLECTOR_SYNONYMS: Record<string, string[]> = {
+  wemby: ['wembanyama'],
+  bron: ['lebron'],
+  mj: ['jordan', 'michael'],
+  ant: ['edwards', 'anthony'],
+  antman: ['edwards', 'anthony'],
+  luka: ['doncic'],
+  sga: ['gilgeous', 'shai'],
+  steph: ['curry'],
+  kd: ['durant'],
+  ad: ['davis'],
+  pg: ['george'],
+  jt: ['tatum'],
+  jb: ['brown'],
+  jordans: ['jordan'],
+  kobes: ['kobe'],
+  dunks: ['dunk'],
+  yeezys: ['yeezy'],
+  rc: ['rookie'],
+  rpa: ['rookie', 'patch', 'auto'],
+  auto: ['autograph', 'signed'],
+  autos: ['autograph', 'auto', 'signed'],
+  slab: ['psa', 'bgs', 'cgc', 'sgc', 'graded'],
+  slabs: ['psa', 'bgs', 'cgc', 'sgc', 'graded'],
+  ds: ['deadstock', 'new', 'brand'],
+  vnds: ['near', 'excellent', 'used'],
+  nt: ['national', 'treasures'],
+};
+
 /**
  * Relevance score for a row against query tokens; 0 = no match.
- * Every token must prefix-match a word in the title/extra/size/year. Title hits and
- * matches at the start of the title score higher.
+ * Every token (or one of its collector synonyms) must prefix-match a word in
+ * title/extra/size/year. Title hits and matches at the start score higher.
  */
 export function scoreRow(row: SearchLite, tokens: string[]): number {
   if (!tokens.length) return 1;
@@ -152,14 +182,25 @@ export function scoreRow(row: SearchLite, tokens: string[]): number {
   const otherWords = normalizeText(`${row.extra || ''} ${row.size ? `us${row.size} ${row.size}` : ''} ${row.year || ''}`).split(' ').filter(Boolean);
   let score = 0;
   for (const t of tokens) {
+    if (t === 'numbered' && (/\/\s*\d+/.test(row.title) || /\/\s*\d+/.test(row.extra || '') || /\bnumbered\b/i.test(`${row.title} ${row.extra || ''}`))) {
+      score += 2;
+      continue;
+    }
+    const candidates = COLLECTOR_SYNONYMS[t] ? [t, ...COLLECTOR_SYNONYMS[t]] : [t];
     let best = 0;
-    for (const w of titleWords) {
-      if (w === t) { best = Math.max(best, 3); break; }
-      if (w.startsWith(t)) best = Math.max(best, 2);
+    for (const cand of candidates) {
+      for (const w of titleWords) {
+        if (w === cand) { best = Math.max(best, 3); break; }
+        if (w.startsWith(cand)) best = Math.max(best, 2);
+      }
+      if (best === 3) break;
     }
     if (!best) {
-      for (const w of otherWords) {
-        if (w === t || w.startsWith(t)) { best = 1; break; }
+      for (const cand of candidates) {
+        for (const w of otherWords) {
+          if (w === cand || w.startsWith(cand)) { best = 1; break; }
+        }
+        if (best) break;
       }
     }
     if (!best) return 0;
@@ -190,6 +231,8 @@ export function listingMatchesQuery(listing: Record<string, any> | null | undefi
     listing.gradingCompany,
     listing.grade,
     listing.cardNumber,
+    listing.isNumbered ? 'numbered' : undefined,
+    listing.numberedOutOf ? `/${listing.numberedOutOf} numbered` : undefined,
     listing.size,
     listing.year,
     Array.isArray(listing.keywords) ? listing.keywords.join(' ') : listing.keywords,

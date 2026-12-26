@@ -4,6 +4,9 @@
 import { detectOffPlatform, OFF_PLATFORM_WARNING } from '@/lib/messaging/off-platform';
 import { BUYER_QUICK_REPLIES, type ChatDealState, type DealStep } from '@/lib/messaging/deal-tracker';
 import { ChatDealTracker } from '@/components/messages/ChatDealTracker';
+import { advanceChatDealAction, startChatDealAction } from '@/app/actions/marketplace/chat-deal';
+import { getIdTokenLazy as getCurrentUserIdToken } from '@/lib/firebase/lazy';
+import { useToast } from '@/hooks/use-toast';
 import { useEffect, useState, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useUser } from '@/firebase';
@@ -31,6 +34,7 @@ import {
   ArrowLeft,
   Loader2,
   Package,
+  Handshake,
 } from 'lucide-react';
 import { cn } from "@/lib/utils/ui";
 import Link from 'next/link';
@@ -156,6 +160,35 @@ function ConversationView({ conversationId }: { conversationId: string }) {
   const [newMessage, setNewMessage] = useState('');
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const router = useRouter();
+  const { toast } = useToast();
+  const [showStartDeal, setShowStartDeal] = useState(false);
+  const [dealPrice, setDealPrice] = useState('');
+  const [dealFulfillment, setDealFulfillment] = useState<'postage' | 'pickup'>('postage');
+  const [startingDeal, setStartingDeal] = useState(false);
+
+  const handleStartDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!conversation) return;
+    const price = Number(dealPrice);
+    if (!Number.isFinite(price) || price <= 0) {
+      toast({ title: 'Enter an agreed price', variant: 'destructive' });
+      return;
+    }
+    setStartingDeal(true);
+    try {
+      const idToken = await getCurrentUserIdToken();
+      if (!idToken) throw new Error('Please sign in again.');
+      const res = await startChatDealAction(idToken, conversation.id, price, dealFulfillment);
+      if (!res.success) throw new Error(res.error || 'Could not start deal.');
+      setShowStartDeal(false);
+      setDealPrice('');
+      toast({ title: 'Deal tracker started', description: 'Both parties can now track payment and delivery.' });
+    } catch (err: any) {
+      toast({ title: 'Could not start deal', description: err?.message, variant: 'destructive' });
+    } finally {
+      setStartingDeal(false);
+    }
+  };
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -245,18 +278,63 @@ function ConversationView({ conversationId }: { conversationId: string }) {
   return (
     <div className="flex-1 flex flex-col h-full">
       {/* Header */}
-      <div className="p-4 border-b flex items-center gap-4">
-        <Button variant="ghost" size="icon" className="md:hidden" onClick={() => router.push('/messages')}>
-          <ArrowLeft />
-        </Button>
-        <Avatar>
-          <AvatarImage src={displayParticipant.photoURL} />
-          <AvatarFallback>{displayParticipant.displayName[0]}</AvatarFallback>
-        </Avatar>
-        <div>
-          <h3 className="font-semibold">{displayParticipant.displayName}</h3>
+      <div className="p-4 border-b flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => router.push('/messages')}>
+            <ArrowLeft />
+          </Button>
+          <Avatar>
+            <AvatarImage src={displayParticipant.photoURL} />
+            <AvatarFallback>{displayParticipant.displayName[0]}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <h3 className="font-semibold truncate">{displayParticipant.displayName}</h3>
+          </div>
         </div>
+        {!conversation.deal && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5 shrink-0 text-xs font-bold"
+            onClick={() => setShowStartDeal((prev) => !prev)}
+          >
+            <Handshake className="h-3.5 w-3.5 text-primary" />
+            Start Deal
+          </Button>
+        )}
       </div>
+
+      {!conversation.deal && showStartDeal && (
+        <form onSubmit={handleStartDeal} className="border-b bg-muted/40 px-4 py-3 flex flex-wrap items-center gap-2">
+          <Input
+            type="number"
+            min="1"
+            step="0.01"
+            value={dealPrice}
+            onChange={(e) => setDealPrice(e.target.value)}
+            placeholder="Agreed price ($ AUD)"
+            className="h-8 text-xs w-40 bg-background"
+            required
+          />
+          <select
+            value={dealFulfillment}
+            onChange={(e) => setDealFulfillment(e.target.value as 'postage' | 'pickup')}
+            aria-label="Fulfillment method"
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+          >
+            <option value="postage">Posted (AusPost / TGE / Sendle)</option>
+            <option value="pickup">Perth Local Pickup</option>
+          </select>
+          <Button type="submit" size="sm" className="h-8 text-xs font-bold" disabled={startingDeal}>
+            {startingDeal && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
+            Lock In Deal
+          </Button>
+          <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setShowStartDeal(false)}>
+            Cancel
+          </Button>
+        </form>
+      )}
 
       {conversation.productContext && (
         <div className="p-3 border-b bg-gray-50/50">
@@ -297,15 +375,15 @@ function ConversationView({ conversationId }: { conversationId: string }) {
           deal={conversation.deal}
           currentUserId={user.uid}
           onUpdateStep={async (nextStep: DealStep, trackingNumber?: string, carrier?: ChatDealState['carrier']) => {
-            const nextDeal: ChatDealState = {
-              ...conversation.deal!,
-              step: nextStep,
-              ...(trackingNumber ? { trackingNumber, carrier: carrier || conversation.deal?.carrier || 'auspost' } : {}),
-              updatedAt: new Date().toISOString(),
-            };
-            await updateDoc(doc(db, 'conversations', conversation.id), {
-              deal: nextDeal,
-            });
+            const idToken = await getCurrentUserIdToken();
+            if (!idToken) {
+              toast({ title: 'Please sign in again.', variant: 'destructive' });
+              return;
+            }
+            const res = await advanceChatDealAction(idToken, conversation.id, nextStep, trackingNumber, carrier);
+            if (!res.success) {
+              toast({ title: 'Update failed', description: res.error, variant: 'destructive' });
+            }
           }}
         />
       )}

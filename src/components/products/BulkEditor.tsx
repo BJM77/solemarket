@@ -20,6 +20,8 @@ import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { ArrowRightLeft, Loader2 } from 'lucide-react';
 import { TransferListingsModal } from '@/components/admin/TransferListingsModal';
+import { ShareStackCollageModal } from '@/components/products/ShareStackCollageModal';
+import { Share2 } from 'lucide-react';
 import {
     Select,
     SelectContent,
@@ -60,6 +62,7 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
     const [showTransferModal, setShowTransferModal] = useState(false);
+    const [showCollageModal, setShowCollageModal] = useState(false);
     const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
     const [isUpdating, setIsUpdating] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -292,6 +295,16 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
                         {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Delete Selected
                     </Button>
+                    <Button
+                        type="button"
+                        onClick={() => setShowCollageModal(true)}
+                        disabled={isUpdating || isDeleting || selectedProductIds.size === 0}
+                        variant="outline"
+                        className="mb-0.5 gap-1.5"
+                    >
+                        <Share2 className="h-4 w-4 text-primary" />
+                        Share Collage ({Math.min(selectedProductIds.size, 9)})
+                    </Button>
                     {isAdmin && (
                         <Button
                             type="button"
@@ -306,6 +319,25 @@ export default function BulkEditor({ isAdmin = false, sellerId, title = "Bulk Ed
                     )}
                 </div>
             </div>
+            <ShareStackCollageModal
+                open={showCollageModal}
+                onClose={() => setShowCollageModal(false)}
+                items={products
+                    .filter((p) => selectedProductIds.has(p.id))
+                    .slice(0, 9)
+                    .map((p) => ({
+                        id: p.id,
+                        title: p.title,
+                        price: Number(p.price || 0),
+                        imageUrl: p.imageUrls?.[0] || '',
+                    }))}
+                storeLabel="Benched"
+                storefrontUrl={
+                    sellerId
+                        ? `https://benched.au/seller/${sellerId}`
+                        : 'https://benched.au/cards'
+                }
+            />
             {isAdmin && (
                 <TransferListingsModal
                     open={showTransferModal}

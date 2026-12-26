@@ -21,6 +21,15 @@ import { getLoadedCoinIndex, getLoadedIndex, loadCoinSearchIndex, loadSearchInde
 const DEBOUNCE_MS = 150;
 const RESULT_LIMIT = 8;
 
+const POPULAR_SEARCH_CHIPS: { label: string; query?: string; href?: string }[] = [
+  { label: 'Wembanyama', query: 'Wembanyama' },
+  { label: 'Jordan 1', query: 'Jordan 1' },
+  { label: 'Kobe', query: 'Kobe' },
+  { label: 'Prizm', query: 'Prizm' },
+  { label: 'Under $25', href: '/cards?maxPrice=25' },
+  { label: 'US 10', href: '/shoes?sizes=10' },
+];
+
 export function rowHref(row: SearchLite): string {
   if (row.kind === 'other') return `/product/${row.id}`;
   return getProductUrl({ id: row.id, title: row.title, category: row.kind === 'cards' ? 'Collector Cards' : 'Sneakers' });
@@ -274,6 +283,31 @@ function ResultsPanel({ s, listboxId, activeIndex, setActiveIndex, recent, onPic
     <div className={cn('flex flex-col overflow-hidden bg-background', className)} onMouseDown={keep}>
       {hasQuery && <FilterBar s={s} compact={compact} />}
       <ul id={listboxId} role="listbox" aria-label="Search results" className="flex-1 overflow-y-auto overscroll-contain py-1">
+        {!hasQuery && (
+          <li className="px-4 py-2.5 border-b border-border/60" role="presentation">
+            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">
+              Popular Searches
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {POPULAR_SEARCH_CHIPS.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => {
+                    if (chip.href) {
+                      onPick(chip.href);
+                    } else if (chip.query) {
+                      onRecent(chip.query);
+                    }
+                  }}
+                  className="rounded-full border border-border bg-muted/50 px-2.5 py-1 text-xs font-semibold text-foreground hover:border-primary/60 hover:bg-primary/10 hover:text-primary transition-colors"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          </li>
+        )}
         {!hasQuery && recent.map((q, i) => (
           <li key={q} id={`${listboxId}-opt-${i}`} role="option" aria-selected={activeIndex === i}
             onMouseEnter={() => setActiveIndex(i)} onClick={() => onRecent(q)}
@@ -424,7 +458,7 @@ export function DesktopInlineSearch({ className, storefront = 'main' }: { classN
     if (el && el.offsetParent !== null) { el.focus(); el.select(); setOpen(true); }
   }, [setOpen]));
 
-  const showPanel = open && (c.hasQuery || c.recent.length > 0);
+  const showPanel = open;
   const rootRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!open) return;

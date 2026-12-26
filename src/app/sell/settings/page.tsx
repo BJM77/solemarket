@@ -1,5 +1,6 @@
 import { AbnSettings } from '@/components/seller/AbnSettings';
 import { PayIdSettings } from '@/components/seller/PayIdSettings';
+import { StoreHandleSettings } from '@/components/seller/StoreHandleSettings';
 
 export default function SettingsPage() {
   return (
@@ -8,6 +9,7 @@ export default function SettingsPage() {
         <h1 className="text-3xl font-bold mb-2">Seller settings</h1>
         <p className="text-muted-foreground">Manage your PayID, ABN and sales export.</p>
       </div>
+      <StoreHandleSettings />
       <PayIdSettings />
       <AbnSettings />
     </div>

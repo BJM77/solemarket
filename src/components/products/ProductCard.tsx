@@ -670,6 +670,16 @@ export default function ProductCard({
   // Benched Coins tiles: "2023 $2 ..." titles and a slab grade or bullion weight/metal in the corner.
   const isCoin = isCoinListing(product);
   const shoeSizeBadge = isCoin ? coinTileBadge(product as any) : !isCardCategory(product.category) ? formatShoeSizeBadge(product.size) : null;
+  const shoeConditionBadge = !isCoin && !isCardCategory(product.category) ? (() => {
+    const cond = String(product.condition || '').toLowerCase();
+    const text = `${product.title || ''} ${product.description || ''}`.toLowerCase();
+    const parts: string[] = [];
+    if (cond.includes('deadstock') || cond === 'new' || cond === 'brand new') parts.push('DS');
+    else if (cond.includes('vnds') || cond === 'mint' || cond === 'near mint' || cond === 'excellent') parts.push('VNDS');
+    if ((product as any).hasOriginalBox === true || /\bog box\b/.test(text)) parts.push('OG Box');
+    else if ((product as any).hasOriginalBox === false || /\bno box\b/.test(text)) parts.push('No Box');
+    return parts.length > 0 ? parts.join(' · ') : null;
+  })() : null;
   const bundleTierBadge = formatBundleTierBadge(product.multiCardTier);
   const tileTitle = isCoin ? coinTileTitle(product as any) : shortListingTitle(product);
   const getEbayQuery = () => {
@@ -1111,6 +1121,11 @@ export default function ProductCard({
               {shoeSizeBadge}
             </span>
           )}
+          {shoeConditionBadge && (
+            <span className="bg-emerald-700/85 text-white text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-tight">
+              {shoeConditionBadge}
+            </span>
+          )}
           {bundleTierBadge && (
             <span className="bg-black/70 text-white text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-tight">
               {bundleTierBadge}
@@ -1288,9 +1303,14 @@ export default function ProductCard({
           )}
         </div>
 
-        {/* Bottom-Left Overlay: Status Badges */}
-        {(product.status === 'pending_approval' || product.status === 'sold') && (
+        {/* Bottom-Left Overlay: Shoe Condition/Box Pill + Status Badges */}
+        {(shoeConditionBadge || product.status === 'pending_approval' || product.status === 'sold') && (
           <div className="absolute bottom-2 left-2 z-20 flex items-center gap-1.5 pointer-events-none">
+            {shoeConditionBadge && product.status !== 'sold' && (
+              <span className="inline-flex items-center rounded-md bg-black/70 backdrop-blur-sm px-1.5 py-0.5 text-[9px] font-black uppercase tracking-tight text-emerald-300 shadow-md">
+                {shoeConditionBadge}
+              </span>
+            )}
             {product.status === 'pending_approval' && (
               <Badge variant="outline" className="inline-flex items-center gap-1 bg-amber-700 text-white border-none font-bold px-1.5 py-0.5 rounded-md shadow-md pointer-events-auto text-[9px]">
                 <Clock className="h-2.5 w-2.5" />

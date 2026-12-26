@@ -74,8 +74,9 @@ async function queryProducts(searchParams: ProductSearchParams & { countOnly?: b
     }
     // We will filter out 'deleted' in memory for admins later to avoid query restrictions
   } else {
-    // Normal users and visitors ONLY see available listings - this is an exact match query, very fast and indexed.
-    constraints.push(where('status', '==', 'available'));
+    // Normal users and visitors only see available listings, or sold listings when explicitly toggling Recently Sold.
+    const publicStatus = searchParams.status === 'sold' ? 'sold' : 'available';
+    constraints.push(where('status', '==', publicStatus));
   }
 
 
