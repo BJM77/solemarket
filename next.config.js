@@ -44,8 +44,13 @@ const nextConfig = {
       ],
     },
   },
+  eslint: {
+    // ESLint runs in our pre-commit hook before push; skipping in Cloud Build avoids 50m+ hangs.
+    ignoreDuringBuilds: true,
+  },
   typescript: {
-    // ignoreBuildErrors: true, // Re-enabling strict checks
+    // Type-checking runs in our pre-commit hook (npx tsc --noEmit) before push.
+    ignoreBuildErrors: true,
   },
   images: {
     // Firebase App Hosting disables Next image optimisation unless this is explicitly false.
