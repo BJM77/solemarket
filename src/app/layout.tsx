@@ -16,6 +16,8 @@ import { BundleProgressBar } from '@/components/products/BundleProgressBar';
 import { LazyCartDrawer } from "@/components/cart/LazyCartDrawer";
 import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
 import { ExitTracker } from '@/components/analytics/ExitTracker';
+import { VisitorTracker } from '@/components/analytics/VisitorTracker';
+import { Suspense } from 'react';
 import { FacebookPixel as FBPixel } from '@/components/analytics/FacebookPixel';
 import { MainSiteOnly } from '@/components/layout/MainSiteOnly';
 
@@ -157,6 +159,9 @@ export default async function RootLayout({
           </a>
           <GoogleAnalytics />
           <ExitTracker />
+          <Suspense fallback={null}>
+            <VisitorTracker />
+          </Suspense>
           <FBPixel />
           {/* Basketball chrome; the coins storefront renders its own (src/app/coins/layout.tsx). */}
           <MainSiteOnly>

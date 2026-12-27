@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import SignInForm from '@/components/auth/SignInForm';
 import Link from 'next/link';
+import Image from 'next/image';
 import { withRedirectParam } from '@/lib/auth/sanitize-redirect';
 
 export const metadata: Metadata = {
@@ -22,7 +23,15 @@ export default async function SignInPage({
   return (
     <div className="w-full max-w-md mx-auto px-4">
       <Card className="w-full max-w-md p-6 shadow-xl border-t-4 border-primary h-fit bg-card text-card-foreground">
-        <CardHeader className="space-y-1">
+        <CardHeader className="space-y-2 items-center text-center">
+          <Image
+            src="/brand/benched-crest.webp"
+            alt="Benched — Sneakers & Basketball Cards"
+            width={939}
+            height={818}
+            priority
+            className="w-44 sm:w-52 h-auto object-contain drop-shadow-md"
+          />
           <CardTitle className="text-2xl font-bold font-headline text-center"><h1>Sign In</h1></CardTitle>
         </CardHeader>
         <CardContent>

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { getActiveProducts, getActiveListingCount } from "@/app/actions/marketplace/products";
 import { pickJustListed } from "@/lib/home/just-listed";
 import { HOME_RAIL_COUNT, HOME_RAIL_LAST_TILE_CLASS, HOME_RAIL_MOBILE_COUNT } from "@/lib/home/home-rail";

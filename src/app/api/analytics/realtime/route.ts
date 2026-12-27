@@ -61,11 +61,24 @@ export async function GET(request: Request) {
     const propertyId = process.env.GA_PROPERTY_ID;
     const client = getAnalyticsClient();
 
+    const fallbackActiveVisitors = async () => {
+        try {
+            const { firestoreDb } = await import('@/lib/firebase/admin');
+            const fiveMinAgo = Date.now() - 5 * 60 * 1000;
+            const snap = await firestoreDb
+                .collection('analytics_visitors')
+                .where('lastSeenMs', '>=', fiveMinAgo)
+                .count()
+                .get();
+            return snap.data().count || 0;
+        } catch {
+            return 0;
+        }
+    };
+
     if (!propertyId || !client) {
-        return NextResponse.json(
-            { error: 'GA4 credentials or Property ID not configured' },
-            { status: 500 }
-        );
+        const activeUsers = await fallbackActiveVisitors();
+        return NextResponse.json({ activeUsers, source: 'first-party' });
     }
 
     try {
@@ -81,12 +94,10 @@ export async function GET(request: Request) {
 
         const activeUsers = response.rows?.[0]?.metricValues?.[0]?.value || '0';
 
-        return NextResponse.json({ activeUsers: parseInt(activeUsers, 10) });
+        return NextResponse.json({ activeUsers: parseInt(activeUsers, 10), source: 'ga4' });
     } catch (error: any) {
-        console.error('Error fetching real-time GA data:', error);
-        return NextResponse.json(
-            { error: 'Failed to fetch real-time data' },
-            { status: 500 }
-        );
+        console.warn('GA4 realtime unavailable, falling back to first-party active visitors:', error?.message);
+        const activeUsers = await fallbackActiveVisitors();
+        return NextResponse.json({ activeUsers, source: 'first-party' });
     }
 }

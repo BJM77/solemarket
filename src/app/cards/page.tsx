@@ -1,6 +1,7 @@
 import { getPublishedSiteConfig } from '@/lib/site-config/server';
 import { Suspense } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import BrowseProductGrid from '@/components/products/BrowseProductGrid';
 import { getCachedCategoryProducts } from '@/lib/cache/products';
 import type { Metadata } from 'next';

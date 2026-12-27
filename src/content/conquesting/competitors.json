@@ -2,31 +2,61 @@
   "jd-sports": {
     "name": "JD Sports",
     "primaryColor": "#FFD700",
-    "message": "Found some fresh kicks at JD? Sell your old rotation on Benched and make the upgrade basically free!",
+    "message": "Just picked up fresh kicks from JD Sports? Recycle your old rotation on Benched for 0% seller fees — you might be surprised what your pre-loved pairs are worth!",
     "heroImage": "/brand-logos/nike.png"
   },
   "nike": {
     "name": "Nike",
     "primaryColor": "#000000",
-    "message": "New drops at Nike.com calling your name? Fund your next pair of SNKRS by selling your current ones on Benched for 0% seller fees.",
+    "message": "New drops from Nike calling your name? Recycle your older pairs on Benched with 0% seller fees — you might be surprised what collectors will pay for them.",
+    "heroImage": "/brand-logos/nike.png"
+  },
+  "foot-locker": {
+    "name": "Foot Locker",
+    "primaryColor": "#111111",
+    "message": "Picked up a fresh pair from Foot Locker? Give your old basketball shoes or sneakers a second life on Benched for $0 fees — you might be surprised what they could be worth.",
     "heroImage": "/brand-logos/nike.png"
   },
   "rebel": {
     "name": "Rebel Sport",
     "primaryColor": "#E30613",
-    "message": "Geared up at Rebel? Don't let your old gear collect dust. Sell it on Benched and get paid fast.",
+    "message": "Geared up at Rebel Sport? Don't let your old hoop shoes collect dust — recycle them on Benched for free and turn them into cash via PayID or Perth pickup.",
+    "heroImage": "/brand-logos/adidas.png"
+  },
+  "culture-kings": {
+    "name": "Culture Kings",
+    "primaryColor": "#111111",
+    "message": "Fresh pickup from Culture Kings? Recycle your older sneakers on Benched with 0% seller fees — you might be surprised what Aussie sneakerheads will pay for them.",
+    "heroImage": "/brand-logos/nike.png"
+  },
+  "platypus": {
+    "name": "Platypus Shoes",
+    "primaryColor": "#111111",
+    "message": "Bought a new pair from Platypus Shoes? Recycle your old pairs on Benched for free — keep 100% of your sale with 0% seller fees.",
+    "heroImage": "/brand-logos/new-balance.png"
+  },
+  "hype-dc": {
+    "name": "Hype DC",
+    "primaryColor": "#111111",
+    "message": "Upgraded your rotation at Hype DC? List your previous pairs on Benched in under 60 seconds — you might be surprised what they could be worth.",
+    "heroImage": "/brand-logos/adidas.png"
+  },
+  "adidas": {
+    "name": "adidas",
+    "primaryColor": "#000000",
+    "message": "Picked up new pairs from adidas? Recycle your older basketball or lifestyle kicks on Benched for 0% seller fees and keep every dollar.",
     "heroImage": "/brand-logos/adidas.png"
   },
   "jim-kidd": {
     "name": "Jim Kidd Sports",
     "primaryColor": "#0056b3",
-    "message": "Scored a bargain at Jim Kidd? Make it even cheaper by selling your pre-loved sneakers on Benched today.",
+    "message": "Scored a bargain at Jim Kidd Sports? Recycle your pre-loved sneakers on Benched for free — you might be surprised what they could be worth.",
     "heroImage": "/brand-logos/new-balance.png"
   },
   "sportspower": {
     "name": "Sportspower",
     "primaryColor": "#f89e1b",
-    "message": "New season gear at Sportspower? Refresh your collection by listing your old favorites on Benched.",
+    "message": "New season kicks from Sportspower? Refresh your rotation by recycling your older pairs on Benched with 0% seller fees.",
     "heroImage": "/brand-logos/yeezy.png"
   }
 }

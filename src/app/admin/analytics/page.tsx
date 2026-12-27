@@ -1,17 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import EmptyState from '@/components/ui/EmptyState';
 import {
   Activity,
   BarChart as BarChartIcon,
+  Check,
   Download,
   ExternalLink,
   Eye,
@@ -20,7 +22,10 @@ import {
   Layers,
   Loader2,
   LogOut,
+  Minus,
+  Pencil,
   PieChart as PieChartIcon,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Snowflake,
@@ -28,6 +33,7 @@ import {
   TrendingUp,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   Bar,
@@ -52,8 +58,10 @@ import {
   type ExitReportData,
 } from '@/services/analytics';
 import {
+  applyOpportunityAction,
   getIntelligenceMatrixAction,
   type IntelligenceMatrixReport,
+  type OpportunityQuickAction,
 } from '@/app/actions/admin/intelligence-matrix';
 import { getIdTokenLazy } from '@/lib/firebase/lazy';
 import { useToast } from '@/hooks/use-toast';
@@ -80,6 +88,73 @@ export default function AnalyticsPage() {
   const [exitDays, setExitDays] = useState<7 | 30>(7);
   const [exitReport, setExitReport] = useState<ExitReportData | null>(null);
   const [exitLoading, setExitLoading] = useState(true);
+  const [expandedVisitorId, setExpandedVisitorId] = useState<string | null>(null);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [editingCell, setEditingCell] = useState<{ id: string; field: 'title' | 'price'; value: string } | null>(null);
+  const [priceStepPct, setPriceStepPct] = useState<6 | 10>(6);
+
+  const stepPrice = async (item: { id: string; price: number }, direction: 'up' | 'down') => {
+    const pct = priceStepPct / 100;
+    let next =
+      direction === 'down'
+        ? Math.round(item.price * (1 - pct) * 100) / 100
+        : Math.round(item.price * (1 + pct) * 100) / 100;
+    // Keep clean whole-dollar steps on items >= $5 when within the server guardrail
+    if (item.price >= 5) {
+      next = direction === 'down' ? Math.floor(next) : Math.ceil(next);
+    }
+    // Clamp strictly inside the server -10% / +50% guardrail
+    const minAllowed = Math.ceil(item.price * 0.9 * 100) / 100;
+    const maxAllowed = Math.floor(item.price * 1.5 * 100) / 100;
+    next = Math.max(1, Math.min(maxAllowed, Math.max(minAllowed, next)));
+    if (next === item.price) return;
+    await runOpportunityAction(
+      item.id,
+      { type: 'adjust_price', newPrice: next },
+      `${direction === 'down' ? `-${priceStepPct}%` : `+${priceStepPct}%`} → $${next.toFixed(2)}`
+    );
+  };
+
+  const commitInlineEdit = async () => {
+    if (!editingCell) return;
+    const { id, field, value } = editingCell;
+    if (field === 'price') {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 1) {
+        toast({ title: 'Invalid price', description: 'Enter a valid dollar amount.', variant: 'destructive' });
+        return;
+      }
+      setEditingCell(null);
+      await runOpportunityAction(id, { type: 'adjust_price', newPrice: parsed }, `Updated price to $${parsed.toFixed(2)}`);
+    } else {
+      const clean = value.trim();
+      if (clean.length < 3) {
+        toast({ title: 'Title too short', description: 'Enter at least 3 characters.', variant: 'destructive' });
+        return;
+      }
+      setEditingCell(null);
+      await runOpportunityAction(id, { type: 'update_title', newTitle: clean }, 'Updated listing title');
+    }
+  };
+
+  const runOpportunityAction = async (productId: string, action: OpportunityQuickAction, label: string) => {
+    setBusyActionId(`${productId}:${action.type}`);
+    try {
+      const idToken = await getIdTokenLazy();
+      if (!idToken) throw new Error('Please sign in again.');
+      const res = await applyOpportunityAction(idToken, productId, action);
+      if (!res.success) {
+        toast({ title: 'Update blocked', description: res.error, variant: 'destructive' });
+        return;
+      }
+      toast({ title: 'Updated!', description: label });
+      await loadAll(false);
+    } catch (err: any) {
+      toast({ title: 'Update failed', description: err?.message, variant: 'destructive' });
+    } finally {
+      setBusyActionId(null);
+    }
+  };
 
   const loadAll = useCallback(async (isManual = false) => {
     if (isManual) setIsRefreshing(true);
@@ -299,8 +374,11 @@ export default function AnalyticsPage() {
       </div>
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="grid w-full max-w-xl grid-cols-3">
+        <TabsList className="grid w-full max-w-2xl grid-cols-2 sm:grid-cols-4 h-auto">
           <TabsTrigger value="overview">Overview &amp; Forecast</TabsTrigger>
+          <TabsTrigger value="visitors">
+            Visitors ({matrix?.recentVisitors?.length ?? 0})
+          </TabsTrigger>
           <TabsTrigger value="opportunities">Opportunities &amp; Demand</TabsTrigger>
           <TabsTrigger value="traffic">Traffic &amp; Exits</TabsTrigger>
         </TabsList>
@@ -551,10 +629,195 @@ export default function AnalyticsPage() {
           </div>
         </TabsContent>
 
-        {/* TAB 2: OPPORTUNITIES & DEMAND */}
+        {/* TAB 2: RECENT VISITORS (LAST 50) */}
+        <TabsContent value="visitors" className="space-y-6">
+          {matrix && (
+            <>
+              {/* Traffic Source Summary */}
+              <div className="flex flex-wrap items-center gap-2">
+                {matrix.sourceBreakdown.map((s) => (
+                  <Badge
+                    key={s.category}
+                    variant="secondary"
+                    className={`px-3 py-1 text-xs font-bold ${
+                      s.category === 'AI Search / Bot'
+                        ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
+                        : s.category === 'Google Search'
+                          ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30'
+                          : s.category === 'Social'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                            : s.category === '3rd Party Website'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                              : ''
+                    }`}
+                  >
+                    {s.category}: {s.count}
+                  </Badge>
+                ))}
+              </div>
+
+              <Card className="shadow-sm">
+                <CardHeader className="border-b bg-muted/20">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Users className="h-5 w-5 text-primary" />
+                    Last 50 Visitors — Pages, Time on Page, Searches &amp; Source
+                  </CardTitle>
+                  <CardDescription>
+                    Click any visitor row to inspect their last 10 pages visited and exact time spent on each page.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-3">
+                  {matrix.recentVisitors.length > 0 ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Visitor</TableHead>
+                          <TableHead>Source</TableHead>
+                          <TableHead>Searches</TableHead>
+                          <TableHead className="text-right">Pages</TableHead>
+                          <TableHead className="text-right">Total Time</TableHead>
+                          <TableHead className="text-right">Last Seen</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {matrix.recentVisitors.map((v) => {
+                          const isExpanded = expandedVisitorId === v.visitorId;
+                          return (
+                            <Fragment key={v.visitorId}>
+                              <TableRow
+                                className="cursor-pointer hover:bg-muted/50"
+                                onClick={() => setExpandedVisitorId(isExpanded ? null : v.visitorId)}
+                              >
+                                <TableCell className="font-semibold">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate max-w-[160px]" title={v.userLabel}>
+                                      {v.userLabel}
+                                    </span>
+                                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                      {v.device}
+                                    </Badge>
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-col">
+                                    <span className="text-xs font-bold">{v.sourceCategory}</span>
+                                    <span className="text-[11px] text-muted-foreground truncate max-w-[160px]">
+                                      {v.sourceDetail}
+                                    </span>
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  {v.searches.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1 max-w-[220px]">
+                                      {v.searches.slice(-3).map((s, idx) => (
+                                        <Badge key={`${s.query}-${idx}`} variant="secondary" className="text-[10px] font-bold">
+                                          &ldquo;{s.query}&rdquo;
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">—</span>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-right font-semibold">{v.pages.length}</TableCell>
+                                <TableCell className="text-right font-semibold">{formatTime(v.totalDurationSec)}</TableCell>
+                                <TableCell className="text-right text-xs text-muted-foreground whitespace-nowrap">
+                                  {v.lastSeenAt
+                                    ? new Date(v.lastSeenAt).toLocaleString('en-AU', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
+                                    : '—'}
+                                </TableCell>
+                              </TableRow>
+                              {isExpanded && (
+                                <TableRow key={`${v.visitorId}-detail`} className="bg-muted/20">
+                                  <TableCell colSpan={6} className="p-4">
+                                    <div className="space-y-3">
+                                      <div>
+                                        <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1.5">
+                                          Last {v.pages.length} Pages Accessed (oldest → newest)
+                                        </p>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                          {v.pages.map((p, idx) => (
+                                            <div
+                                              key={`${p.path}-${idx}`}
+                                              className="flex items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-xs"
+                                            >
+                                              <Link
+                                                href={p.path}
+                                                className="font-medium text-foreground hover:text-primary truncate"
+                                                onClick={(e) => e.stopPropagation()}
+                                              >
+                                                {idx + 1}. {p.path}
+                                              </Link>
+                                              <span className="font-bold text-primary shrink-0">
+                                                {formatTime(p.durationSec)}
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                      {v.searches.length > 0 && (
+                                        <div>
+                                          <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1">
+                                            All Recorded Searches
+                                          </p>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {v.searches.map((s, idx) => (
+                                              <Badge key={`${s.query}-${idx}`} variant="outline" className="text-xs">
+                                                {s.query}
+                                              </Badge>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </Fragment>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <EmptyState
+                      icon={<Users className="h-12 w-12 text-foreground/80" />}
+                      title="No Visitor Journeys Recorded Yet"
+                      description="As visitors browse Benched, their traffic source, last 10 pages, time on page, and searches will appear here."
+                      className="h-[240px]"
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </TabsContent>
+
+        {/* TAB 3: OPPORTUNITIES & DEMAND */}
         <TabsContent value="opportunities" className="space-y-6">
           {matrix && (
             <>
+              <div className="flex items-center justify-end gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  +/− Price Step:
+                </span>
+                {([6, 10] as const).map((pct) => (
+                  <Button
+                    key={pct}
+                    type="button"
+                    size="sm"
+                    variant={priceStepPct === pct ? 'default' : 'outline'}
+                    className="h-7 px-2.5 text-xs font-bold"
+                    onClick={() => setPriceStepPct(pct)}
+                  >
+                    {pct}%
+                  </Button>
+                ))}
+              </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Hot / High-Intent Listings */}
                 <Card className="shadow-sm">
@@ -567,35 +830,152 @@ export default function AnalyticsPage() {
                   </CardHeader>
                   <CardContent className="pt-3">
                     {matrix.hotListings.length > 0 ? (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Listing</TableHead>
-                            <TableHead className="text-right">Price</TableHead>
-                            <TableHead className="text-right">Views</TableHead>
-                            <TableHead className="text-right">Score</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {matrix.hotListings.map((item) => (
-                            <TableRow key={item.id}>
-                              <TableCell className="max-w-[220px]">
-                                <Link href={`/product/${item.id}`} className="font-bold hover:text-primary line-clamp-1">
-                                  {item.title}
-                                </Link>
-                                <p className="text-[11px] text-muted-foreground truncate">{item.suggestion}</p>
-                              </TableCell>
-                              <TableCell className="text-right font-semibold">${item.price.toFixed(0)}</TableCell>
-                              <TableCell className="text-right">{item.views}</TableCell>
-                              <TableCell className="text-right">
-                                <Badge variant="secondary" className="font-black text-orange-700 bg-orange-500/10">
-                                  {item.velocityScore}
-                                </Badge>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
+                      <div className="divide-y divide-border/60">
+                        {matrix.hotListings.map((item) => {
+                          const priceBusy = busyActionId === `${item.id}:adjust_price`;
+                          const tierBusy = busyActionId === `${item.id}:set_tier`;
+                          const isEditingTitle = editingCell?.id === item.id && editingCell.field === 'title';
+                          const isEditingPrice = editingCell?.id === item.id && editingCell.field === 'price';
+                          return (
+                            <div key={item.id} className="py-3 first:pt-1 last:pb-1 space-y-2">
+                              {/* Line 1: Title (left) + Recommendation (right) */}
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  {isEditingTitle ? (
+                                    <div className="flex items-center gap-1">
+                                      <Input
+                                        value={editingCell.value}
+                                        onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') commitInlineEdit();
+                                          if (e.key === 'Escape') setEditingCell(null);
+                                        }}
+                                        className="h-7 text-xs"
+                                        autoFocus
+                                      />
+                                      <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600 shrink-0" onClick={commitInlineEdit} aria-label="Save title">
+                                        <Check className="h-3.5 w-3.5" />
+                                      </Button>
+                                      <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setEditingCell(null)} aria-label="Cancel">
+                                        <X className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5 group">
+                                      <Link href={`/product/${item.id}`} className="text-sm font-bold hover:text-primary line-clamp-1">
+                                        {item.title}
+                                      </Link>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingCell({ id: item.id, field: 'title', value: item.title })}
+                                        title="Edit title"
+                                        aria-label="Edit title"
+                                        className="opacity-40 group-hover:opacity-100 text-muted-foreground hover:text-primary shrink-0"
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                                <span className="text-[11px] font-medium text-muted-foreground text-right shrink-0 max-w-[45%] truncate" title={item.suggestion}>
+                                  {item.suggestion}
+                                </span>
+                              </div>
+
+                              {/* Line 2: - Price + | Views | Group */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-3">
+                                  {isEditingPrice ? (
+                                    <div className="flex items-center gap-1">
+                                      <Input
+                                        type="number"
+                                        min="1"
+                                        step="0.01"
+                                        value={editingCell.value}
+                                        onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') commitInlineEdit();
+                                          if (e.key === 'Escape') setEditingCell(null);
+                                        }}
+                                        className="h-7 w-20 text-xs text-right"
+                                        autoFocus
+                                      />
+                                      <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600" onClick={commitInlineEdit} aria-label="Save price">
+                                        <Check className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={priceBusy || item.price <= 1}
+                                        onClick={() => stepPrice(item, 'down')}
+                                        title={`Decrease price by ${priceStepPct}%`}
+                                        aria-label={`Decrease price by ${priceStepPct}%`}
+                                        className="h-6 w-6 inline-flex items-center justify-center rounded-md border border-border hover:border-primary hover:text-primary disabled:opacity-40 transition-colors"
+                                      >
+                                        <Minus className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingCell({ id: item.id, field: 'price', value: String(item.price) })}
+                                        title="Click to edit price directly"
+                                        className="min-w-[46px] text-center text-sm font-black hover:text-primary underline-offset-2 hover:underline"
+                                      >
+                                        ${item.price.toFixed(0)}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={priceBusy}
+                                        onClick={() => stepPrice(item, 'up')}
+                                        title={`Increase price by ${priceStepPct}%`}
+                                        aria-label={`Increase price by ${priceStepPct}%`}
+                                        className="h-6 w-6 inline-flex items-center justify-center rounded-md border border-border hover:border-emerald-600 hover:text-emerald-600 disabled:opacity-40 transition-colors"
+                                      >
+                                        <Plus className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+                                    <Eye className="h-3.5 w-3.5" />
+                                    {item.views}
+                                  </span>
+
+                                  {item.tier && (
+                                    <Badge variant="outline" className="text-[10px] font-bold">
+                                      {item.tier}
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  {item.recommendedTier && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      className="h-7 px-2.5 text-[11px] font-bold capitalize"
+                                      disabled={tierBusy}
+                                      onClick={() =>
+                                        runOpportunityAction(
+                                          item.id,
+                                          { type: 'set_tier', tier: item.recommendedTier! },
+                                          `Moved to ${item.recommendedTier} group`
+                                        )
+                                      }
+                                    >
+                                      {tierBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : `→ ${item.recommendedTier}`}
+                                    </Button>
+                                  )}
+                                  <Badge variant="secondary" className="font-black text-orange-700 bg-orange-500/10 text-[11px]">
+                                    Score {item.velocityScore}
+                                  </Badge>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <p className="text-sm text-muted-foreground py-8 text-center">No active listings yet.</p>
                     )}
@@ -613,31 +993,149 @@ export default function AnalyticsPage() {
                   </CardHeader>
                   <CardContent className="pt-3">
                     {matrix.staleOpportunities.length > 0 ? (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Listing</TableHead>
-                            <TableHead className="text-right">Age</TableHead>
-                            <TableHead className="text-right">Views</TableHead>
-                            <TableHead className="text-right">Price</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {matrix.staleOpportunities.map((item) => (
-                            <TableRow key={item.id}>
-                              <TableCell className="max-w-[220px]">
-                                <Link href={`/product/${item.id}`} className="font-bold hover:text-primary line-clamp-1">
-                                  {item.title}
-                                </Link>
-                                <p className="text-[11px] text-muted-foreground truncate">{item.suggestion}</p>
-                              </TableCell>
-                              <TableCell className="text-right text-xs">{item.daysListed}d</TableCell>
-                              <TableCell className="text-right">{item.views}</TableCell>
-                              <TableCell className="text-right font-semibold">${item.price.toFixed(0)}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
+                      <div className="divide-y divide-border/60">
+                        {matrix.staleOpportunities.map((item) => {
+                          const priceBusy = busyActionId === `${item.id}:adjust_price`;
+                          const tierBusy = busyActionId === `${item.id}:set_tier`;
+                          const isEditingTitle = editingCell?.id === item.id && editingCell.field === 'title';
+                          const isEditingPrice = editingCell?.id === item.id && editingCell.field === 'price';
+                          return (
+                            <div key={item.id} className="py-3 first:pt-1 last:pb-1 space-y-2">
+                              {/* Line 1: Title (left) + Recommendation (right) */}
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  {isEditingTitle ? (
+                                    <div className="flex items-center gap-1">
+                                      <Input
+                                        value={editingCell.value}
+                                        onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') commitInlineEdit();
+                                          if (e.key === 'Escape') setEditingCell(null);
+                                        }}
+                                        className="h-7 text-xs"
+                                        autoFocus
+                                      />
+                                      <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600 shrink-0" onClick={commitInlineEdit} aria-label="Save title">
+                                        <Check className="h-3.5 w-3.5" />
+                                      </Button>
+                                      <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => setEditingCell(null)} aria-label="Cancel">
+                                        <X className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5 group">
+                                      <Link href={`/product/${item.id}`} className="text-sm font-bold hover:text-primary line-clamp-1">
+                                        {item.title}
+                                      </Link>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingCell({ id: item.id, field: 'title', value: item.title })}
+                                        title="Edit title"
+                                        aria-label="Edit title"
+                                        className="opacity-40 group-hover:opacity-100 text-muted-foreground hover:text-primary shrink-0"
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                                <span className="text-[11px] font-medium text-muted-foreground text-right shrink-0 max-w-[45%] truncate" title={item.suggestion}>
+                                  {item.suggestion}
+                                </span>
+                              </div>
+
+                              {/* Line 2: - Price + | Views & Age | Group */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-3">
+                                  {isEditingPrice ? (
+                                    <div className="flex items-center gap-1">
+                                      <Input
+                                        type="number"
+                                        min="1"
+                                        step="0.01"
+                                        value={editingCell.value}
+                                        onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') commitInlineEdit();
+                                          if (e.key === 'Escape') setEditingCell(null);
+                                        }}
+                                        className="h-7 w-20 text-xs text-right"
+                                        autoFocus
+                                      />
+                                      <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600" onClick={commitInlineEdit} aria-label="Save price">
+                                        <Check className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={priceBusy || item.price <= 1}
+                                        onClick={() => stepPrice(item, 'down')}
+                                        title={`Decrease price by ${priceStepPct}%`}
+                                        aria-label={`Decrease price by ${priceStepPct}%`}
+                                        className="h-6 w-6 inline-flex items-center justify-center rounded-md border border-border hover:border-primary hover:text-primary disabled:opacity-40 transition-colors"
+                                      >
+                                        <Minus className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingCell({ id: item.id, field: 'price', value: String(item.price) })}
+                                        title="Click to edit price directly"
+                                        className="min-w-[46px] text-center text-sm font-black hover:text-primary underline-offset-2 hover:underline"
+                                      >
+                                        ${item.price.toFixed(0)}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={priceBusy}
+                                        onClick={() => stepPrice(item, 'up')}
+                                        title={`Increase price by ${priceStepPct}%`}
+                                        aria-label={`Increase price by ${priceStepPct}%`}
+                                        className="h-6 w-6 inline-flex items-center justify-center rounded-md border border-border hover:border-emerald-600 hover:text-emerald-600 disabled:opacity-40 transition-colors"
+                                      >
+                                        <Plus className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+                                    <Eye className="h-3.5 w-3.5" />
+                                    {item.views} · {item.daysListed}d
+                                  </span>
+
+                                  {item.tier && (
+                                    <Badge variant="outline" className="text-[10px] font-bold">
+                                      {item.tier}
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  {item.recommendedTier && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      className="h-7 px-2.5 text-[11px] font-bold capitalize"
+                                      disabled={tierBusy}
+                                      onClick={() =>
+                                        runOpportunityAction(
+                                          item.id,
+                                          { type: 'set_tier', tier: item.recommendedTier! },
+                                          `Added to ${item.recommendedTier} bundle group`
+                                        )
+                                      }
+                                    >
+                                      {tierBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : `→ ${item.recommendedTier}`}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <p className="text-sm text-muted-foreground py-8 text-center">All listings are fresh — no stale items flagged!</p>
                     )}

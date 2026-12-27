@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { requireAdminAction } from '@/lib/security/admin-guard';
 import { isCardCategory } from '@/lib/constants/marketplace';
@@ -19,6 +20,8 @@ export interface IntelligenceListingRow {
   tier: string | null;
   velocityScore: number;
   suggestion: string;
+  recommendedPrice: number | null;
+  recommendedTier: 'bronze' | 'silver' | 'gold' | null;
 }
 
 export interface PriceBandMetric {
@@ -52,6 +55,35 @@ export interface SellerMetricRow {
   soldCount: number;
   inventoryValue: number;
   totalViews: number;
+}
+
+export interface VisitorPageHit {
+  path: string;
+  at: string;
+  durationSec: number;
+}
+
+export interface VisitorSearchHit {
+  query: string;
+  at: string;
+}
+
+export interface RecentVisitorRow {
+  visitorId: string;
+  userLabel: string;
+  isAuthenticated: boolean;
+  device: string;
+  sourceCategory: string;
+  sourceDetail: string;
+  lastSeenAt: string;
+  pages: VisitorPageHit[];
+  searches: VisitorSearchHit[];
+  totalDurationSec: number;
+}
+
+export interface SourceBreakdownRow {
+  category: string;
+  count: number;
 }
 
 export interface IntelligenceMatrixReport {
@@ -103,6 +135,8 @@ export interface IntelligenceMatrixReport {
   staleOpportunities: IntelligenceListingRow[];
   wtbDemand: WtbDemandRow[];
   topSellers: SellerMetricRow[];
+  recentVisitors: RecentVisitorRow[];
+  sourceBreakdown: SourceBreakdownRow[];
 }
 
 function toMs(raw: any): number {
@@ -121,12 +155,13 @@ export async function getIntelligenceMatrixAction(
   try {
     await requireAdminAction(idToken);
 
-    const [productsSnap, ordersSnap, usersCountSnap, convSnap, wtbSnap] = await Promise.all([
+    const [productsSnap, ordersSnap, usersCountSnap, convSnap, wtbSnap, visitorsSnap] = await Promise.all([
       firestoreDb.collection('products').limit(2000).get(),
       firestoreDb.collection('orders').limit(500).get(),
       firestoreDb.collection('users').count().get(),
       firestoreDb.collection('conversations').limit(300).get(),
       firestoreDb.collection('wanted_listings').limit(100).get(),
+      firestoreDb.collection('analytics_visitors').orderBy('lastSeenMs', 'desc').limit(50).get().catch(() => ({ docs: [] })),
     ]);
 
     const nowMs = Date.now();
@@ -263,6 +298,23 @@ export async function getIntelligenceMatrixAction(
         suggestion = 'Add back/extra photo to boost buyer confidence';
       }
 
+      let recommendedPrice: number | null = null;
+      let recommendedTier: 'bronze' | 'silver' | 'gold' | null = null;
+
+      if (isCard && rawTier === 'standard') {
+        if (price > 0 && price <= 10) recommendedTier = 'bronze';
+        else if (price > 10 && price <= 20) recommendedTier = 'silver';
+        else if (price > 20 && price <= 40) recommendedTier = 'gold';
+      }
+
+      if (daysListed >= 14 && pendingBids.length === 0 && price >= 2) {
+        // Max -10% deduction
+        recommendedPrice = Math.max(1, Math.round(price * 0.9 * 100) / 100);
+      } else if (velocityScore >= 40 && views >= 15 && pendingBids.length === 0 && price >= 5) {
+        // High demand: gentle +15% increase (well within +50% cap)
+        recommendedPrice = Math.round(price * 1.15 * 100) / 100;
+      }
+
       scoredListings.push({
         id: p.id,
         title: String(p.title || 'Untitled'),
@@ -276,6 +328,8 @@ export async function getIntelligenceMatrixAction(
         tier: rawTier === 'standard' ? null : tierLabel,
         velocityScore,
         suggestion,
+        recommendedPrice,
+        recommendedTier,
       });
     }
 
@@ -436,6 +490,42 @@ export async function getIntelligenceMatrixAction(
       .sort((a, b) => b.inventoryValue - a.inventoryValue || b.totalViews - a.totalViews)
       .slice(0, 8);
 
+    const sourceCounts = new Map<string, number>();
+    const recentVisitors: RecentVisitorRow[] = (visitorsSnap.docs || []).map((doc: any) => {
+      const v = doc.data() || {};
+      const pages: VisitorPageHit[] = Array.isArray(v.pages)
+        ? v.pages.slice(-10).map((p: any) => ({
+            path: String(p.path || '/'),
+            at: String(p.at || ''),
+            durationSec: Number(p.durationSec || 0),
+          }))
+        : [];
+      const searches: VisitorSearchHit[] = Array.isArray(v.searches)
+        ? v.searches.slice(-10).map((s: any) => ({
+            query: String(s.query || ''),
+            at: String(s.at || ''),
+          }))
+        : [];
+      const sourceCategory = String(v.sourceCategory || 'Direct');
+      sourceCounts.set(sourceCategory, (sourceCounts.get(sourceCategory) || 0) + 1);
+      return {
+        visitorId: doc.id,
+        userLabel: String(v.userLabel || 'Guest'),
+        isAuthenticated: Boolean(v.isAuthenticated),
+        device: String(v.device || 'Desktop'),
+        sourceCategory,
+        sourceDetail: String(v.sourceDetail || 'Direct'),
+        lastSeenAt: String(v.lastSeenAt || ''),
+        pages,
+        searches,
+        totalDurationSec: pages.reduce((sum, p) => sum + (p.durationSec || 0), 0),
+      };
+    });
+
+    const sourceBreakdown: SourceBreakdownRow[] = Array.from(sourceCounts.entries())
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count);
+
     return {
       success: true,
       data: {
@@ -488,10 +578,105 @@ export async function getIntelligenceMatrixAction(
         staleOpportunities,
         wtbDemand: wtbDemand.sort((a, b) => a.matchingLiveCount - b.matchingLiveCount || b.maxPrice - a.maxPrice).slice(0, 10),
         topSellers,
+        recentVisitors,
+        sourceBreakdown,
       },
     };
   } catch (err: any) {
     console.error('Intelligence Matrix failed:', err);
     return { success: false, error: err?.message || 'Failed to compute Intelligence Matrix.' };
+  }
+}
+
+export type OpportunityQuickAction =
+  | { type: 'adjust_price'; newPrice: number }
+  | { type: 'set_tier'; tier: 'bronze' | 'silver' | 'gold' }
+  | { type: 'update_title'; newTitle: string };
+
+/**
+ * Admin-only 1-click opportunity update with strict price guardrails:
+ * - Max deduction: -10% per update
+ * - Max increase: +50% per update
+ */
+export async function applyOpportunityAction(
+  idToken: string,
+  productId: string,
+  action: OpportunityQuickAction
+): Promise<{ success: boolean; error?: string; newPrice?: number; tier?: string }> {
+  try {
+    await requireAdminAction(idToken);
+
+    const ref = firestoreDb.collection('products').doc(productId);
+    const snap = await ref.get();
+    if (!snap.exists) return { success: false, error: 'Listing not found.' };
+
+    const data = snap.data() || {};
+    const currentPrice = Number(data.price || 0);
+
+    if (action.type === 'adjust_price') {
+      const nextPrice = Math.round(Number(action.newPrice) * 100) / 100;
+      if (!Number.isFinite(nextPrice) || nextPrice < 1) {
+        return { success: false, error: 'Price must be at least $1.' };
+      }
+      const minAllowed = Math.floor(currentPrice * 0.9 * 100) / 100; // max -10% deduction
+      const maxAllowed = Math.ceil(currentPrice * 1.5 * 100) / 100;  // max +50% increase
+      if (currentPrice > 0 && nextPrice < minAllowed) {
+        return { success: false, error: `Max deduction is 10% (minimum $${minAllowed.toFixed(2)}).` };
+      }
+      if (currentPrice > 0 && nextPrice > maxAllowed) {
+        return { success: false, error: `Max increase is 50% (maximum $${maxAllowed.toFixed(2)}).` };
+      }
+
+      const update: Record<string, any> = {
+        price: nextPrice,
+        updatedAt: new Date(),
+      };
+      if (nextPrice < currentPrice) {
+        update.oldPrice = currentPrice;
+      }
+      await ref.update(update);
+      revalidatePath('/');
+      revalidatePath('/cards');
+      revalidatePath('/shoes');
+      revalidatePath(`/product/${productId}`);
+      return { success: true, newPrice: nextPrice };
+    }
+
+    if (action.type === 'set_tier') {
+      if (!['bronze', 'silver', 'gold'].includes(action.tier)) {
+        return { success: false, error: 'Invalid tier.' };
+      }
+      await ref.update({
+        multiCardTier: action.tier,
+        multibuyEnabled: true,
+        updatedAt: new Date(),
+      });
+      revalidatePath('/');
+      revalidatePath('/cards');
+      revalidatePath('/multibuy');
+      revalidatePath(`/product/${productId}`);
+      return { success: true, tier: action.tier };
+    }
+
+    if (action.type === 'update_title') {
+      const cleanTitle = String(action.newTitle || '').trim();
+      if (cleanTitle.length < 3 || cleanTitle.length > 200) {
+        return { success: false, error: 'Title must be between 3 and 200 characters.' };
+      }
+      await ref.update({
+        title: cleanTitle,
+        title_lowercase: cleanTitle.toLowerCase(),
+        updatedAt: new Date(),
+      });
+      revalidatePath('/');
+      revalidatePath('/cards');
+      revalidatePath('/shoes');
+      revalidatePath(`/product/${productId}`);
+      return { success: true };
+    }
+
+    return { success: false, error: 'Unsupported action.' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Failed to apply update.' };
   }
 }

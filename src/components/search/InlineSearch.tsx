@@ -368,7 +368,12 @@ function useSearchController(onClose: () => void, storefront: SearchStorefront =
   const close = React.useCallback(() => { setOpen(false); setActiveIndex(-1); onClose(); }, [onClose]);
 
   const go = React.useCallback((href: string, q?: string) => {
-    if (q?.trim()) saveRecent(recentKey, q);
+    if (q?.trim()) {
+      saveRecent(recentKey, q);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('benched:search', { detail: q.trim() }));
+      }
+    }
     close();
     router.push(href);
   }, [close, router, recentKey]);
