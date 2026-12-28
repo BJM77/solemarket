@@ -25,6 +25,16 @@ service firebase.storage {
                    && isSizeValid();
     }
 
+    // Wanted To Buy (WTB) listing images.
+    // Publicly readable; write access restricted to the signed-in owner.
+    match /wtb-images/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && isImage()
+                   && isSizeValid();
+    }
+
     // Verification documents should be private.
     // Only the user who uploaded them and an admin should have access.
     match /verification-docs/{userId}/{allPaths=**} {

@@ -17,12 +17,18 @@ import { shouldHideMarketTicker } from '@/lib/utils/hide-market-ticker';
 import { PrefetchLikelyRoutes } from './PrefetchLikelyRoutes';
 import { DesktopInlineSearch, MobileInlineSearch } from '../search/InlineSearch';
 import { RecentlyViewedStrip } from '../search/RecentlyViewedStrip';
+import { useSiteConfig } from '@/providers/SiteConfigProvider';
 
 export default function Header() {
   const [isClient, setIsClient] = useState(false);
   const [showConstructionModal, setShowConstructionModal] = useState(false);
   const pathname = usePathname();
   const { isPinned } = useMobileNav();
+  const { config: siteConfig } = useSiteConfig();
+  const showConstructionBar = siteConfig?.announcement?.constructionBarEnabled !== false;
+  const constructionBarText =
+    siteConfig?.announcement?.constructionBarText?.trim() ||
+    'Site Under Construction — New Seller Enquiries & Contact';
 
   const isMarketplacePage = pathname === '/browse' || pathname === '/shoes' || pathname === '/cards';
   const isHome = pathname === '/';
@@ -53,16 +59,18 @@ export default function Header() {
 
   return (
     <>
-      <div className="w-full bg-amber-500 text-slate-950 text-center py-1 px-3 text-[11px] sm:text-xs font-bold tracking-wide">
-        <button
-          type="button"
-          onClick={() => setShowConstructionModal(true)}
-          className="inline-flex items-center gap-1.5 underline-offset-2 hover:underline cursor-pointer"
-        >
-          <Wrench className="h-3 w-3 shrink-0" />
-          <span>Site Under Construction — New Seller Enquiries &amp; Contact</span>
-        </button>
-      </div>
+      {showConstructionBar && (
+        <div className="w-full bg-amber-500 text-slate-950 text-center py-1 px-3 text-[11px] sm:text-xs font-bold tracking-wide">
+          <button
+            type="button"
+            onClick={() => setShowConstructionModal(true)}
+            className="inline-flex items-center gap-1.5 underline-offset-2 hover:underline cursor-pointer"
+          >
+            <Wrench className="h-3 w-3 shrink-0" />
+            <span>{constructionBarText}</span>
+          </button>
+        </div>
+      )}
 
       {showConstructionModal && (
         <div

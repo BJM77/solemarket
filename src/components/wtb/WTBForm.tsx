@@ -30,6 +30,7 @@ import { Loader2, Upload, X } from 'lucide-react';
 import Image from 'next/image';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage } from '@/lib/firebase/config';
+import { useUser } from '@/firebase';
 import { createWTBListing, updateWTBListing } from '@/app/actions/marketplace/wtb';
 import { getCurrentUserIdToken } from '@/lib/firebase/auth';
 
@@ -53,6 +54,7 @@ interface WTBFormProps {
 export function WTBForm({ listing, mode = 'create' }: WTBFormProps) {
     const router = useRouter();
     const { toast } = useToast();
+    const { user } = useUser();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(listing?.imageUrl || null);
@@ -82,26 +84,29 @@ export function WTBForm({ listing, mode = 'create' }: WTBFormProps) {
         }
     };
 
-    const uploadImage = async (): Promise<string | null> => {
-        if (!imageFile) return imagePreview;
+    const uploadImage = async (uid: string): Promise<{ ok: boolean; url: string | null }> => {
+        if (!imageFile) return { ok: true, url: imagePreview };
 
         setUploading(true);
         try {
-            const fileRef = storageRef(storage, `wtb-images/${Date.now()}_${imageFile.name}`);
+            const safeName = imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
             let toUpload: Blob = imageFile;
+            let contentType = imageFile.type || 'image/jpeg';
             try {
                 const { default: imageCompression } = await import('browser-image-compression');
                 toUpload = await imageCompression(imageFile, { maxSizeMB: 0.8, maxWidthOrHeight: 1600, useWebWorker: true, fileType: 'image/webp', initialQuality: 0.85 });
+                contentType = toUpload.type || 'image/webp';
             } catch (e) {
                 console.warn('WTB image compression failed, uploading original', e);
             }
-            await uploadBytes(fileRef, toUpload, { cacheControl: 'public, max-age=31536000, immutable', contentType: toUpload.type || imageFile.type });
+            const fileRef = storageRef(storage, `wtb-images/${uid}/${Date.now()}_${safeName}`);
+            await uploadBytes(fileRef, toUpload, { cacheControl: 'public, max-age=31536000, immutable', contentType });
             const downloadURL = await getDownloadURL(fileRef);
-            return downloadURL;
+            return { ok: true, url: downloadURL };
         } catch (error) {
             console.error('Error uploading image:', error);
-            toast({ title: 'Upload failed', description: 'Failed to upload image', variant: 'destructive' });
-            return null;
+            toast({ title: 'Image upload failed', description: 'Could not upload your WTB image. Please try again.', variant: 'destructive' });
+            return { ok: false, url: null };
         } finally {
             setUploading(false);
         }
@@ -111,14 +116,18 @@ export function WTBForm({ listing, mode = 'create' }: WTBFormProps) {
         setIsSubmitting(true);
         try {
             const idToken = await getCurrentUserIdToken();
-            if (!idToken) {
+            if (!idToken || !user?.uid) {
                 toast({ title: 'Not authenticated', variant: 'destructive' });
                 router.push('/sign-in');
                 return;
             }
 
-            // Upload image if new one selected
-            const imageUrl = await uploadImage();
+            // Upload image if new one selected — stop submission if upload fails
+            const uploadResult = await uploadImage(user.uid);
+            if (!uploadResult.ok) {
+                return;
+            }
+            const imageUrl = uploadResult.url;
 
             const wtbData = {
                 ...values,

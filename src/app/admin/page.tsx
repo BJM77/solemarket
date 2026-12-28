@@ -12,6 +12,7 @@ import { getPlatformStats } from "@/app/actions/system/stats";
 import { useEffect, useState } from "react";
 import { useUser } from "@/firebase";
 import { SystemHealth } from "@/components/admin/SystemHealth";
+import { SiteWideMessagesCard } from "@/components/admin/SiteWideMessagesCard";
 import { recalculatePlatformStats } from "@/app/actions/system/recalculate-stats";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -166,6 +167,10 @@ export default function AdminDashboardPage() {
 
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
                 <SystemHealth />
+            </motion.div>
+
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8">
+                <SiteWideMessagesCard />
             </motion.div>
 
             <div className="mt-8">

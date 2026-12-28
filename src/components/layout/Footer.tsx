@@ -48,9 +48,23 @@ export default function Footer({ config = DEFAULT_SITE_CONFIG.footer }: { config
       </div>
       <div className="max-w-[1440px] mx-auto mt-12 pt-8 border-t border-border flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
         <div className="flex flex-col gap-3 max-w-3xl">
-          <Link href="/sign-in" className="cursor-default hover:text-slate-500 transition-colors">
-            © {new Date().getFullYear()} {config.copyright || `${brandConfig.company.legalName}. All rights reserved.`}
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href="/sign-in" className="cursor-default hover:text-slate-500 transition-colors">
+              © {new Date().getFullYear()} {config.copyright || `${brandConfig.company.legalName}. All rights reserved.`}
+            </Link>
+            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+            <span>
+              AI powered by{' '}
+              <a
+                href="https://exploreai.au"
+                target="_blank"
+                rel="noopener"
+                className="font-semibold text-slate-700 dark:text-slate-200 hover:text-primary transition-colors"
+              >
+                ExploreAI.au
+              </a>
+            </span>
+          </div>
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{AFFILIATION_DISCLAIMER}</p>
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-2">

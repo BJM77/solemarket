@@ -95,6 +95,10 @@ export interface AnnouncementConfig {
   href?: string;
   bgColor: string;
   textColor: string;
+  /** Toggle for the secondary "Site Under Construction / Enquiries" bar in the header. */
+  constructionBarEnabled?: boolean;
+  /** Custom text for the secondary enquiries bar in the header. */
+  constructionBarText?: string;
 }
 
 export interface SiteConfig {
@@ -234,7 +238,15 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     cards: { title: 'Basketball Cards', intro: 'NBA, WNBA and NBL basketball cards, raw and graded (PSA, BGS, CGC), from Australian sellers. Pay sellers directly by PayID or cash on pickup in Perth.' },
     coins: { title: 'All Rare Coins', intro: 'Rare Australian and world coins, banknotes and bullion from local collectors. Check grades and certificates on each listing, and pay sellers directly by PayID or cash on pickup.' },
   },
-  announcement: { enabled: false, text: '', href: '', bgColor: '#f26c0d', textColor: '#ffffff' },
+  announcement: {
+    enabled: false,
+    text: '',
+    href: '',
+    bgColor: '#f26c0d',
+    textColor: '#ffffff',
+    constructionBarEnabled: true,
+    constructionBarText: 'Site Under Construction — New Seller Enquiries & Contact',
+  },
 };
 
 /**

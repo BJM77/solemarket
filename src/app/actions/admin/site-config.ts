@@ -1,10 +1,10 @@
 'use server';
 
-import { revalidateTag } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { FieldValue } from 'firebase-admin/firestore';
 import { firestoreDb } from '@/lib/firebase/admin';
 import { verifyIdToken } from '@/lib/firebase/auth-admin';
-import { mergeSiteConfig, type SiteConfig } from '@/lib/types/site-config';
+import { mergeSiteConfig, type AnnouncementConfig, type SiteConfig } from '@/lib/types/site-config';
 import { SITE_CONFIG_TAG } from '@/lib/site-config/server';
 
 export interface SiteConfigHistoryEntry {
@@ -55,6 +55,27 @@ async function publishConfig(config: SiteConfig, uid: string, extra: { note?: st
   batch.set(history().doc(), { config: data, publishedAt: now, publishedBy: uid, createdAt: FieldValue.serverTimestamp(), ...extra });
   await batch.commit();
   revalidateTag(SITE_CONFIG_TAG);
+  revalidatePath('/', 'layout');
+}
+
+/** Quick-update and immediately publish the site-wide top announcement & enquiries bars. */
+export async function updateSiteAnnouncement(
+  idToken: string,
+  announcement: AnnouncementConfig
+): Promise<{ ok: true; announcement: AnnouncementConfig }> {
+  const user = await requireAdmin(idToken);
+  const currentSnap = await col().doc('current').get();
+  const current = mergeSiteConfig(currentSnap.exists ? (currentSnap.data() as Partial<SiteConfig>) : null);
+  const nextAnnouncement: AnnouncementConfig = {
+    ...current.announcement,
+    ...announcement,
+  };
+  const nextConfig: SiteConfig = {
+    ...current,
+    announcement: nextAnnouncement,
+  };
+  await publishConfig(nextConfig, user.uid, { note: 'Updated site-wide top messages' });
+  return { ok: true, announcement: nextAnnouncement };
 }
 
 /** Publish the given config (normally the current draft) and snapshot it to history. */

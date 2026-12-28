@@ -145,7 +145,7 @@ export function UserNav() {
   const isActive = (path: string) => pathname === path;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="relative h-10 w-10 rounded-full focus-visible:ring-offset-0 focus-visible:ring-0">
           <Avatar className="h-10 w-10 border border-border/50">
@@ -154,7 +154,14 @@ export function UserNav() {
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-64 p-2 z-[60] max-h-[calc(100vh-5rem)] overflow-y-auto overscroll-contain" align="end" sideOffset={8} collisionPadding={12}>
+      <DropdownMenuContent
+        className="w-64 p-2 z-[60] max-h-[calc(100vh-5rem)] overflow-y-auto overscroll-contain"
+        align="end"
+        side="bottom"
+        sideOffset={8}
+        collisionPadding={12}
+        sticky="always"
+      >
         <DropdownMenuLabel className="font-normal p-2">
           <div className="flex flex-col space-y-1">
             <p className="text-sm font-bold leading-none truncate">{user.displayName || 'User'}</p>
